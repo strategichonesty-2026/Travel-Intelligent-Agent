@@ -39,6 +39,9 @@ const RESEARCH_PASS_2026_09_28 = '2026-09-28T00:00:00.000Z';
 // re-verification pass" note below.
 const RESEARCH_PASS_2026_10_12 = '2026-10-12T00:00:00.000Z';
 
+// Same reasoning, one week later still — see the "2026-10-19 weekly re-verification pass" note below.
+const RESEARCH_PASS_2026_10_19 = '2026-10-19T00:00:00.000Z';
+
 function id(name) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 }
@@ -555,6 +558,31 @@ const FAVORITE_CAMPGROUNDS = [
  */
 
 /**
+ * 2026-10-19 weekly re-verification pass: outbound access is still totally blocked, for a seventh
+ * consecutive pass. This pass again confirmed the block against a plain, non-campground page first —
+ * a direct curl fetch of https://example.com/ — before touching any campground domain; it failed
+ * with "CONNECT tunnel failed, response 403" (connect_rejected), identically to direct curl attempts
+ * against www.dnr.state.mn.us and www.recreation.gov, and a WebFetch call against an official DNR
+ * page (dnr.state.mn.us) failed with "getaddrinfo ENOTFOUND". Two domains on this session's
+ * pre-configured allowlist (www.anthropic.com, registry.npmjs.org) resolved and fetched
+ * successfully, confirming this is still the same destination-scoped allowlist policy, not a
+ * transient outage, with no exception for any campground/park/reservation domain. Only WebSearch's
+ * aggregated summaries were reachable — still not enough to honestly upgrade or bump verifiedAt on
+ * any of the 17 favorites or 13 prior discoveries, so none of their fields were touched this pass
+ * either (same standard applied in all six prior blocked passes above).
+ * Two new discoveries were added below, both Iowa DNR state parks with official-page-level language
+ * confirming full-hookup (water+sewer+electric) campsites rather than the electric-only pattern that
+ * recurs across this file's existing MN/WI DNR state-park entries: Lake Darling State Park (Brighton,
+ * IA) and Brushy Creek State Recreation Area (Lehigh, IA, Beach Campground). Both are LOW confidence
+ * on the same search-summary-only basis as every discovery added during this seven-week block.
+ * Recommendation (unchanged, now seven passes running): the traveler should widen this environment's
+ * network access policy (Allowed domains, or a broader access level) to let this session reach
+ * official park/campground/reservation-system domains directly. Re-run this pass once that access is
+ * restored; confirm restoration against a plain non-campground page first, exactly as this pass did,
+ * before trusting any "still blocked" result.
+ */
+
+/**
  * Not a campground — the official Wisconsin DNR reservation PLATFORM used across the entire WI
  * state park system (spec section 10's "Wisconsin GoingToCamp system" entry). Kept separate from
  * FAVORITE_CAMPGROUNDS since it has no qualification verdict of its own; individual WI state
@@ -878,6 +906,58 @@ const SIMILAR_CAMPGROUND_DISCOVERY = [
     ],
     notes: 'New discovery, 2026-10-12 pass. Outbound access to non-allowlisted domains was blocked this pass too (see the "2026-10-12 weekly re-verification pass" note above the FAVORITE_CAMPGROUNDS/SIMILAR_CAMPGROUND_DISCOVERY boundary), so nothing here was independently navigated to — every fact is from WebSearch summaries, treat as a lead, not a confirmed fact. Full hookup (water/electric/sewer, 20/30/50A per site type) on Big Stone Lake is the strongest signal, but sources disagree sharply on total site count (6 full-hookup sites vs. ~94 total sites) and season dates, and no site-level waterfront confirmation exists (hence LAKE_ACCESS, non-qualifying, pending confirmation) despite the "on Big Stone Lake" framing. No official-site URL or direct reservation URL was found in search results this pass (only aggregator/booking-platform pages) — the property\'s own domain and booking page need to be confirmed with a direct fetch once outbound access allows it.',
     verifiedAt: RESEARCH_PASS_2026_10_12,
+  }),
+  record({
+    requestedName: null,
+    resolvedName: 'Lake Darling State Park Campground (Iowa DNR)',
+    location: 'Brighton, IA (Washington County), on Lake Darling',
+    drivingHoursFrom55449: 4.75,
+    officialWebsiteUrl: 'https://www.iowadnr.gov/lakedarling',
+    officialReservationUrl: 'https://iowastateparks.reserveamerica.com/camping/lake-darling-state-park/r/campgroundDetails.do?parkId=610109&contractCode=IA',
+    seasonOfOperation: 'One source states April 1 - October 31; a booking aggregator instead lists the campground as reservable year-round — not reconciled this pass.',
+    siteTypes: ['~80 total sites (source-dependent): ~15 full-hookup (water/sewer/electric), ~50 electric-only (20/30/50A), ~15 non-electric tent'],
+    waterfrontStatus: WATERFRONT_STATUS.LAKE_ACCESS,
+    waterHookup: HOOKUP.YES,
+    electricHookup: HOOKUP.YES,
+    electricAmperage: AMPERAGE.UNKNOWN,
+    sewerHookup: HOOKUP.YES,
+    bathhouse: { flushToilets: HOOKUP.UNKNOWN, hotColdWater: HOOKUP.UNKNOWN, hotShowers: HOOKUP.UNKNOWN },
+    nightlyRate: { amount: null, currency: 'USD', notes: 'Figures found conflict sharply and are undated/outdated ($16, $19, $28, and a $2-$80 aggregator range were all cited by different third-party sources) — no reliable current rate surfaced; check the Iowa DNR 2026 camping rate sheet directly.' },
+    cancellationPolicy: null,
+    confidence: EVIDENCE_CONFIDENCE.LOW,
+    sources: [
+      'https://www.iowadnr.gov/lakedarling',
+      'https://iowastateparks.reserveamerica.com/camping/lake-darling-state-park/r/campgroundDetails.do?parkId=610109&contractCode=IA',
+      'https://campflare.com/campground/lake-darling-state-park-109',
+    ],
+    notes: 'New discovery, 2026-10-19 pass — at the edge of the traveler\'s stated 0-5 hour driving radius (~4.75h estimate, not a routing API). Outbound access was blocked this pass too (see the "2026-10-19 weekly re-verification pass" note above the FAVORITE_CAMPGROUNDS/SIMILAR_CAMPGROUND_DISCOVERY boundary), so nothing here was independently navigated to — every fact is from WebSearch summaries of official-looking Iowa DNR/ReserveAmerica pages, treat as a lead, not a confirmed fact. Strongest signal: the official iowadnr.gov/lakedarling page itself is summarized as describing "full-hookup, electric and non-electric sites with modern shower and restroom facilities," and the campground sits directly along the lakeshore with both sections reported to have waterfront sites — a stronger official-source water-hookup claim than most MN/WI DNR state-park entries already in this file, which consistently describe electric-only sites with centralized water. Biggest gaps: no individual site number was confirmed lake-view/waterfront (hence LAKE_ACCESS, non-qualifying, pending a site-map check), electric amperage and bathhouse flush/hot-water facts were not itemized, and the nightly rate and season dates conflict across sources and need a direct fetch to resolve.',
+    verifiedAt: RESEARCH_PASS_2026_10_19,
+  }),
+  record({
+    requestedName: null,
+    resolvedName: 'Brushy Creek State Recreation Area — Beach Campground (Iowa DNR)',
+    location: 'Lehigh, IA (Webster County), on Brushy Creek Lake',
+    drivingHoursFrom55449: 3,
+    officialWebsiteUrl: 'https://iowadnr.gov/Places-to-Go/State-Parks/Iowa-State-Parks/Brushy-Creek-State-Rec-Area',
+    officialReservationUrl: 'https://iowastateparks.reserveamerica.com/camping/brushy-creek-state-recreation-area/r/campgroundDetails.do?parkId=610108&contractCode=IA',
+    seasonOfOperation: null,
+    siteTypes: ['Beach Campground: electric, non-electric, and full-hookup (water + sewer) sites', 'separate North/South Equestrian campgrounds (electric and non-electric only, per one source; a second source states the South Equestrian campground also has some full-hookup sites)'],
+    waterfrontStatus: WATERFRONT_STATUS.LAKE_ACCESS,
+    waterHookup: HOOKUP.YES,
+    electricHookup: HOOKUP.YES,
+    electricAmperage: AMPERAGE.UNKNOWN,
+    sewerHookup: HOOKUP.YES,
+    bathhouse: { flushToilets: HOOKUP.UNKNOWN, hotColdWater: HOOKUP.UNKNOWN, hotShowers: HOOKUP.UNKNOWN },
+    nightlyRate: { amount: null, currency: 'USD', notes: 'One third-party listing cites $25-$35/night for the full-hookup beach-campground sites; not independently confirmed via an official rate page.' },
+    cancellationPolicy: null,
+    confidence: EVIDENCE_CONFIDENCE.LOW,
+    sources: [
+      'https://iowadnr.gov/Places-to-Go/State-Parks/Iowa-State-Parks/Brushy-Creek-State-Rec-Area',
+      'https://iowastateparks.reserveamerica.com/camping/brushy-creek-state-recreation-area/r/campgroundDetails.do?parkId=610108&contractCode=IA',
+      'https://iowadnr.gov/idnr/About-DNR/DNR-News-Releases/ArticleID/4912/Public-invited-to-meeting-discussing-campground-renovations-at-Brushy-Creek',
+    ],
+    notes: 'New discovery, 2026-10-19 pass. Outbound access was blocked this pass too (see the "2026-10-19 weekly re-verification pass" note above the FAVORITE_CAMPGROUNDS/SIMILAR_CAMPGROUND_DISCOVERY boundary), so nothing here was independently navigated to — every fact is from WebSearch summaries of official-looking Iowa DNR pages, treat as a lead, not a confirmed fact. Strongest signal: the official Iowa DNR page is summarized as stating the "non-equestrian campground contains electric and full hookup sites with water and a sewer," on a 690-acre lake with a designated swimming beach. Important caveat: a 2024 DNR news release describes planned campground renovations (adding 50A electric, new water lines, and full-hookup sites) at the Beach and Equestrian campgrounds — current on-the-ground status of that work was not confirmed this pass, so which specific sites currently have water hookups may have changed since. No individual site was confirmed lake-view/waterfront (hence LAKE_ACCESS, non-qualifying), and electric amperage, bathhouse type, and nightly rate are all unconfirmed/conflicting.',
+    verifiedAt: RESEARCH_PASS_2026_10_19,
   }),
 ];
 
