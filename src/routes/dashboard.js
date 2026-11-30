@@ -207,6 +207,10 @@ function renderGetawayCard(c) {
   </article>`;
 }
 
+function formatMoney(amount) {
+  return `$${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 function badge(label, style) {
   return `<span class="badge" style="background:${style.bg};color:${style.fg}">${esc(label)}</span>`;
 }
@@ -216,7 +220,7 @@ function renderDealRow(row) {
   const timeStyle = TRAVEL_TIME_STATUS_STYLE[row.travelTimeStatus.status] || TRAVEL_TIME_STATUS_STYLE.UNVERIFIED;
   const bookingStyle = STATUS_STYLE[row.bookingStatus] || STATUS_STYLE.RESEARCH_ONLY;
   const candidateStyle = CANDIDATE_STATUS_STYLE[row.candidateStatus] || CANDIDATE_STATUS_STYLE.UNVERIFIED;
-  const costText = row.totalCost.amount != null ? `$${row.totalCost.amount.toLocaleString()}` : 'UNVERIFIED';
+  const costText = row.totalCost.amount != null ? formatMoney(row.totalCost.amount) : 'UNVERIFIED';
 
   return `
   <tr>
@@ -230,7 +234,7 @@ function renderDealRow(row) {
     <td>${esc(row.duration)}</td>
     <td>
       ${esc(row.flightSummary)}
-      ${row.flightPrice?.amount != null ? `<span class="mini">$${row.flightPrice.amount.toLocaleString()} flight only &middot; ${row.flightPrice.label}</span>` : ''}
+      ${row.flightPrice?.amount != null ? `<span class="mini">${formatMoney(row.flightPrice.amount)} flight only &middot; ${row.flightPrice.label}</span>` : ''}
       ${row.flightSource && row.flightCheckedAt ? `<span class="mini">source: ${esc(row.flightSource)} &middot; checked ${esc(row.flightCheckedAt.slice(0, 16).replace('T', ' '))} UTC</span>` : ''}
     </td>
     <td>

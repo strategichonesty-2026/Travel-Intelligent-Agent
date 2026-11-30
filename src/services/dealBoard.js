@@ -123,6 +123,7 @@ async function toCampingRow(c, { nights, dates, profile }) {
     qualificationVerdict,
     hasRealCost: cost.amount != null,
     hasRealTravelTime,
+    evidenceConfidence: c.verification?.confidence || 'LOW',
   });
   // Reuses the same live link-validation path as the Camping tab's cards — no separate,
   // cheaper-but-less-honest status computed just for the table view.
@@ -175,7 +176,7 @@ function describeBestFlight(best) {
   const inboundSeg = best.inbound.segments[best.inbound.segments.length - 1];
   const label = best.totalStops === 0 ? 'nonstop' : `${best.totalStops} stop${best.totalStops === 1 ? '' : 's'}`;
   const airline = outboundSeg.airlineName || outboundSeg.carrierCode || 'Unknown airline';
-  return `${airline} ${outboundSeg.flightNumber || ''} ${label} · depart ${formatLocalTime(outboundSeg.departure.localTime, outboundSeg.departure.airportCode)} · return arrive ${formatLocalTime(inboundSeg.arrival.localTime, inboundSeg.arrival.airportCode)}`.replace(/\s+/g, ' ').trim();
+  return `${airline} ${outboundSeg.flightNumber || ''} ${label} · Out: depart ${formatLocalTime(outboundSeg.departure.localTime, outboundSeg.departure.airportCode)} · Back: arrive ${formatLocalTime(inboundSeg.arrival.localTime, inboundSeg.arrival.airportCode)}`.replace(/\s+/g, ' ').trim();
 }
 
 /**

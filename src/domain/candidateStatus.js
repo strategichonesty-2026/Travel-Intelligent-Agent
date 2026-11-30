@@ -38,8 +38,10 @@ const GOOD_BUDGET_TIERS = ['EXCEPTIONAL_VALUE', 'WITHIN_PREFERRED'];
  * qualificationVerdict: campingQualification's verdict, or null for non-camping candidates.
  * hasRealCost / hasRealTravelTime: whether the underlying number is a real researched/computed
  * value (true) rather than absent because no live adapter exists yet (false).
+ * evidenceConfidence: 'HIGH' | 'MEDIUM' | 'LOW' (optional). Anything below HIGH can't be VALIDATED
+ * or RECOMMENDED; it stays CANDIDATE until the evidence is firmed up. Omitted = no evidence cap.
  */
-function deriveCandidateStatus({ budgetStatus, travelTimeStatus, qualificationVerdict, hasRealCost, hasRealTravelTime }) {
+function deriveCandidateStatus({ budgetStatus, travelTimeStatus, qualificationVerdict, hasRealCost, hasRealTravelTime, evidenceConfidence }) {
   // Hard exclusions always win, regardless of how good anything else looks.
   if (qualificationVerdict === 'CONDITIONAL_FAILED') return CANDIDATE_STATUS.EXCLUDED;
   if (budgetStatus === 'OVER_BUDGET') return CANDIDATE_STATUS.EXCLUDED;
@@ -54,6 +56,7 @@ function deriveCandidateStatus({ budgetStatus, travelTimeStatus, qualificationVe
   const isGoodBudget = GOOD_BUDGET_TIERS.includes(budgetStatus);
   const isGoodTravelTime = travelTimeStatus === 'PREFERRED';
   const qualificationOk = qualificationVerdict == null || qualificationVerdict === 'QUALIFIED';
+  if (evidenceConfidence != null && evidenceConfidence !== 'HIGH') return CANDIDATE_STATUS.CANDIDATE;
   if (isGoodBudget && isGoodTravelTime && qualificationOk) return CANDIDATE_STATUS.RECOMMENDED;
 
   return CANDIDATE_STATUS.VALIDATED;

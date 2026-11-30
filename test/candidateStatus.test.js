@@ -10,6 +10,17 @@ const base = {
   hasRealTravelTime: true,
 };
 
+test('deriveCandidateStatus: LOW or MEDIUM evidence caps an otherwise-good candidate at CANDIDATE', () => {
+  assert.equal(deriveCandidateStatus({ ...base, evidenceConfidence: 'LOW' }), CANDIDATE_STATUS.CANDIDATE);
+  assert.equal(deriveCandidateStatus({ ...base, evidenceConfidence: 'MEDIUM' }), CANDIDATE_STATUS.CANDIDATE);
+  assert.equal(deriveCandidateStatus({ ...base, evidenceConfidence: 'HIGH' }), CANDIDATE_STATUS.RECOMMENDED);
+});
+
+test('deriveCandidateStatus: weak evidence never overrides EXCLUDED or STRETCH', () => {
+  assert.equal(deriveCandidateStatus({ ...base, evidenceConfidence: 'LOW', budgetStatus: 'OVER_BUDGET' }), CANDIDATE_STATUS.EXCLUDED);
+  assert.equal(deriveCandidateStatus({ ...base, evidenceConfidence: 'LOW', budgetStatus: 'STRETCH_BUDGET' }), CANDIDATE_STATUS.STRETCH);
+});
+
 test('deriveCandidateStatus: a hard-failed qualification is always EXCLUDED, even with great budget/time', () => {
   const status = deriveCandidateStatus({ ...base, qualificationVerdict: 'CONDITIONAL_FAILED' });
   assert.equal(status, CANDIDATE_STATUS.EXCLUDED);
