@@ -9,6 +9,8 @@ const flightsAdapter = require('../adapters/flights/flightsAdapter');
 const { selectBestFlight } = require('../domain/flightSelection');
 const hotelsAdapter = require('../adapters/hotels/hotelsAdapter');
 const { getCacheEntry, setCacheEntry } = require('./liveDataCache');
+const { campgroundSeasonForTrip, SEASON_STATUS } = require('../domain/campgroundSeason');
+const { getSeasonalContext } = require('../domain/seasonalEngine');
 const { tryConsumeBudget } = require('./callBudget');
 
 const AVG_DRIVING_SPEED_MPH = 55;
@@ -111,19 +113,48 @@ function campingTotalCost(campground, nights, vehicle) {
   return { amount: result.totalEstimatedCost, label: 'ESTIMATED' };
 }
 
-async function toCampingRow(c, { nights, dates, profile }) {
+// Statuses a winter date with an unconfirmed season can't keep — "not confirmed open" can't be
+// recommended or validated.
+const CONFIRMED_TIER_STATUSES = [CANDIDATE_STATUS.RECOMMENDED, CANDIDATE_STATUS.STRETCH, CANDIDATE_STATUS.VALIDATED];
+
+/**
+ * Phase 1A: applies the campground's season of operation, and the traveler's search season, on
+ * top of the budget/travel-time/qualification status.
+ *  - closed on the trip dates -> EXCLUDED
+ *  - not confirmed open on winter dates -> at best UNVERIFIED
+ *  - open, but the search is a winter warm-escape that didn't ask for camping -> OFF_SEASON
+ */
+function applyCampingSeason(status, season, { deprioritizeCamping }) {
+  if (status === CANDIDATE_STATUS.EXCLUDED) return status;
+  if (season.status === SEASON_STATUS.CLOSED) return CANDIDATE_STATUS.EXCLUDED;
+  let result = status;
+  if (season.status === SEASON_STATUS.UNKNOWN && season.inColdMonths && CONFIRMED_TIER_STATUSES.includes(result)) {
+    result = CANDIDATE_STATUS.UNVERIFIED;
+  }
+  if (deprioritizeCamping) result = CANDIDATE_STATUS.OFF_SEASON;
+  return result;
+}
+
+async function toCampingRow(c, { nights, dates, profile, tripStart, tripEnd, deprioritizeCamping = false }) {
   const cost = campingTotalCost(c, nights, profile.vehicle);
   const budgetStatus = classifyBudget(cost.amount, profile.budget);
   const hasRealTravelTime = typeof c.drivingHoursFrom55449 === 'number';
   const travelTimeStatus = classifyTravelTime(hasRealTravelTime ? c.drivingHoursFrom55449 : null, profile.travelTime);
   const qualificationVerdict = c.qualification?.verdict || null;
-  const candidateStatus = deriveCandidateStatus({
+  const baseCandidateStatus = deriveCandidateStatus({
     budgetStatus: budgetStatus.status,
     travelTimeStatus: travelTimeStatus.status,
     qualificationVerdict,
     hasRealCost: cost.amount != null,
     hasRealTravelTime,
   });
+  const season = tripStart ? campgroundSeasonForTrip(c.id, tripStart, tripEnd) : null;
+  const candidateStatus = season ? applyCampingSeason(baseCandidateStatus, season, { deprioritizeCamping }) : baseCandidateStatus;
+  const seasonNote = season?.status === SEASON_STATUS.CLOSED
+    ? season.reason
+    : candidateStatus === CANDIDATE_STATUS.OFF_SEASON
+      ? 'Cold-weather camping — ranked below warm-weather options for a winter search.'
+      : season?.status === SEASON_STATUS.UNKNOWN && season.inColdMonths ? season.reason : null;
   // Reuses the same live link-validation path as the Camping tab's cards — no separate,
   // cheaper-but-less-honest status computed just for the table view.
   const booking = await campgroundService.buildBookingInfo(c);
@@ -140,6 +171,7 @@ async function toCampingRow(c, { nights, dates, profile }) {
     budgetStatus,
     travelTimeStatus,
     candidateStatus,
+    seasonNote,
     valueScore: typeof c.valueScore === 'number' ? Math.round(c.valueScore) : null,
     evidenceStatus: c.verification?.confidence || 'LOW',
     qualificationVerdict,
@@ -195,6 +227,16 @@ function describeLodging(results) {
  * when that cache entry is past its normal TTL (only served because the call budget was
  * exhausted) — never let a cached/stale result look indistinguishable from a fresh one.
  */
+const TEST_MODE_FLIGHT_SUMMARY = 'Unverified — flight provider is in test mode, so no real flight or price is available';
+
+/**
+ * Only an offer Duffel itself marks live_mode: true is real inventory. A test-mode offer
+ * (live_mode: false) — or one where the flag is missing — is never treated as a real price.
+ */
+function isRealLiveOffer(offer) {
+  return offer?.liveMode === true;
+}
+
 function cacheFreshnessNote(searchResult) {
   if (searchResult.stale) return ' (cached — past normal refresh window, weekly call budget reached)';
   if (searchResult.fromCache) return ' (cached this week)';
@@ -241,10 +283,19 @@ async function toGeneralRow(d, { nights, dates, profile, departDate, returnDate,
       flightSummary = 'Unverified — no matching flights found';
     } else {
       const best = selectBestFlight(search.results, profile);
-      if (best) {
+      if (best && !isRealLiveOffer(best.offer)) {
+        // Phase 1A: Duffel test mode returns made-up offers (including the fictional "Duffel
+        // Airways"), sometimes under real airline names. Showing them as a price — let alone a
+        // VERIFIED one — would present invented data as real, so no price, flight details or
+        // travel time are shown; only an honest "test data" note.
+        flightSummary = TEST_MODE_FLIGHT_SUMMARY;
+        flightPrice = { amount: null, label: 'TEST_DATA' };
+      } else if (best) {
         flightSummary = describeBestFlight(best) + cacheFreshnessNote(search);
         travelTimeStatus = classifyTravelTime(best.oneWayTravelHours, profile.travelTime);
         flightPrice = { amount: best.offer.totalPrice, label: best.offer.totalPrice != null ? 'VERIFIED' : 'UNVERIFIED' };
+      }
+      if (best) {
         const arrivalAirport = best.outbound.segments[best.outbound.segments.length - 1].arrival;
         if (arrivalAirport.latitude != null && arrivalAirport.longitude != null) {
           destinationCoords = { latitude: arrivalAirport.latitude, longitude: arrivalAirport.longitude };
@@ -372,10 +423,15 @@ function sortRows(rows, sort, dir) {
 async function buildDealBoard({ profile, startDate, preferences = [], filter = 'all', sort = 'value', dir = 'desc', includeExcluded = false }) {
   const defaultDates = computeDefaultTripDates(profile, startDate);
   const nights = defaultDates.nights;
-  const dates = startDate
-    ? `${startDate} → ${defaultDates.endDate}`
-    : `${defaultDates.startDate} → ${defaultDates.endDate}`;
-  const effectiveStartDate = startDate || defaultDates.startDate;
+  // Phase 1A: always show the dates actually used for flight search and cost — previously a
+  // non-Thursday start date was shown as "<picked date> → <Sunday>" while flights were searched
+  // for the following Thursday-Sunday, so the label and the prices didn't match.
+  const dates = `${defaultDates.startDate} → ${defaultDates.endDate}`;
+  const datesAdjusted = Boolean(startDate) && startDate !== defaultDates.startDate;
+  const effectiveStartDate = defaultDates.startDate;
+  const searchSeason = getSeasonalContext(effectiveStartDate).season;
+  const wantsCamping = filter === 'camping' || preferences.some((p) => String(p).toLowerCase().trim() === 'camping');
+  const deprioritizeCamping = searchSeason === 'WARM_ESCAPE' && !wantsCamping;
 
   let rows = [];
 
@@ -386,7 +442,9 @@ async function buildDealBoard({ profile, startDate, preferences = [], filter = '
     const rest = campgroundService.listFavorites().filter((c) => !rankedIds.has(c.id));
     const discoveries = campgroundService.listSimilarDiscoveries();
     const campingSource = [...ranked, ...rest, ...discoveries];
-    const campingRows = await Promise.all(campingSource.map((c) => toCampingRow(c, { nights, dates, profile })));
+    const campingRows = await Promise.all(campingSource.map((c) => toCampingRow(c, {
+      nights, dates, profile, tripStart: defaultDates.startDate, tripEnd: defaultDates.endDate, deprioritizeCamping,
+    })));
     rows.push(...campingRows);
   }
 
@@ -424,6 +482,8 @@ async function buildDealBoard({ profile, startDate, preferences = [], filter = '
   // Attached rather than returned as {rows, excludedCount} so existing callers that treat the
   // result as a plain array of rows keep working unchanged — arrays can carry extra properties.
   rows.excludedCount = excludedCount;
+  rows.datesAdjusted = datesAdjusted;
+  rows.tripDates = { startDate: defaultDates.startDate, endDate: defaultDates.endDate, nights };
   return rows;
 }
 

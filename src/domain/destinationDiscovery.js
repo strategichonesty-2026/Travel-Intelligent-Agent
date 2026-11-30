@@ -39,6 +39,14 @@ function normalizePreferenceTags(preferences = []) {
     relaxation: 'warm-resort',
     resort: 'warm-resort',
     'road trip': 'road-trip',
+    // Phase 1A: common warm-trip words that previously matched nothing at all.
+    mexico: 'mexico',
+    beach: 'warm-resort',
+    'all-inclusive': 'warm-resort',
+    'all inclusive': 'warm-resort',
+    florida: 'florida',
+    arizona: 'arizona',
+    california: 'southern-california',
   };
   return preferences
     .map((p) => map[String(p).toLowerCase().trim()])

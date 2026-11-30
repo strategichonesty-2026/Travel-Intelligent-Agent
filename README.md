@@ -57,6 +57,13 @@ own. Those adapters (`src/adapters/flights`, `src/adapters/hotels`,
 and TECH_DECISION.md's "Follow-up needed" section. Until then, every automatic
 recommendation is intentionally capped at `RESEARCH_ONLY`.
 
+## Profile editing (Phase 1A)
+
+Changing the profile (the Profile tab, `PUT /api/profile`, `POST /api/profile/reset`) requires the
+`ADMIN_PASSWORD` environment variable. The browser asks for it with its own sign-in box (any
+username). With `ADMIN_PASSWORD` unset, profile editing is turned off. Flight prices from Duffel's
+test mode are never shown; only offers Duffel marks as live inventory can show a VERIFIED price.
+
 ## Running
 
 ```bash

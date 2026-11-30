@@ -106,7 +106,7 @@ const WARM_ESCAPE_DESTINATIONS = [
     name: 'San Diego, Southern California',
     region: 'California',
     category: 'socal',
-    tags: ['southern-california', 'warm-road-trip'],
+    tags: ['southern-california', 'warm-resort', 'warm-road-trip'],
     isColdWeather: false,
     airportCode: 'SAN',
   },

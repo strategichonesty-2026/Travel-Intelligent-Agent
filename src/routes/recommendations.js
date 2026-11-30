@@ -1,4 +1,5 @@
 const express = require('express');
+const { isValidIsoDate } = require('../domain/tripDates');
 const { getAutomaticRecommendations } = require('../services/recommendationService');
 
 const router = express.Router();
@@ -13,6 +14,9 @@ router.post('/', async (req, res, next) => {
     const { startDate, endDate, budget, travelers, preferences, weights } = req.body || {};
     if (!startDate) {
       return res.status(400).json({ error: 'startDate is required' });
+    }
+    if (!isValidIsoDate(startDate) || (endDate != null && endDate !== '' && !isValidIsoDate(endDate))) {
+      return res.status(400).json({ error: 'startDate and endDate must be real dates in YYYY-MM-DD format' });
     }
     const results = await getAutomaticRecommendations(
       { startDate, endDate, budget, travelers, preferences },

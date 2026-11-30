@@ -6,6 +6,7 @@ const scoringRouter = require('./routes/scoring');
 const dashboardRouter = require('./routes/dashboard');
 const profileRouter = require('./routes/profile');
 const getawaysRouter = require('./routes/getaways');
+const { createRateLimiters } = require('./middleware/rateLimits');
 
 function createApp() {
   const app = express();
@@ -13,8 +14,18 @@ function createApp() {
   app.set('trust proxy', 1);
 
   app.use(helmet());
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: false }));
+
+  const limiters = createRateLimiters();
+  app.use(limiters.general);
+  // Pages/APIs that can trigger paid provider calls get a tighter per-IP limit.
+  app.use((req, res, next) => {
+    const isLiveDataPage = req.method === 'GET' && req.path === '/' && ['discover', 'getaways', undefined].includes(req.query.tab);
+    const isLiveDataApi = req.method === 'POST' && (req.path === '/recommendations' || req.path === '/getaways');
+    return isLiveDataPage || isLiveDataApi ? limiters.liveData(req, res, next) : next();
+  });
+
+  app.use(express.json({ limit: '20kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '20kb' }));
 
   app.get('/health', (req, res) => {
     res.json({ status: 'ok' });
