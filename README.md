@@ -61,7 +61,9 @@ recommendation is intentionally capped at `RESEARCH_ONLY`.
 
 Changing the profile (the Profile tab, `PUT /api/profile`, `POST /api/profile/reset`) requires the
 `ADMIN_PASSWORD` environment variable. The browser asks for it with its own sign-in box (any
-username). With `ADMIN_PASSWORD` unset, profile editing is turned off. Flight prices from Duffel's
+username). With `ADMIN_PASSWORD` unset, profile editing is turned off. Every profile-changing
+request must also come from this site (its `Origin` or `Referer` must match), so scripts calling
+the JSON API must send `Origin: https://<your-domain>`. Flight prices from Duffel's
 test mode are never shown; only offers Duffel marks as live inventory can show a VERIFIED price.
 
 ## Running

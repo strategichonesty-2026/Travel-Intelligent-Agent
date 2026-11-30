@@ -40,14 +40,14 @@ function campgroundSeasonForTrip(campgroundId, startIso, endIso) {
   const season = CAMPGROUND_SEASONS[campgroundId];
 
   if (season && months.some((m) => season.closedMonths.includes(m))) {
-    return { status: SEASON_STATUS.CLOSED, reason: 'Closed for the season on these dates (per its recorded season of operation).', inColdMonths };
+    return { status: SEASON_STATUS.CLOSED, reason: 'Campground closed for the season on these dates (per its recorded season of operation).', inColdMonths };
   }
   if (season && months.every((m) => season.openMonths.includes(m))) {
     return { status: SEASON_STATUS.OPEN, reason: null, inColdMonths };
   }
   return {
     status: SEASON_STATUS.UNKNOWN,
-    reason: inColdMonths ? 'Not confirmed open on these winter dates.' : 'Season of operation not confirmed for these dates.',
+    reason: inColdMonths ? 'Campground not confirmed open on these winter dates — check with the campground before booking.' : 'Season of operation not confirmed for these dates.',
     inColdMonths,
   };
 }

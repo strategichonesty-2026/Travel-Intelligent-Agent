@@ -111,7 +111,7 @@ test('buildDealBoard: default value sort tiers RECOMMENDED above VALIDATED above
 
 test('buildDealBoard: with Duffel configured, a general destination row gets a real flight summary and real travel-time status', async () => {
   const originalToken = process.env.DUFFEL_ACCESS_TOKEN;
-  process.env.DUFFEL_ACCESS_TOKEN = 'duffel_test_fake_for_unit_test';
+  process.env.DUFFEL_ACCESS_TOKEN = 'duffel_live_fake_for_unit_test';
   mock.method(flightsAdapter, 'searchFlights', async () => ({
     configured: true,
     error: null,
@@ -138,7 +138,7 @@ test('buildDealBoard: with Duffel configured, a general destination row gets a r
 
 test('buildDealBoard: a flight-search failure surfaces the real error, never a fabricated flight', async () => {
   const originalToken = process.env.DUFFEL_ACCESS_TOKEN;
-  process.env.DUFFEL_ACCESS_TOKEN = 'duffel_test_fake_for_unit_test';
+  process.env.DUFFEL_ACCESS_TOKEN = 'duffel_live_fake_for_unit_test';
   mock.method(flightsAdapter, 'searchFlights', async () => ({
     configured: true,
     error: 'Duffel flight search failed: 422 Unprocessable — no availability',
@@ -161,7 +161,7 @@ test('buildDealBoard: a flight-search failure surfaces the real error, never a f
 });
 
 test('buildDealBoard: with a flight found and Google Places configured, lodging gets a real property summary', async () => {
-  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_test_fake_for_unit_test', () => withEnv('GOOGLE_PLACES_API_KEY', 'fake-key-for-unit-test', async () => {
+  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_live_fake_for_unit_test', () => withEnv('GOOGLE_PLACES_API_KEY', 'fake-key-for-unit-test', async () => {
     mock.method(flightsAdapter, 'searchFlights', async () => ({
       configured: true,
       error: null,
@@ -189,7 +189,7 @@ test('buildDealBoard: with a flight found and Google Places configured, lodging 
 });
 
 test('buildDealBoard: a lodging-search failure surfaces the real error, never a fabricated property', async () => {
-  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_test_fake_for_unit_test', () => withEnv('GOOGLE_PLACES_API_KEY', 'fake-key-for-unit-test', async () => {
+  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_live_fake_for_unit_test', () => withEnv('GOOGLE_PLACES_API_KEY', 'fake-key-for-unit-test', async () => {
     mock.method(flightsAdapter, 'searchFlights', async () => ({
       configured: true,
       error: null,
@@ -221,7 +221,7 @@ test('buildDealBoard: without a flight found, lodging never runs (no coordinates
 });
 
 test('buildDealBoard: real-money protection — a second run within the cache window reuses results instead of calling the provider again', async () => {
-  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_test_fake_for_unit_test', async () => {
+  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_live_fake_for_unit_test', async () => {
     const flightSpy = mock.method(flightsAdapter, 'searchFlights', async () => ({
       configured: true,
       error: null,
@@ -245,7 +245,7 @@ test('buildDealBoard: real-money protection — an exhausted weekly budget stops
   const originalMax = process.env.MAX_FLIGHT_CALLS_PER_WEEK;
   process.env.MAX_FLIGHT_CALLS_PER_WEEK = '0'; // simulate an already-exhausted budget
 
-  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_test_fake_for_unit_test', async () => {
+  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_live_fake_for_unit_test', async () => {
     const flightSpy = mock.method(flightsAdapter, 'searchFlights', async () => {
       throw new Error('should never be called — budget is exhausted');
     });

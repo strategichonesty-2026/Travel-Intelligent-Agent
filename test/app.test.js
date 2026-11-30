@@ -316,7 +316,7 @@ test('GET/PUT /api/profile round-trips a partial update', async () => {
   try {
     const putRes = await fetch(`http://localhost:${port}/api/profile`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', ...ADMIN_AUTH },
+      headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${port}`, ...ADMIN_AUTH },
       body: JSON.stringify({ travelTime: { preferred: 4 } }),
     });
     assert.equal(putRes.status, 200);
@@ -339,7 +339,7 @@ test('PUT /api/profile rejects an inconsistent budget rather than silently accep
   try {
     const res = await fetch(`http://localhost:${port}/api/profile`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', ...ADMIN_AUTH },
+      headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${port}`, ...ADMIN_AUTH },
       body: JSON.stringify({ budget: { preferred: { min: 9000, max: 100 } } }),
     });
     assert.equal(res.status, 400);

@@ -234,6 +234,9 @@ const TEST_MODE_FLIGHT_SUMMARY = 'Unverified — flight provider is in test mode
  * (live_mode: false) — or one where the flag is missing — is never treated as a real price.
  */
 function isRealLiveOffer(offer) {
+  // Belt and braces: a duffel_test_ token can only ever reach Duffel's test environment, so even
+  // a (cached or malformed) offer claiming live_mode is never treated as real while one is set.
+  if (String(process.env.DUFFEL_ACCESS_TOKEN || '').startsWith('duffel_test_')) return false;
   return offer?.liveMode === true;
 }
 
