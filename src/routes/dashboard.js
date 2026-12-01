@@ -754,6 +754,7 @@ router.get('/', async (req, res, next) => {
           <span>TRAVELERS: ${esc(profile.travelers)} ADULTS</span>
           <span>AIRPORT: ${esc(profile.airport)}</span>
           <a href="?tab=profile">Edit profile →</a>
+          <a href="/test-center">Quality &amp; Test Center →</a>
         </div>
       </div>
       <h1>Travel Intelligence Agent</h1>

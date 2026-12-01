@@ -1,0 +1,225 @@
+const { IMPLEMENTATION_STATUS: IMPL, REQUIREMENT_GROUP } = require('../statuses');
+
+/**
+ * Acceptance requirements (spec section 19C). IDs are STABLE: tests reference them by name tag
+ * ("[REQ-06] ..."), so never renumber or reuse an ID. Add new requirements with new IDs.
+ *
+ * implementationStatus is what the build reports about the code. It never affects the test
+ * status shown on the dashboard, which is derived only from stored test results.
+ */
+
+const ADVISOR_NOTE = 'Being built on the advisor branch (Phases 1 to 6). This field is not a test result.';
+
+const REQUIREMENTS = [
+  {
+    id: 'REQ-01',
+    number: 1,
+    title: 'Customer can enter one natural-language travel request',
+    description: 'A customer describes the vacation they want in ordinary English, in one search box, and the application extracts a structured trip profile without a long questionnaire.',
+    acceptanceCriteria: [
+      'One free-text search box on the main page accepts the request; no multi-step form is required.',
+      'Origin, traveler counts, dates, budget (amount, currency, total vs per person), accommodation, vacation types, food and activity preferences are extracted.',
+      'A clarification question is asked only when an essential detail is missing.',
+      'The January 2027 MSP benchmark is understood: origin MSP, 2 adults, $2,000 total for two, January 2027, cruises and Cancun all-inclusive resorts.',
+    ],
+    priority: 'critical',
+    module: 'Advisor: request understanding (Phase 1)',
+    components: ['Advisor search page', 'Trip profile extraction'],
+    phase: 'Phase 1',
+  },
+  {
+    id: 'REQ-02',
+    number: 2,
+    title: 'Application researches multiple vacation options',
+    description: 'The research planner picks the relevant categories (cruises, all-inclusive resorts, flight + hotel, other destinations) and returns several researched options rather than one category only.',
+    acceptanceCriteria: [
+      'A warm-vacation request is not answered with cruise-only results unless cruises were the only request.',
+      'The benchmark returns at least three distinct options across at least two categories.',
+      'Missing or failing providers degrade to UNVERIFIED or external-link results, never to invented availability.',
+    ],
+    priority: 'critical',
+    module: 'Advisor: research planner and provider adapters (Phase 3)',
+    components: ['Research planner', 'Flight, hotel, cruise and package adapters'],
+    phase: 'Phase 3',
+  },
+  {
+    id: 'REQ-03',
+    number: 3,
+    title: 'Customer can see relevant travel photographs',
+    description: 'Each recommended option shows real, correctly associated photographs (ship, cabin, resort, room, beach) with source and attribution stored for every image.',
+    acceptanceCriteria: [
+      'Every image record stores URL, provider, source page, attribution, licence, associated entity, category, alt text, retrieval time and validity.',
+      'A photo of one property is never shown as another property; AI-generated images are never used as evidence.',
+      'Illustrative images are labelled; a missing or broken image never breaks the dashboard.',
+      'Aim for 3 to 6 relevant photographs per recommended option where available.',
+    ],
+    priority: 'high',
+    module: 'Advisor: image service and recommendation cards (Phase 2)',
+    components: ['Image service', 'Recommendation cards'],
+    phase: 'Phase 2',
+  },
+  {
+    id: 'REQ-04',
+    number: 4,
+    title: 'Customer can compare cruises, resorts and hotels',
+    description: 'A Compare Trips view puts cruises, resorts and hotel options side by side with total cost, nights, highlights, limitations and price status.',
+    acceptanceCriteria: [
+      'Compare Trips shows at least one cruise and one resort option for the benchmark when both were found.',
+      'Each column shows total for the party, nights, highlights, limitations and price verification status.',
+      'Switching dashboard tabs keeps the customer search context.',
+    ],
+    priority: 'high',
+    module: 'Advisor: results dashboard (Phase 1)',
+    components: ['Results dashboard tabs', 'Compare Trips'],
+    phase: 'Phase 1',
+  },
+  {
+    id: 'REQ-05',
+    number: 5,
+    title: 'Customer can compare ocean-view and balcony accommodation',
+    description: 'For cruises and resorts, ocean-view and balcony categories are priced and compared, including the difference in total cost.',
+    acceptanceCriteria: [
+      'Each cruise option shows ocean-view and balcony totals for the party and the difference between them.',
+      'A category that could not be found is shown as unavailable or unverified, never invented.',
+    ],
+    priority: 'high',
+    module: 'Advisor: accommodation comparison (Phases 3 and 4)',
+    components: ['Cabin and room category comparison'],
+    phase: 'Phases 3 and 4',
+  },
+  {
+    id: 'REQ-06',
+    number: 6,
+    title: 'Application calculates the complete vacation cost',
+    description: 'A shared cost engine totals flights, fares, room or cabin, taxes, port fees, gratuities, bags, transfers, resort fees, activities and a spending allowance for the whole party.',
+    acceptanceCriteria: [
+      'Per-person and total pricing are converted correctly for the party size.',
+      'Taxes, port fees and mandatory gratuities are included; items already in a package are not double counted.',
+      'Currency is explicit and non-USD amounts are converted or flagged.',
+      'A $2,000 total budget never gets a $2,000 base fare recommended without the other costs.',
+    ],
+    priority: 'critical',
+    module: 'Advisor: cost engine (Phase 4)',
+    components: ['Cost calculator'],
+    phase: 'Phase 4',
+  },
+  {
+    id: 'REQ-07',
+    number: 7,
+    title: 'Application distinguishes verified prices from estimates',
+    description: 'Every price carries VERIFIED LIVE, ADVERTISED, ESTIMATED, UNVERIFIED or UNAVAILABLE plus provider, source URL, retrieval time and refresh requirement.',
+    acceptanceCriteria: [
+      'Every displayed price has exactly one of the five statuses.',
+      'Estimates and test-mode provider data are never shown as VERIFIED LIVE.',
+      'Stale prices are flagged and conflicting provider prices are shown as a discrepancy.',
+    ],
+    priority: 'critical',
+    module: 'Advisor: evidence and price verification (Phase 4)',
+    components: ['Price evidence model'],
+    phase: 'Phase 4',
+  },
+  {
+    id: 'REQ-08',
+    number: 8,
+    title: 'Application explains its personalized recommendation',
+    description: 'Options are ranked on budget fit, weather, accommodation, preferences, food, convenience and price confidence, and the winner is explained with its compromises.',
+    acceptanceCriteria: [
+      'Ranking is not by price alone.',
+      'The recommendation states why it wins and what compromises it involves.',
+      'Affiliate commission or provider order never changes the ranking.',
+    ],
+    priority: 'high',
+    module: 'Advisor: ranking and explanation (Phases 1 and 4)',
+    components: ['Ranking engine', 'Recommendation explanation'],
+    phase: 'Phases 1 and 4',
+  },
+  {
+    id: 'REQ-09',
+    number: 9,
+    title: 'Customer can view a day-by-day itinerary and interactive map',
+    description: 'Each option has a dated day-by-day plan and a map of real locations (airport, hotel or port, beaches, excursions).',
+    acceptanceCriteria: [
+      'Every night of the trip has a dated itinerary day with location and accommodation.',
+      'The map uses real coordinates; travel times and routes are never invented.',
+    ],
+    priority: 'medium',
+    module: 'Advisor: itinerary and maps (Phase 5)',
+    components: ['Itinerary builder', 'Map view'],
+    phase: 'Phase 5',
+  },
+  {
+    id: 'REQ-10',
+    number: 10,
+    title: 'Customer can ask follow-up questions and update the plan',
+    description: 'A conversational assistant inside the report changes dates, budget or preferences and updates the affected sections without restarting all research.',
+    acceptanceCriteria: [
+      'Changing the budget or dates conversationally updates the trip profile.',
+      'Costs are recalculated correctly after a change and the changes are listed.',
+      'Earlier decisions are kept unless the customer changes them.',
+    ],
+    priority: 'medium',
+    module: 'Advisor: conversational updates (Phase 5)',
+    components: ['Advisor chat', 'Plan diff'],
+    phase: 'Phase 5',
+  },
+  {
+    id: 'REQ-11',
+    number: 11,
+    title: 'Customer can save and share the completed trip report',
+    description: 'A completed report can be saved, reopened unchanged and shared through a read-only link that contains no private data.',
+    acceptanceCriteria: [
+      'A saved report reloads with the same options, prices and statuses.',
+      'A share link is read-only and exposes no personal data or credentials.',
+    ],
+    priority: 'medium',
+    module: 'Advisor: saved trips and sharing (Phase 6)',
+    components: ['Saved trips', 'Share links'],
+    phase: 'Phase 6',
+  },
+  {
+    id: 'REQ-12',
+    number: 12,
+    title: 'Application works securely, reliably and responsively',
+    description: 'Protected APIs reject anonymous and cross-site requests, dependencies have no high or critical advisories, provider calls are capped and cached, schema changes are non-destructive, the existing regression suite passes, and pages work on mobile and desktop.',
+    acceptanceCriteria: [
+      'No high or critical advisories in production dependencies.',
+      'Authenticated APIs reject anonymous and cross-site requests.',
+      'Provider call caps and caching prevent excessive API cost and survive provider failure.',
+      'Storage migrations are non-destructive and safe to re-run.',
+      'The existing regression suite passes.',
+      'Customer pages render at 390 px and 1280 px wide without horizontal scrolling.',
+    ],
+    priority: 'critical',
+    module: 'Platform: security, reliability and responsive UI',
+    components: ['src/app.js (helmet)', 'src/services/callBudget.js', 'src/services/liveDataCache.js', 'src/testCenter/migrations.js'],
+    phase: 'All phases',
+    implementationStatus: IMPL.PARTIAL,
+    implementationNote: 'Provider call caps, caching and helmet exist today. Profile-edit authentication is in the Phase 1A pull request. Responsive checks for the advisor pages arrive with the advisor build.',
+  },
+  {
+    id: 'TQC-01',
+    number: 13,
+    group: REQUIREMENT_GROUP.TEST_CENTER,
+    title: 'Product Quality & Test Center works as specified',
+    description: 'The Test Center itself (spec section 19J): requirements listed collapsed, expandable details, real results and history, filters, responsive layout, restricted evidence, derived counts and automatic updates.',
+    acceptanceCriteria: [
+      'All 15 Test Center acceptance checks in section 19J pass.',
+    ],
+    priority: 'high',
+    module: 'Product Quality & Test Center',
+    components: ['src/testCenter/', 'scripts/run-test-report.js', 'scripts/ingest-test-report.js'],
+    phase: 'Test Center',
+    implementationStatus: IMPL.IMPLEMENTED,
+    implementationNote: 'Built in the Test Center pull request.',
+  },
+];
+
+for (const r of REQUIREMENTS) {
+  if (!r.group) r.group = REQUIREMENT_GROUP.DEFINITION_OF_DONE;
+  if (!r.implementationStatus) {
+    r.implementationStatus = IMPL.IN_DEVELOPMENT;
+    r.implementationNote = ADVISOR_NOTE;
+  }
+}
+
+module.exports = { REQUIREMENTS };

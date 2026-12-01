@@ -1,0 +1,156 @@
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const { rateLimit } = require('express-rate-limit');
+const { createStore, resolveDataDir } = require('./store');
+const { migrate } = require('./migrations');
+const { ingestReport, recordDeployment, IngestError } = require('./ingest');
+const { buildSummary, SCOPES } = require('./summary');
+const { renderPage, FILTERS } = require('./render');
+const { isAdmin, requireAdmin, requireIngest } = require('./access');
+
+const CLIENT_JS = fs.readFileSync(path.join(__dirname, 'assets', 'testCenter.client.js'), 'utf8');
+const REPORT_CONTENT_TYPES = ['application/json', 'application/vnd.tia-test-report+json'];
+
+function stripCase(tc) {
+  const entry = (h) => h && {
+    runId: h.runId, status: h.status, executedAt: h.executedAt, environment: h.environment, commit: h.commit,
+    branch: h.branch, durationMs: h.durationMs, verification: h.verification, changedFrom: h.changedFrom, counts: h.counts,
+  };
+  return {
+    id: tc.id, name: tc.name, category: tc.category, purpose: tc.purpose, expected: tc.expected,
+    input: tc.input, fixtureId: tc.fixtureId, automated: tc.automated, adhoc: Boolean(tc.adhoc),
+    latest: entry(tc.latest), history: tc.history.map(entry),
+  };
+}
+
+/** Public JSON view: no evidence, fixtures data, actual outputs, errors or CI links. */
+function publicSummary(s) {
+  return {
+    generatedAt: s.generatedAt,
+    scope: s.scope,
+    counts: s.counts,
+    lastExecution: s.lastExecution && { ...s.lastExecution, ciRunUrl: undefined },
+    runningVersion: s.runningVersion,
+    appliesTo: s.appliesTo,
+    readiness: s.readiness,
+    requirements: s.requirements.map((r) => ({ ...r, testCases: r.testCases.map(stripCase) })),
+    recentRuns: s.recentRuns.map((r) => ({ ...r, ciRunUrl: undefined, notes: undefined, runner: undefined })),
+    fixtures: s.fixtures.map((f) => ({ id: f.id, label: f.label })),
+    totalRunsStored: s.totalRunsStored,
+    latestRunId: s.latestRunId,
+  };
+}
+
+function adminSummary(s) {
+  return { ...s, requirements: s.requirements.map((r) => ({ ...r })) };
+}
+
+/**
+ * Creates the Test Center routes. Options (all optional, mainly for tests):
+ *   dataDir  storage directory (default: TEST_CENTER_DATA_DIR, DATA_DIR/test-center, data/test-center)
+ *   pollMs   how often an open page checks for new runs
+ *   env      environment variables (default process.env)
+ */
+function createTestCenterRouter(options = {}) {
+  const env = options.env || process.env;
+  const resolved = options.dataDir ? { dir: options.dataDir, configured: true } : resolveDataDir(env);
+  const store = createStore({ dir: resolved.dir });
+  const storage = { dir: resolved.dir, persistent: resolved.configured, error: null };
+  const pollMs = options.pollMs || Number(env.TEST_CENTER_POLL_MS) || 30000;
+
+  try {
+    migrate(store);
+    recordDeployment(store, env);
+  } catch (err) {
+    storage.error = err.message;
+    console.error('[test-center] storage unavailable:', err.message);
+  }
+
+  const router = express.Router();
+  const ingestLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
+  const readLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false });
+
+  function unavailable(res) {
+    return res.status(503).type('text/plain').send('Test Center storage is unavailable on this server.');
+  }
+
+  function pageHandler(adminView) {
+    return (req, res) => {
+      if (storage.error) return unavailable(res);
+      const scope = SCOPES.includes(req.query.scope) ? req.query.scope : 'all';
+      const filter = FILTERS.some((f) => f.id === req.query.filter) ? req.query.filter : 'all';
+      const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 80) : '';
+      const summary = buildSummary(store, { scope, env });
+      res.set('Cache-Control', 'no-store');
+      return res.send(renderPage(summary, {
+        admin: adminView, filter, q, storage, pollMs, basePath: adminView ? '/test-center/admin' : '/test-center',
+      }));
+    };
+  }
+
+  router.get('/test-center/assets/test-center.js', (req, res) => {
+    res.type('application/javascript').set('Cache-Control', 'no-cache').send(CLIENT_JS);
+  });
+
+  router.get('/test-center', readLimiter, (req, res, next) => (isAdmin(req, env) ? pageHandler(true)(req, res, next) : pageHandler(false)(req, res, next)));
+  router.get('/test-center/admin', readLimiter, requireAdmin, pageHandler(true));
+
+  router.get('/test-center/admin/evidence/:id', requireAdmin, (req, res) => {
+    if (storage.error) return unavailable(res);
+    const ev = store.readLog('evidence').find((e) => e.id === req.params.id);
+    if (!ev) return res.status(404).type('text/plain').send('Evidence not found.');
+    res.set('Cache-Control', 'private, no-store');
+    if (ev.storedFile) {
+      const p = store.evidenceFilePath(ev.storedFile);
+      if (!p || !fs.existsSync(p)) return res.status(404).type('text/plain').send('Evidence file missing from storage.');
+      const isText = ev.contentType.startsWith('text/') || ev.contentType === 'application/json';
+      return res.type(isText ? 'text/plain' : ev.contentType).send(fs.readFileSync(p));
+    }
+    if (ev.text) return res.type('text/plain').send(ev.text);
+    if (ev.url) return res.redirect(ev.url);
+    return res.status(404).type('text/plain').send('Evidence has no content.');
+  });
+
+  router.get('/api/test-center/status', readLimiter, (req, res) => {
+    if (storage.error) return res.status(503).json({ error: 'storage unavailable' });
+    const runs = store.readLog('test_runs');
+    const last = runs[runs.length - 1];
+    res.set('Cache-Control', 'no-store');
+    return res.json({ latestRunId: last ? last.id : null, totalRunsStored: runs.length, lastIngestedAt: last ? last.ingestedAt : null });
+  });
+
+  router.get('/api/test-center/summary', readLimiter, (req, res) => {
+    if (storage.error) return res.status(503).json({ error: 'storage unavailable' });
+    const scope = SCOPES.includes(req.query.scope) ? req.query.scope : 'all';
+    return res.json(publicSummary(buildSummary(store, { scope, env })));
+  });
+
+  router.get('/api/test-center/admin/summary', requireAdmin, (req, res) => {
+    if (storage.error) return res.status(503).json({ error: 'storage unavailable' });
+    const scope = SCOPES.includes(req.query.scope) ? req.query.scope : 'all';
+    return res.json(adminSummary(buildSummary(store, { scope, env })));
+  });
+
+  router.post(
+    '/api/test-center/ingest',
+    ingestLimiter,
+    requireIngest,
+    express.json({ limit: '8mb', type: REPORT_CONTENT_TYPES }),
+    (req, res) => {
+      if (storage.error) return res.status(503).json({ error: 'storage unavailable' });
+      try {
+        const out = ingestReport(store, req.body, { receivedVia: 'api' });
+        return res.status(201).json({ runId: out.run.id, results: out.resultCount, evidence: out.evidenceCount, totals: out.run.totals });
+      } catch (err) {
+        if (err instanceof IngestError) return res.status(err.status).json({ error: err.message });
+        throw err;
+      }
+    },
+  );
+
+  router.testCenter = { store, storage };
+  return router;
+}
+
+module.exports = { createTestCenterRouter, publicSummary };

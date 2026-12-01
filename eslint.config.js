@@ -25,4 +25,17 @@ module.exports = [
       'no-undef': 'error',
     },
   },
+  {
+    // Browser code: the Test Center page script and Playwright page.evaluate callbacks.
+    files: ['src/testCenter/assets/**/*.js', 'test/testCenter/ui.test.js'],
+    languageOptions: {
+      globals: {
+        document: 'readonly',
+        window: 'readonly',
+        sessionStorage: 'readonly',
+        setInterval: 'readonly',
+        getComputedStyle: 'readonly',
+      },
+    },
+  },
 ];
