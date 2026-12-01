@@ -1,0 +1,204 @@
+/**
+ * Full vacation cost calculator (spec section 8). One shared engine for cruises, resorts and
+ * hotel stays. Works on PriceObservations (evidence.js) and never hides a missing number:
+ *
+ * - Converts every line to the party total from its basis (per person, per room, per night...).
+ * - Skips anything the product already includes (no double counting) and removes duplicate keys.
+ * - Lines in another currency are NOT converted (no verified FX source); they are excluded from
+ *   the total and marked UNVERIFIED with an explanation.
+ * - Essential lines with no trustworthy amount make the total "incomplete": the dashboard then
+ *   says "at least $X" and budget remaining is "at most $Y", never a confident number.
+ * - Optional items (insurance, excursions) are listed separately and only added when selected.
+ * - A contingency buffer is added on top of the known essential subtotal.
+ */
+
+const { STATUS, assess, reconcile, weakestStatus } = require('./evidence');
+const { PLANNING_ALLOWANCES, FLIGHT_REFERENCES, BAG_FEES } = require('../data/advisorCatalog');
+
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+
+function rooms(party) {
+  // Two adults per room; children share with adults.
+  return Math.max(1, Math.ceil((party.adults || 1) / 2));
+}
+
+/** Multiplier from a price basis to the whole-party total. */
+function multiplier(basis, ctx) {
+  const people = (ctx.party.adults || 0) + (ctx.party.children || 0);
+  switch (basis) {
+    case 'per_person': return people;
+    case 'per_room': return rooms(ctx.party);
+    case 'total': return 1;
+    case 'per_person_per_night': return people * ctx.nights;
+    case 'per_room_per_night': return rooms(ctx.party) * ctx.nights;
+    case 'per_ride': return ctx.rides;
+    case 'per_bag_one_way': return ctx.bags * 2;
+    default: return null;
+  }
+}
+
+function lineFrom({ key, label, group, observations, ctx, mandatory = true, included = false, optional = false, quantityNote }) {
+  const { chosen, discrepancy } = reconcile(observations);
+  const base = { key, label, group, mandatory, optional, included, discrepancy, quantityNote: quantityNote || null };
+  if (included) {
+    return { ...base, status: STATUS.ESTIMATED, total: 0, evidence: chosen, note: 'Included in the package price.' };
+  }
+  if (!chosen || chosen.amount == null) {
+    return { ...base, status: chosen?.effectiveStatus === STATUS.UNAVAILABLE ? STATUS.UNAVAILABLE : STATUS.UNVERIFIED, total: null, evidence: chosen, note: chosen?.note || 'No price found.' };
+  }
+  if (chosen.currency !== ctx.currency) {
+    return { ...base, status: STATUS.UNVERIFIED, total: null, evidence: chosen, note: `Price is in ${chosen.currency}; not converted to ${ctx.currency} (no verified exchange rate).` };
+  }
+  const m = multiplier(chosen.basis, ctx);
+  if (m == null) return { ...base, status: STATUS.UNVERIFIED, total: null, evidence: chosen, note: `Unknown price basis "${chosen.basis}".` };
+  return {
+    ...base,
+    status: chosen.effectiveStatus,
+    unitAmount: chosen.amount,
+    basis: chosen.basis,
+    multiplier: m,
+    total: round2(chosen.amount * m),
+    evidence: chosen,
+    note: chosen.note || null,
+  };
+}
+
+function allowance(key, ctx) {
+  const a = PLANNING_ALLOWANCES[key];
+  return { amount: a.amount, currency: 'USD', basis: a.basis, status: STATUS.ESTIMATED, provider: 'App planning allowance (not a quote)', sourceUrl: null, observedAt: null, maxAgeDays: 100000, note: a.note, planningAllowance: true, _ctx: ctx };
+}
+
+/**
+ * Builds the cost breakdown for one option + accommodation choice.
+ * params: { option, accommodationId, profile, flightObservation (optional live/advertised), selections: { insurance, excursions } }
+ */
+function calculateTripCost({ option, accommodationId, profile, flightObservation = null, selections = {}, nights: nightsOverride, now = Date.now() }) {
+  const party = { adults: profile.travelers?.adults || 1, children: profile.travelers?.children || 0 };
+  const people = party.adults + party.children;
+  const nights = nightsOverride || option.nights || profile.dates?.nights || option.defaultNights || 4;
+  const currency = profile.budget?.currency || 'USD';
+  const isCruise = option.type === 'cruise';
+  const preCruiseNights = isCruise ? 1 : 0;
+  // Rides: airport->hotel->port->airport for cruises (3), airport<->hotel for stays (2).
+  const ctx = { party, nights, currency, rides: isCruise ? 3 : 2, bags: party.adults, preNights: preCruiseNights };
+  const accommodation = option.accommodationOptions.find((a) => a.id === accommodationId) || option.accommodationOptions[0];
+  const included = new Set((option.included || []).map((s) => s.toLowerCase()));
+  const includes = (word) => [...included].some((s) => s.includes(word));
+
+  const lines = [];
+
+  // Flights
+  const flightRef = FLIGHT_REFERENCES[`${profile.origin?.airport || 'MSP'}-${option.flightRoute}`];
+  const flightObs = [flightObservation, flightRef].filter(Boolean);
+  lines.push(lineFrom({
+    key: 'flights', label: `Round-trip flights ${profile.origin?.airport || '?'} ⇄ ${option.flightRoute}`, group: 'Transport', ctx,
+    observations: flightObs.length ? (flightObservation && flightObservation.status === STATUS.VERIFIED_LIVE ? [flightObservation] : flightObs) : [{ amount: null, status: STATUS.UNVERIFIED, provider: 'No flight data', note: `No flight price available for ${profile.origin?.airport || 'your airport'} to ${option.flightRoute}.` }],
+    quantityNote: `${people} traveler${people > 1 ? 's' : ''}`,
+  }));
+
+  // Checked bags: only when the flight figure is a basic fare (references are basic fares).
+  if (!flightObservation || flightObservation.status !== STATUS.VERIFIED_LIVE || !flightObservation.bagsIncluded) {
+    lines.push(lineFrom({ key: 'bags', label: 'Checked bags (1 per adult, each way)', group: 'Transport', ctx, observations: [BAG_FEES.basic_carrier], quantityNote: `${ctx.bags} bag(s) × 2 flights` }));
+  }
+
+  // Accommodation / fare
+  lines.push(lineFrom({
+    key: 'accommodation',
+    label: isCruise ? `Cruise fare — ${accommodation.label}` : `${option.type === 'all_inclusive_resort' ? 'All-inclusive stay' : 'Hotel'} — ${accommodation.label}, ${nights} nights`,
+    group: isCruise ? 'Cruise' : 'Stay', ctx, observations: [accommodation.price, ...(accommodation.extraObservations || [])],
+    quantityNote: isCruise ? `${people} guest${people > 1 ? 's' : ''}` : `${rooms(party)} room(s) × ${nights} nights`,
+  }));
+
+  // Product fees (gratuities, tourist fees, meals...)
+  const seen = new Set(lines.map((l) => l.key));
+  for (const fee of option.feeObservations || []) {
+    if (seen.has(fee.key)) continue; // never charge the same item twice
+    seen.add(fee.key);
+    lines.push(lineFrom({ key: fee.key, label: fee.label, group: isCruise ? 'Cruise' : 'Stay', ctx, observations: [fee, ...(fee.extraObservations || [])], mandatory: fee.mandatory !== false }));
+  }
+  if (isCruise && !seen.has('port_taxes')) {
+    const taxesUnclear = accommodation.price?.taxesIncluded !== true;
+    lines.push(lineFrom({
+      key: 'port_taxes', label: 'Taxes and port fees', group: 'Cruise', ctx,
+      observations: [{ amount: taxesUnclear ? null : 0, currency, basis: 'per_person', status: taxesUnclear ? STATUS.UNVERIFIED : STATUS.ADVERTISED, provider: accommodation.price?.provider, sourceUrl: accommodation.price?.sourceUrl, observedAt: accommodation.price?.observedAt, note: taxesUnclear ? 'Not confirmed whether the fare includes taxes and port fees. Check at booking.' : 'Included in the advertised fare.' }],
+    }));
+  }
+
+  // Pre-cruise hotel
+  if (isCruise) {
+    const ctxPre = { ...ctx, nights: preCruiseNights };
+    lines.push(lineFrom({ key: 'pre_cruise_hotel', label: 'Hotel the night before sailing', group: 'Stay', ctx: ctxPre, observations: [allowance('pre_cruise_hotel_per_room_night')], quantityNote: `${rooms(party)} room × 1 night` }));
+  }
+
+  // Transfers
+  lines.push(lineFrom({
+    key: 'transfers', label: isCruise ? 'Transfers: airport → hotel → port → airport' : 'Airport transfers (both ways)', group: 'Transport', ctx,
+    observations: [allowance('airport_transfer_per_ride')], included: includes('transfer'), quantityNote: `${ctx.rides} rides`,
+  }));
+
+  // Meals and drinks not included (cruise and all-inclusive include meals; hotel stays add a meals line via feeObservations)
+  if (option.type === 'all_inclusive_resort') {
+    lines.push(lineFrom({ key: 'tips', label: 'Tips at the resort (optional but customary)', group: 'Extras', ctx, observations: [allowance('resort_tips_per_person_per_night')] }));
+  }
+
+  // Spending money
+  lines.push(lineFrom({ key: 'spending', label: 'Spending money (snacks, souvenirs, extras)', group: 'Extras', ctx: { ...ctx, nights: nights + preCruiseNights }, observations: [allowance('spending_per_person_per_day')] }));
+
+  const essential = lines.filter((l) => !l.optional);
+  const knownSubtotal = round2(essential.reduce((s, l) => s + (l.total || 0), 0));
+  const contingencyRate = PLANNING_ALLOWANCES.contingency_rate.rate;
+  lines.push({ key: 'contingency', label: `Contingency (${Math.round(contingencyRate * 100)}% of known costs)`, group: 'Extras', mandatory: true, optional: false, status: STATUS.ESTIMATED, total: round2(knownSubtotal * contingencyRate), note: PLANNING_ALLOWANCES.contingency_rate.note });
+
+  // Optional items
+  const optionalLines = [];
+  optionalLines.push(lineFrom({ key: 'excursions', label: 'One excursion each', group: 'Optional', ctx, observations: [allowance('excursion_per_person')], optional: true, mandatory: false }));
+  const insuranceAmount = round2((knownSubtotal) * PLANNING_ALLOWANCES.travel_insurance_rate.rate);
+  optionalLines.push({ key: 'insurance', label: 'Travel insurance', group: 'Optional', optional: true, mandatory: false, status: STATUS.ESTIMATED, total: insuranceAmount, note: PLANNING_ALLOWANCES.travel_insurance_rate.note });
+
+  const selected = optionalLines.filter((l) => (l.key === 'insurance' && selections.insurance) || (l.key === 'excursions' && selections.excursions));
+  const counted = [...lines, ...selected];
+  const total = round2(counted.reduce((s, l) => s + (l.total || 0), 0));
+  const missing = counted.filter((l) => l.mandatory && l.total == null);
+  const statusOfTotal = missing.length ? STATUS.UNVERIFIED : weakestStatus(counted.filter((l) => l.total).map((l) => l.status));
+
+  const budgetTotal = profile.budget?.amount == null ? null : profile.budget.scope === 'per_person' ? profile.budget.amount * people : profile.budget.amount;
+  // Without the main price (fare/room or flights) a "remaining budget" figure would mislead.
+  const coreMissing = missing.some((l) => l.key === 'accommodation' || l.key === 'flights');
+  const remaining = budgetTotal == null || coreMissing ? null : round2(budgetTotal - total);
+
+  const byStatus = {};
+  for (const l of counted) {
+    if (l.total == null) continue;
+    byStatus[l.status] = round2((byStatus[l.status] || 0) + l.total);
+  }
+
+  return {
+    optionId: option.id,
+    accommodationId: accommodation.id,
+    accommodationLabel: accommodation.label,
+    currency,
+    nights,
+    party,
+    lines,
+    optionalLines,
+    total,
+    perPerson: round2(total / Math.max(1, people)),
+    complete: missing.length === 0,
+    coreMissing,
+    missing: missing.map((l) => ({ key: l.key, label: l.label, note: l.note })),
+    status: statusOfTotal,
+    byStatus,
+    budget: budgetTotal,
+    remaining,
+    // When something is missing, the real total is higher than shown.
+    totalLabel: missing.length ? 'at least' : 'about',
+    remainingLabel: missing.length ? 'at most' : 'about',
+    withinBudget: budgetTotal == null ? null : missing.length ? (total > budgetTotal ? false : null) : total <= budgetTotal,
+    includedItems: option.included || [],
+    computedAt: new Date(now).toISOString(),
+  };
+}
+
+module.exports = { calculateTripCost, multiplier, rooms, assessPrice: assess };
