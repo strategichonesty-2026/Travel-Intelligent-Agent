@@ -33,4 +33,17 @@ module.exports = [
       globals: { window: 'readonly', document: 'readonly', history: 'readonly', fetch: 'readonly', URL: 'readonly', setTimeout: 'readonly', L: 'readonly' },
     },
   },
+  {
+    // Browser code: the Test Center page script and Playwright page.evaluate callbacks.
+    files: ['src/testCenter/assets/**/*.js', 'test/testCenter/ui.test.js'],
+    languageOptions: {
+      globals: {
+        document: 'readonly',
+        window: 'readonly',
+        sessionStorage: 'readonly',
+        setInterval: 'readonly',
+        getComputedStyle: 'readonly',
+      },
+    },
+  },
 ];

@@ -7,3 +7,5 @@ node_modules/
 coverage/
 data/*.local.json
 data/*.local.json.*
+data/test-center/
+test-results/

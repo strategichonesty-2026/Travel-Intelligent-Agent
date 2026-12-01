@@ -8,8 +8,9 @@ const profileRouter = require('./routes/profile');
 const getawaysRouter = require('./routes/getaways');
 const { createRateLimiters } = require('./middleware/rateLimits');
 const advisor = require('./routes/advisor');
+const { createTestCenterRouter } = require('./testCenter/router');
 
-function createApp() {
+function createApp(options = {}) {
   const app = express();
 
   app.set('trust proxy', 1);
@@ -53,6 +54,8 @@ function createApp() {
   app.use('/getaways', getawaysRouter);
   app.use('/advisor', advisor.pages);
   app.use('/api/advisor', advisor.api);
+  // Product Quality & Test Center (spec section 19): /test-center and /api/test-center/*
+  app.use(createTestCenterRouter(options.testCenter));
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {

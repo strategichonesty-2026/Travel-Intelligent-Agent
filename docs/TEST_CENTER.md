@@ -1,0 +1,149 @@
+# Product Quality & Test Center
+
+The Test Center (`/test-center`) shows whether each Definition of Done requirement has been
+implemented **and tested**, using only results recorded from real test runs. It never contains
+hand-entered PASS records or stored counts: every number on the page is computed from stored
+executions at request time. With no recorded execution a requirement shows **NOT RUN**.
+
+## Pages and APIs
+
+| Path | Who | What |
+|---|---|---|
+| `/test-center` | anyone | Requirements (collapsed one-line rows), statuses, test case names, expected results, counts, release readiness, run history |
+| `/test-center/admin` | admin | Same page plus test data (fixtures), actual outputs, error details, evidence files and CI links |
+| `/test-center/admin/evidence/:id` | admin | One evidence item (log, screenshot, scan, report) |
+| `GET /api/test-center/summary` | anyone | Public JSON summary (no evidence, fixtures data, actual output or errors) |
+| `GET /api/test-center/admin/summary` | admin | Full JSON summary |
+| `GET /api/test-center/status` | anyone | Latest run id; the open page polls this and refreshes itself when a new run arrives |
+| `POST /api/test-center/ingest` | CI token or admin | Store one test report |
+
+Admin = HTTP Basic sign-in with the `ADMIN_PASSWORD` environment variable (any username).
+CI = `Authorization: Bearer <TEST_CENTER_INGEST_TOKEN>`. Both fail closed when unset.
+
+## Setup on Railway (one time)
+
+1. **Volume** (keeps history across deploys): add a volume to the service mounted at `/data`, then
+   set `TEST_CENTER_DATA_DIR=/data/test-center`. Without it the page warns that history is wiped
+   on each deploy. Cost estimate from the storage report: about $0.15 a month for 1 GB.
+2. **Variables:** `ADMIN_PASSWORD` (your sign-in), `TEST_CENTER_INGEST_TOKEN` (32+ random characters).
+3. **GitHub secrets** (repo Settings > Secrets and variables > Actions): `TEST_CENTER_URL` (the site's
+   https address) and `TEST_CENTER_INGEST_TOKEN` (same value as on Railway).
+
+After that, every push to `main` and every pull request runs `.github/workflows/test-center.yml`,
+which runs the suite, keeps `test-results/` as a 90-day artifact, and sends the report to the site.
+
+## Running locally
+
+```bash
+npm run test:report                 # runs the real suite, writes test-results/report.json
+npm run test-center:ingest -- --local   # stores it in TEST_CENTER_DATA_DIR (default data/test-center)
+npm start                           # open http://localhost:3100/test-center
+```
+
+`npm run test-center:ingest` with `TEST_CENTER_URL` and `TEST_CENTER_INGEST_TOKEN` set sends the
+report to that site instead (https only).
+
+## Linking tests to requirements
+
+Requirement IDs are stable: `REQ-01` to `REQ-12` (spec 19C, same order) and `TQC-01` (the Test
+Center itself). Test case IDs are catalogued in `src/testCenter/catalog/testCases.js`.
+
+Put the IDs in the test name:
+
+```js
+const { recordActual, blocked } = require('../helpers/testCenter');
+
+test('[REQ-06][TC-REQ06-001] per-person versus total pricing', (t) => {
+  const total = costFor(fixture);           // use labelled fixtures, never live prices
+  recordActual(t, { total });               // shown to admins as "Actual result"
+  assert.equal(total, 1000);
+});
+
+test('[REQ-12][TC-REQ12-004] advisor page at 390 px', (t) => {
+  if (!browserAvailable) return blocked(t, 'Chromium could not start'); // BLOCKED, not PASS
+  ...
+});
+```
+
+- A test with a `TC-...` ID counts toward that catalogued test case.
+- A test with only `[REQ-xx]` tags is shown under that requirement as an extra test and its
+  result counts toward the requirement status.
+- A catalogue rule can also claim tests by file (`match: { files: [...] }`); untagged tests are
+  claimed by `TC-REQ12-006` (existing regression suite).
+- When you add a real test for a catalogued case, set `automated: true` on it.
+
+## Status rules (spec 19F)
+
+For each test case the latest execution counts (several tests on one case: any fail = fail).
+
+| Requirement status | When |
+|---|---|
+| FAIL | any associated test case's latest execution failed |
+| BLOCKED | otherwise any latest execution is blocked (`t.skip('BLOCKED: ...')`) |
+| NOT RUN | no associated test case has ever executed |
+| PENDING | some executed, at least one has no result yet |
+| PASS | every associated test case's latest execution passed |
+
+Implementation status ("in development", "partial", "implemented") is shown separately and never
+changes the test status. Release readiness says "Not production-ready" while any requirement is
+not PASS, any test fails or is blocked, or security tests are not all passing.
+
+## Report format `tia-test-report/v1`
+
+```json
+{
+  "format": "tia-test-report/v1",
+  "run": {
+    "id": "gha-123456-1",
+    "kind": "automated",
+    "source": "ci",
+    "environment": "ci (GitHub Actions)",
+    "commit": "<40-char sha>",
+    "branch": "main",
+    "version": "0.1.0",
+    "ciRunUrl": "https://github.com/<owner>/<repo>/actions/runs/123456",
+    "startedAt": "2026-12-01T12:00:00Z",
+    "finishedAt": "2026-12-01T12:00:09Z"
+  },
+  "results": [
+    {
+      "name": "[REQ-06][TC-REQ06-001] per-person versus total pricing",
+      "file": "test/advisor/cost.test.js",
+      "status": "pass",
+      "durationMs": 3.2,
+      "actual": { "total": 1000 },
+      "error": null,
+      "skipReason": null
+    }
+  ],
+  "evidence": [
+    { "type": "log", "title": "Execution log", "text": "..." },
+    { "type": "ci_run", "title": "Workflow run", "url": "https://..." },
+    { "type": "screenshot", "title": "Mobile 390px", "testCaseId": "TC-TQC-012", "file": { "contentType": "image/png", "base64": "..." } }
+  ]
+}
+```
+
+`status` is `pass`, `fail`, `blocked` or `not_run`. Evidence types: log, screenshot, api_summary,
+price_breakdown, image_attribution, db_validation, security_scan, report, ci_run, commit,
+manual_review. A run id can be stored only once (a retry gets HTTP 409), and stored runs are
+never changed.
+
+### Manual verification
+
+Set `"kind": "manual"`, `"source": "manual"`, a `"reviewer"` name and at least one evidence item
+(for example a `manual_review` note or screenshot), then send it with
+`npm run test-center:ingest -- --report path/to/manual.json`. The page marks those results
+"Manually verified by <reviewer>".
+
+## Storage and safety
+
+- Files under `TEST_CENTER_DATA_DIR`: definitions (`requirements.json`, `test_cases.json`,
+  `fixtures.json`, refreshed from code at start) and append-only history (`test_runs.jsonl`,
+  `test_results.jsonl`, `evidence.jsonl`, `app_versions.jsonl`, `schema_migrations.jsonl`).
+  The storage module has no update or delete for history.
+- Migrations (`src/testCenter/migrations.js`) only create files and add definitions; each runs once.
+- Everything ingested is redacted: known secret variables, provider keys, bearer tokens, emails,
+  database URLs and absolute paths. Test fixtures are labelled test data and contain no customer data.
+- The deployed commit is recorded from `RAILWAY_GIT_COMMIT_SHA` so the page can say whether the
+  results belong to the deployed version.
