@@ -1,0 +1,70 @@
+# Runs the real test suite, keeps the report as a build artifact, and sends it to the
+# Product Quality & Test Center on the deployed site (when the two secrets below are set).
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   TEST_CENTER_URL           e.g. https://<your-railway-domain>
+#   TEST_CENTER_INGEST_TOKEN  same value as the Railway variable of the same name (32+ random chars)
+# Without them the upload step is skipped; the report is still kept as an artifact.
+name: Tests and Test Center
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Chromium for the browser checks
+        run: npx playwright install --with-deps chromium
+
+      - name: Run tests and build the Test Center report
+        id: tests
+        continue-on-error: true
+        env:
+          TEST_CENTER_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          TEST_CENTER_ENVIRONMENT: ci (GitHub Actions)
+        run: npm run test:report
+
+      - name: Keep the report and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-center-report
+          path: test-results/
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Send results to the Test Center
+        if: always() && hashFiles('test-results/report.json') != ''
+        env:
+          TEST_CENTER_URL: ${{ secrets.TEST_CENTER_URL }}
+          TEST_CENTER_INGEST_TOKEN: ${{ secrets.TEST_CENTER_INGEST_TOKEN }}
+        run: npm run test-center:ingest
+
+      - name: Lint
+        if: always()
+        run: npm run lint
+
+      - name: Fail the job when a test failed
+        if: steps.tests.outcome == 'failure'
+        run: exit 1

@@ -111,3 +111,11 @@ npm run lint
 why (Shell Lake's official reservation system, which exposes site-level waterfront and
 hookup data, is the model for `HIGH` confidence; campground-level-only claims are
 `MEDIUM`; third-party aggregators are `LOW`).
+
+## Product Quality & Test Center
+
+`/test-center` shows every Definition of Done requirement as a one-line row with its status
+(PASS, FAIL, BLOCKED, PENDING, NOT RUN) computed from real recorded test runs, with test cases,
+test data, expected vs actual results, evidence and history underneath. `npm run test:report`
+runs the suite and writes the report; CI sends it to the site. Setup and the report format are in
+[docs/TEST_CENTER.md](docs/TEST_CENTER.md).
