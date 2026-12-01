@@ -57,6 +57,15 @@ own. Those adapters (`src/adapters/flights`, `src/adapters/hotels`,
 and TECH_DECISION.md's "Follow-up needed" section. Until then, every automatic
 recommendation is intentionally capped at `RESEARCH_ONLY`.
 
+## AI Travel Advisor (`/advisor`)
+
+Describe a trip in one sentence and get a photo-rich, researched report. It compares cruises,
+all-inclusive resorts and beach hotels with complete costs for the whole group, a ranked and
+explained recommendation, an itinerary, maps and a chat to adjust the plan. Every price is labeled
+VERIFIED LIVE, ADVERTISED, ESTIMATED, UNVERIFIED or UNAVAILABLE. Booking happens through external
+provider links only. See [docs/ADVISOR.md](./docs/ADVISOR.md) and
+[docs/ADVISOR_PROVIDERS.md](./docs/ADVISOR_PROVIDERS.md).
+
 ## Profile editing (Phase 1A)
 
 Changing the profile (the Profile tab, `PUT /api/profile`, `POST /api/profile/reset`) requires the
