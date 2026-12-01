@@ -1,0 +1,385 @@
+/**
+ * Advisor pages (/advisor) and JSON API (/api/advisor). Reuses the app's existing security
+ * middleware: helmet CSP, rate limits, requireSameOrigin (CSRF) on every state-changing request,
+ * requireAdmin (ADMIN_PASSWORD) for the admin page.
+ */
+
+const express = require('express');
+const path = require('path');
+const views = require('../views/advisorViews');
+const accounts = require('../advisor/accounts');
+const usageMeter = require('../advisor/usageMeter');
+const aiClient = require('../advisor/aiClient');
+const store = require('../advisor/store');
+const { parseTravelRequest } = require('../advisor/intentParser');
+const { buildReport } = require('../advisor/planService');
+const { handleMessage } = require('../advisor/conversation');
+const { planFor, PLANS } = require('../data/subscriptionPlans');
+const catalog = require('../data/advisorCatalog');
+const { requireSameOrigin, requireAdmin, isAdmin } = require('../middleware/adminAuth');
+const { STATUS } = require('../advisor/evidence');
+
+const pages = express.Router();
+const api = express.Router();
+
+/* ---------- cookies, user, guest ---------- */
+
+function parseCookies(header) {
+  const out = {};
+  for (const part of String(header || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+
+function cookieAttrs(req, maxAgeSec) {
+  return `Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${req.secure ? '; Secure' : ''}`;
+}
+
+function identify(req, res, next) {
+  const cookies = parseCookies(req.headers.cookie);
+  req.user = accounts.userForSession(cookies[accounts.SESSION_COOKIE]);
+  req.sessionToken = cookies[accounts.SESSION_COOKIE] || null;
+  let guest = cookies[accounts.GUEST_COOKIE];
+  if (!guest || !/^[A-Za-z0-9_-]{16,40}$/.test(guest)) {
+    guest = store.newId(16);
+    res.append('Set-Cookie', `${accounts.GUEST_COOKIE}=${guest}; ${cookieAttrs(req, 180 * 86400)}`);
+  }
+  req.guestId = guest;
+  req.ownerKey = req.user ? `user:${req.user.id}` : `guest:${guest}`;
+  next();
+}
+
+pages.use(identify);
+api.use(identify);
+
+/* ---------- static assets ---------- */
+
+pages.use('/assets', express.static(path.join(__dirname, '..', 'public', 'advisor'), { maxAge: '1h' }));
+pages.use('/vendor/leaflet', express.static(path.join(__dirname, '..', '..', 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
+
+/* ---------- helpers ---------- */
+
+function usageLine(req) {
+  const plan = planFor(req.user);
+  const used = usageMeter.searchesThisMonth(req.ownerKey);
+  return { plan, used, remaining: Math.max(0, plan.tripPlansPerMonth - used), text: `${Math.max(0, plan.tripPlansPerMonth - used)} of ${plan.tripPlansPerMonth} trip plans left this month (${plan.name})` };
+}
+
+/** Tests can inject a fake fetch through app.locals.advisorFetch; production uses global fetch. */
+function providerFetch(req) {
+  return req.app?.locals?.advisorFetch || fetch;
+}
+
+function landingHero() {
+  // Use an already-cached, attributed photo; never fetch on page load.
+  return store.read((doc) => {
+    for (const o of catalog.OPTIONS) {
+      const entry = doc.images[`${o.type}:${o.id}`];
+      const img = entry?.images?.find((i) => i.match !== 'ILLUSTRATIVE' && i.validity === 'VALID');
+      if (img) return img;
+    }
+    return null;
+  });
+}
+
+function titleFor(profile) {
+  const NAMES = { cancun: 'Cancún', riviera_maya: 'Riviera Maya', punta_cana: 'Punta Cana', puerto_rico: 'Puerto Rico', puerto_vallarta: 'Puerto Vallarta' };
+  const dests = profile.preferences.destinations.map((d) => NAMES[d] || d.charAt(0).toUpperCase() + d.slice(1));
+  const types = profile.preferences.vacationTypes.includes('cruise') && dests.length ? ['cruise', ...dests] : dests;
+  const base = profile.preferences.weather === 'warm' ? 'Warm getaway' : 'Trip';
+  const when = profile.dates.month ? ` · ${profile.dates.month} ${profile.dates.year}` : '';
+  return `${base}${types.length ? `: ${types.join(' or ')}` : ''}${when}${profile.origin ? ` from ${profile.origin.airport}` : ''}`;
+}
+
+/**
+ * Core flow shared by the page and the API: parse → (ask) → limits → de-duplicate → research → save.
+ * Returns { status, trip?, questions?, error?, profile? }.
+ */
+async function planTrip(req, text) {
+  const request = String(text || '').trim();
+  if (request.length < 10) return { status: 400, error: 'Please describe your trip in a sentence or two.' };
+  if (request.length > 2000) return { status: 400, error: 'Please keep the request under 2,000 characters.' };
+
+  const dup = accounts.recentDuplicate(req.ownerKey, request);
+  if (dup && accounts.getTrip(dup.tripId)) return { status: 200, trip: accounts.getTrip(dup.tripId), duplicate: true };
+
+  const usage = usageLine(req);
+  if (usage.remaining <= 0) return { status: 429, error: `You have used all ${usage.plan.tripPlansPerMonth} trip plans for this month on the ${usage.plan.name} plan.` };
+
+  const parsed = await parseTravelRequest(request, { today: req.app?.locals?.advisorToday, allowAi: Boolean(req.user) || process.env.ADVISOR_AI_FOR_GUESTS === 'true' });
+  if (parsed.errors.length) return { status: 400, error: `I could not use that request: ${parsed.errors.join('; ')}.` };
+  const essentialMissing = parsed.questions.filter((q) => q.field === 'origin' || q.field === 'dates');
+  if (essentialMissing.length) return { status: 200, questions: parsed.questions, profile: parsed.profile };
+  if (!parsed.profile.travelers.adults) {
+    parsed.profile.travelers.adults = 2;
+    parsed.profile.assumptions.push('Number of travelers not given, so 2 adults were assumed — tell the advisor if that is wrong.');
+  }
+
+  usageMeter.recordSearch(req.ownerKey);
+  const { report, research } = await buildReport(parsed.profile, { fetchImpl: providerFetch(req) });
+  const trip = {
+    id: store.newId(16),
+    ownerKey: req.ownerKey,
+    createdAt: new Date().toISOString(),
+    title: titleFor(parsed.profile),
+    profile: parsed.profile,
+    report,
+    research,
+    history: [],
+    saved: false,
+    ai: parsed.ai,
+  };
+  accounts.saveTrip(trip);
+  accounts.recordSearchHistory(req.ownerKey, request, trip.id);
+  return { status: 201, trip };
+}
+
+function loadTripFor(req, res) {
+  const trip = accounts.getTrip(req.params.id);
+  if (!trip || !accounts.canView(trip, { user: req.user, guestId: req.guestId })) {
+    res.status(404).send(views.errorPage({ status: 404, message: 'Trip not found', user: req.user }));
+    return null;
+  }
+  return trip;
+}
+
+function publicTrip(trip) {
+  const { research, ownerKey, ...rest } = trip; // eslint-disable-line no-unused-vars
+  return rest;
+}
+
+/* ---------- pages ---------- */
+
+pages.get('/', (req, res) => {
+  res.send(views.landingPage({
+    user: req.user,
+    heroImage: landingHero(),
+    recent: accounts.searchHistory(req.ownerKey, 5),
+    saved: req.user ? accounts.listTrips(req.ownerKey, { savedOnly: true, limit: 6 }) : [],
+    usage: usageLine(req).text,
+  }));
+});
+
+pages.post('/plan', requireSameOrigin, async (req, res, next) => {
+  try {
+    const result = await planTrip(req, req.body?.request);
+    if (result.trip) return res.redirect(303, `/advisor/trips/${result.trip.id}`);
+    return res.status(result.status === 201 ? 200 : result.status).send(views.landingPage({
+      user: req.user, heroImage: landingHero(), questions: result.questions || [], draft: req.body?.request || '', error: result.error || null, usage: usageLine(req).text,
+    }));
+  } catch (err) {
+    return next(err);
+  }
+});
+
+pages.get('/trips/:id', (req, res) => {
+  const trip = loadTripFor(req, res);
+  if (!trip) return;
+  res.send(views.dashboardPage({ trip, user: req.user, tab: String(req.query.tab || 'overview'), flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null, shareUrl: req.query.share ? `${req.protocol}://${req.get('host')}/advisor/s/${encodeURIComponent(String(req.query.share))}` : null }));
+});
+
+pages.post('/trips/:id/messages', requireSameOrigin, async (req, res, next) => {
+  try {
+    const trip = loadTripFor(req, res);
+    if (!trip) return;
+    const message = String(req.body?.message || '').trim();
+    if (!message) return res.redirect(303, `/advisor/trips/${trip.id}`);
+    const { trip: updated } = await handleMessage(trip, message, { fetchImpl: providerFetch(req) });
+    accounts.saveTrip(updated);
+    return res.redirect(303, `/advisor/trips/${trip.id}?tab=${encodeURIComponent(String(req.query.tab || 'overview'))}#chat`);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+pages.post('/trips/:id/save', requireSameOrigin, (req, res) => {
+  const trip = loadTripFor(req, res);
+  if (!trip) return;
+  if (!req.user) return res.redirect(303, '/advisor/signup?next=save');
+  const plan = planFor(req.user);
+  const savedCount = accounts.listTrips(req.ownerKey, { savedOnly: true, limit: 10000 }).length;
+  if (!trip.saved && savedCount >= plan.savedTrips) return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent(`Your plan allows ${plan.savedTrips} saved trips.`)}`);
+  trip.saved = true;
+  accounts.saveTrip(trip);
+  return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Trip saved.')}`);
+});
+
+pages.post('/trips/:id/share', requireSameOrigin, (req, res) => {
+  const trip = loadTripFor(req, res);
+  if (!trip) return;
+  const token = accounts.createShare(trip.id);
+  return res.redirect(303, `/advisor/trips/${trip.id}?share=${token}&flash=${encodeURIComponent('Share link created. Anyone with the link can view (not edit) this report.')}`);
+});
+
+pages.post('/trips/:id/unshare', requireSameOrigin, (req, res) => {
+  const trip = loadTripFor(req, res);
+  if (!trip) return;
+  accounts.revokeShares(trip.id);
+  return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Share links turned off.')}`);
+});
+
+pages.post('/trips/:id/feedback', requireSameOrigin, (req, res) => {
+  const trip = loadTripFor(req, res);
+  if (!trip) return;
+  accounts.addFeedback({ userId: req.user?.id, tripId: trip.id, rating: req.body?.rating, message: req.body?.message });
+  return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Thank you for the feedback.')}`);
+});
+
+pages.get('/s/:token', (req, res) => {
+  const trip = accounts.tripForShare(req.params.token);
+  if (!trip) return res.status(404).send(views.errorPage({ status: 404, message: 'This shared trip is not available', user: req.user }));
+  res.set('X-Robots-Tag', 'noindex');
+  return res.send(views.dashboardPage({ trip, user: req.user, tab: String(req.query.tab || 'overview'), readOnly: true }));
+});
+
+/* ---------- accounts ---------- */
+
+pages.get('/signup', (req, res) => res.send(views.authPage({ mode: 'signup', user: req.user })));
+pages.get('/signin', (req, res) => res.send(views.authPage({ mode: 'signin', user: req.user })));
+
+function startSession(req, res, user) {
+  const token = accounts.createSession(user.id);
+  accounts.claimGuestTrips(req.guestId, user.id);
+  res.append('Set-Cookie', `${accounts.SESSION_COOKIE}=${token}; ${cookieAttrs(req, accounts.SESSION_TTL_MS / 1000)}`);
+}
+
+pages.post('/signup', requireSameOrigin, (req, res) => {
+  const result = accounts.register(req.body || {});
+  if (!result.ok) return res.status(400).send(views.authPage({ mode: 'signup', error: result.error, email: req.body?.email }));
+  startSession(req, res, result.user);
+  return res.redirect(303, '/advisor/account');
+});
+
+pages.post('/signin', requireSameOrigin, (req, res) => {
+  const result = accounts.authenticate(req.body || {});
+  if (!result.ok) return res.status(401).send(views.authPage({ mode: 'signin', error: result.error, email: req.body?.email }));
+  startSession(req, res, result.user);
+  return res.redirect(303, '/advisor/account');
+});
+
+pages.post('/signout', requireSameOrigin, (req, res) => {
+  accounts.destroySession(req.sessionToken);
+  res.append('Set-Cookie', `${accounts.SESSION_COOKIE}=; ${cookieAttrs(req, 0)}`);
+  return res.redirect(303, '/advisor');
+});
+
+pages.get('/account', (req, res) => {
+  if (!req.user) return res.redirect(303, '/advisor/signin');
+  const u = usageLine(req);
+  return res.send(views.accountPage({ user: req.user, plan: u.plan, usage: { used: u.used }, trips: accounts.listTrips(req.ownerKey), history: accounts.searchHistory(req.ownerKey, 20), plans: PLANS }));
+});
+
+/* ---------- admin ---------- */
+
+function requireAdvisorAdmin(req, res, next) {
+  if (req.user?.role === 'admin' || isAdmin(req)) return next();
+  return requireAdmin(req, res, next);
+}
+
+pages.get('/admin', requireAdvisorAdmin, (req, res) => {
+  const counts = store.read((doc) => ({ users: Object.keys(doc.users).length, trips: Object.keys(doc.trips).length }));
+  res.send(views.adminPage({
+    month: usageMeter.getMonth(),
+    ai: aiClient.capStatus(),
+    errors: usageMeter.recentProviderErrors(30),
+    counts,
+    feedback: store.read((doc) => doc.feedback.slice(-30).reverse()),
+    observations: store.read((doc) => doc.priceObservations.slice(-30).reverse()),
+    options: catalog.OPTIONS,
+    users: store.read((doc) => Object.values(doc.users).map(accounts.publicUser)),
+    flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null,
+  }));
+});
+
+pages.post('/admin/prices', requireSameOrigin, requireAdvisorAdmin, (req, res) => {
+  const b = req.body || {};
+  const amount = Number(b.amount);
+  const option = catalog.OPTIONS.find((o) => o.id === b.optionId);
+  const okTarget = /^(accommodation|fee):[a-z_]{2,40}$/.test(String(b.target || ''));
+  let okUrl = false;
+  try {
+    okUrl = new URL(String(b.sourceUrl)).protocol === 'https:';
+  } catch {
+    okUrl = false;
+  }
+  const allowedStatus = [STATUS.ADVERTISED, STATUS.ESTIMATED, STATUS.UNAVAILABLE];
+  if (!option || !okTarget || !okUrl || !Number.isFinite(amount) || amount < 0 || !allowedStatus.includes(b.status) || !String(b.reviewer || '').trim()) {
+    return res.redirect(303, `/advisor/admin?flash=${encodeURIComponent('Not saved: check option, target, amount, https source URL, status and reviewer.')}`);
+  }
+  store.update((doc) => {
+    doc.priceObservations.push({
+      optionId: option.id,
+      target: b.target,
+      reviewer: String(b.reviewer).slice(0, 80),
+      recordedAt: new Date().toISOString(),
+      observation: {
+        amount, currency: ['USD', 'CAD', 'EUR'].includes(b.currency) ? b.currency : 'USD', basis: String(b.basis || 'per_person'), status: b.status,
+        provider: String(b.provider || '').slice(0, 80), sourceUrl: String(b.sourceUrl).slice(0, 500), observedAt: new Date().toISOString(), maxAgeDays: 7,
+        note: `${String(b.note || '').slice(0, 300)} (manually verified by ${String(b.reviewer).slice(0, 80)})`, manual: true,
+      },
+    });
+  });
+  return res.redirect(303, `/advisor/admin?flash=${encodeURIComponent('Price observation saved. New trip plans will use it.')}`);
+});
+
+pages.post('/admin/plan', requireSameOrigin, requireAdvisorAdmin, (req, res) => {
+  const ok = PLANS[req.body?.plan] && accounts.setPlan(String(req.body?.userId || ''), req.body.plan);
+  return res.redirect(303, `/advisor/admin?flash=${encodeURIComponent(ok ? 'Plan updated.' : 'Plan not changed.')}`);
+});
+
+/* ---------- JSON API ---------- */
+
+api.post('/parse', requireSameOrigin, async (req, res, next) => {
+  try {
+    const text = String(req.body?.request || '');
+    if (text.trim().length < 10 || text.length > 2000) return res.status(400).json({ error: 'request must be 10–2000 characters' });
+    const parsed = await parseTravelRequest(text, { allowAi: Boolean(req.user) });
+    return res.json({ profile: parsed.profile, questions: parsed.questions, errors: parsed.errors, ai: { used: parsed.ai.used, reason: parsed.ai.reason } });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+api.post('/plan', requireSameOrigin, async (req, res, next) => {
+  try {
+    const result = await planTrip(req, req.body?.request);
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    if (result.questions) return res.status(200).json({ questions: result.questions, profile: result.profile });
+    return res.status(result.status).json({ trip: publicTrip(result.trip), duplicate: Boolean(result.duplicate) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+api.get('/trips/:id', (req, res) => {
+  const trip = accounts.getTrip(req.params.id);
+  if (!trip || !accounts.canView(trip, { user: req.user, guestId: req.guestId })) return res.status(404).json({ error: 'Trip not found' });
+  return res.json({ trip: publicTrip(trip) });
+});
+
+api.post('/trips/:id/messages', requireSameOrigin, async (req, res, next) => {
+  try {
+    const trip = accounts.getTrip(req.params.id);
+    if (!trip || !accounts.canView(trip, { user: req.user, guestId: req.guestId })) return res.status(404).json({ error: 'Trip not found' });
+    const message = String(req.body?.message || '').trim();
+    if (!message || message.length > 500) return res.status(400).json({ error: 'message must be 1–500 characters' });
+    const { trip: updated, reply, change } = await handleMessage(trip, message, { fetchImpl: providerFetch(req) });
+    accounts.saveTrip(updated);
+    return res.json({ reply, change, recommendation: updated.report.recommendation });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+api.post('/images/broken', requireSameOrigin, (req, res) => {
+  const subject = String(req.body?.subject || '');
+  const imageId = String(req.body?.imageId || '');
+  if (!/^[a-z_]+:[a-z0-9-]+$/.test(subject) || imageId.length > 200) return res.status(400).json({ error: 'bad input' });
+  // Logged for the admin to review; a visitor report alone never hides a photo for everyone.
+  usageMeter.recordProviderError('Image display', `Browser could not load ${imageId} (${subject})`);
+  return res.json({ ok: true });
+});
+
+module.exports = { pages, api, planTrip, parseCookies };

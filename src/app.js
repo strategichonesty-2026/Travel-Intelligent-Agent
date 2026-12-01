@@ -7,20 +7,34 @@ const dashboardRouter = require('./routes/dashboard');
 const profileRouter = require('./routes/profile');
 const getawaysRouter = require('./routes/getaways');
 const { createRateLimiters } = require('./middleware/rateLimits');
+const advisor = require('./routes/advisor');
 
 function createApp() {
   const app = express();
 
   app.set('trust proxy', 1);
 
-  app.use(helmet());
+  // Default helmet policy, plus image hosts for attributed travel photos and map tiles (advisor).
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        'img-src': ["'self'", 'data:', 'https://upload.wikimedia.org', 'https://images.unsplash.com', 'https://images.pexels.com', 'https://tile.openstreetmap.org'],
+      },
+    },
+    // helmet's default "no-referrer" makes browsers send "Origin: null" on same-site form posts,
+    // which the same-origin (CSRF) check must reject. "same-origin" keeps the real Origin for our
+    // own pages and still sends nothing to other sites.
+    referrerPolicy: { policy: 'same-origin' },
+  }));
 
   const limiters = createRateLimiters();
   app.use(limiters.general);
   // Pages/APIs that can trigger paid provider calls get a tighter per-IP limit.
   app.use((req, res, next) => {
     const isLiveDataPage = req.method === 'GET' && req.path === '/' && ['discover', 'getaways', undefined].includes(req.query.tab);
-    const isLiveDataApi = req.method === 'POST' && (req.path === '/recommendations' || req.path === '/getaways');
+    const isLiveDataApi = req.method === 'POST' && (req.path === '/recommendations' || req.path === '/getaways'
+      || req.path === '/advisor/plan' || req.path === '/api/advisor/plan' || req.path === '/api/advisor/parse'
+      || /^\/(api\/)?advisor\/trips\/[^/]+\/messages$/.test(req.path) || req.path === '/advisor/signin' || req.path === '/advisor/signup');
     return isLiveDataPage || isLiveDataApi ? limiters.liveData(req, res, next) : next();
   });
 
@@ -37,6 +51,8 @@ function createApp() {
   app.use('/scoring', scoringRouter);
   app.use('/api/profile', profileRouter);
   app.use('/getaways', getawaysRouter);
+  app.use('/advisor', advisor.pages);
+  app.use('/api/advisor', advisor.api);
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {

@@ -25,4 +25,12 @@ module.exports = [
       'no-undef': 'error',
     },
   },
+  {
+    files: ['src/public/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2020,
+      sourceType: 'script',
+      globals: { window: 'readonly', document: 'readonly', history: 'readonly', fetch: 'readonly', URL: 'readonly', setTimeout: 'readonly', L: 'readonly' },
+    },
+  },
 ];

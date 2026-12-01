@@ -1,0 +1,421 @@
+/**
+ * Server-rendered HTML for the advisor (same approach as the existing dashboard: template strings,
+ * no new frontend framework). Styling lives in src/public/advisor/advisor.css and behavior in
+ * advisor.js, both served from this site so the strict Content Security Policy stays on.
+ * Every dynamic value goes through esc().
+ */
+
+const { STATUS_LABEL } = require('../advisor/evidence');
+
+const DASHBOARD_TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'compare', label: 'Compare Trips' },
+  { id: 'flights', label: 'Flights' },
+  { id: 'stays', label: 'Hotels & Cruises' },
+  { id: 'itinerary', label: 'Itinerary' },
+  { id: 'budget', label: 'Budget' },
+  { id: 'food', label: 'Food & Experiences' },
+  { id: 'sources', label: 'Research & Sources' },
+];
+
+const EXAMPLES = [
+  'We are two adults from Minneapolis. Find a warm beach vacation in January. Our total budget is $2,000. We enjoy spicy food, beautiful beaches and relaxation. We prefer ocean-view or balcony accommodation. We are open to cruises and all-inclusive resorts.',
+  'Family of four from Chicago, 5 nights in March, about $1,000 per person, beach hotel with a pool.',
+  'Couple from Minneapolis, first cruise, January 2027 weeks 2 or 3, around $1,500 total, Bahamas or Mexico.',
+];
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function safeHref(u) {
+  try {
+    const url = new URL(u);
+    return url.protocol === 'https:' ? esc(url.href) : null;
+  } catch {
+    return null;
+  }
+}
+
+function money(n, currency = 'USD') {
+  if (n == null || !Number.isFinite(n)) return '—';
+  const sign = n < 0 ? '−' : '';
+  return `${sign}${currency === 'USD' ? '$' : `${esc(currency)} `}${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
+}
+
+function statusBadge(status, { stale = false } = {}) {
+  const label = STATUS_LABEL[status] || 'Unverified';
+  return `<span class="badge st-${esc(String(status || 'UNVERIFIED').toLowerCase())}" title="Price status: ${esc(label)}">${esc(label)}${stale ? ' · needs refresh' : ''}</span>`;
+}
+
+function layout({ title, body, user, active = '', bodyClass = '' }) {
+  return `<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} · Travel Intelligence Agent</title>
+<meta name="description" content="Your personal AI travel advisor. Tell us what vacation you want, and we research destinations, flights, cruises, resorts and hotels, calculate the complete cost, and recommend the best option.">
+<link rel="stylesheet" href="/advisor/assets/advisor.css">
+<link rel="stylesheet" href="/advisor/vendor/leaflet/leaflet.css">
+<script src="/advisor/vendor/leaflet/leaflet.js" defer></script>
+<script src="/advisor/assets/advisor.js" defer></script>
+</head>
+<body class="${esc(bodyClass)}">
+<header class="topbar">
+  <a class="brand" href="/advisor"><span class="brand-mark" aria-hidden="true">✦</span> <span class="brand-text">Travel Intelligence Agent</span></a>
+  <nav class="topnav" aria-label="Account">
+    ${user ? `<a href="/advisor/account" class="${active === 'account' ? 'on' : ''}">My trips</a>
+    <form method="post" action="/advisor/signout" class="inline"><button class="linkish" type="submit">Sign out</button></form>`
+    : `<a href="/advisor/signin">Sign in</a><a class="btn-small" href="/advisor/signup">Create account</a>`}
+  </nav>
+</header>
+${body}
+<footer class="foot">
+  <p>Travel Intelligence Agent is an independent advisor. We do not take bookings or payments — booking links go to the provider. Rankings are based only on your preferences and the evidence shown; no commissions or paid placement affect them.</p>
+  <p>Photos: Wikimedia Commons contributors and other credited photographers, under the licenses shown. Map data © OpenStreetMap contributors. Weather: Open-Meteo.</p>
+</footer>
+</body>
+</html>`;
+}
+
+/* ---------------- images ---------------- */
+
+function imageFigure(img, { size = 'card', eager = false } = {}) {
+  if (!img) return '';
+  const sizes = size === 'hero' ? '100vw' : '(max-width: 720px) 92vw, 420px';
+  const matchClass = { EXACT_SUBJECT: 'm-exact', DESTINATION: 'm-dest', ILLUSTRATIVE: 'm-illus' }[img.match] || 'm-illus';
+  const source = safeHref(img.sourcePage);
+  return `<figure class="photo ${matchClass}">
+  <img src="${esc(img.url)}" ${img.srcset ? `srcset="${esc(img.srcset)}" sizes="${sizes}"` : ''} alt="${esc(img.altText)}" loading="${eager ? 'eager' : 'lazy'}" decoding="async" ${img.width && img.height ? `width="${esc(img.width)}" height="${esc(img.height)}"` : ''} data-subject="${esc(`${img.subjectType}:${img.subjectId}`)}" data-image-id="${esc(img.id)}">
+  <span class="photo-label">${esc(img.label)}</span>
+  <figcaption>${source ? `<a href="${source}" target="_blank" rel="noopener">${esc(img.attribution)}</a>` : esc(img.attribution)} · ${img.licenseUrl && safeHref(img.licenseUrl) ? `<a href="${safeHref(img.licenseUrl)}" target="_blank" rel="noopener">${esc(img.license)}</a>` : esc(img.license || 'license unknown')} · ${esc(img.provider)}</figcaption>
+</figure>`;
+}
+
+function placeholder(name, reason) {
+  return `<figure class="photo placeholder" role="img" aria-label="No verified photo of ${esc(name)}">
+  <div class="ph-inner"><span class="ph-icon" aria-hidden="true">◌</span><strong>No verified photo of ${esc(name)}</strong><span>${esc(reason || 'We only show photos we can attribute to this exact place.')}</span></div>
+</figure>`;
+}
+
+function gallery(option, { max = 6 } = {}) {
+  const imgs = option.images?.images || [];
+  if (!imgs.length) {
+    const reason = option.images?.status === 'ERROR' ? 'The photo service could not be reached; try again later.' : 'No licensed photo found yet for this exact property.';
+    return `<div class="gallery">${placeholder(option.shortName, reason)}</div>`;
+  }
+  const hasExact = imgs.some((i) => i.match === 'EXACT_SUBJECT');
+  return `<div class="gallery" tabindex="0" aria-label="Photos of ${esc(option.shortName)}">${imgs.slice(0, max).map((img, i) => imageFigure(img, { eager: i === 0 })).join('')}</div>
+  ${hasExact ? '' : `<p class="note">No licensed photo of ${esc(option.shortName)} itself was found — photos show the destination and are labeled so.</p>`}`;
+}
+
+/* ---------------- landing ---------------- */
+
+function landingPage({ user, heroImage, recent = [], saved = [], questions = [], draft = '', error = null, usage = null }) {
+  const hero = heroImage
+    ? `<div class="hero-photo">${imageFigure(heroImage, { size: 'hero', eager: true })}</div>`
+    : '<div class="hero-photo hero-gradient" aria-hidden="true"></div>';
+  const body = `
+<main class="landing">
+  <section class="hero">
+    ${hero}
+    <div class="hero-copy">
+      <p class="eyebrow">Your personal AI travel advisor</p>
+      <h1>Tell us the vacation you want.<br>We'll research it, price it and recommend the best one.</h1>
+      <p class="lede">Destinations, flights, cruises, resorts and hotels — compared side by side with the complete cost for your whole group, and every price clearly marked as verified, advertised or estimated.</p>
+      <form class="ask" method="post" action="/advisor/plan">
+        <label for="request" class="sr-only">Describe your trip</label>
+        <textarea id="request" name="request" rows="4" maxlength="2000" required placeholder="e.g. Two adults from Minneapolis, warm beach trip in January, $2,000 total, love spicy food, ocean-view or balcony room, open to cruises and all-inclusive resorts.">${esc(draft)}</textarea>
+        ${questions.length ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul><p>Add it to your request above and press the button again.</p></div>` : ''}
+        ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
+        <div class="ask-row"><button type="submit" class="btn-primary">Plan my trip</button>${usage ? `<span class="muted small">${esc(usage)}</span>` : ''}</div>
+      </form>
+    </div>
+  </section>
+  <section class="how">
+    <div><h3>1 · Ask in your own words</h3><p>No long forms. We pick out where you leave from, dates, travelers, budget and what you love.</p></div>
+    <div><h3>2 · We do the research</h3><p>Cruises, all-inclusive resorts and beach hotels, with real photos, weather, travel documents and sources.</p></div>
+    <div><h3>3 · See the full cost</h3><p>Flights, fares, gratuities, transfers, bags and extras for your whole group — no hidden surprises.</p></div>
+  </section>
+  <section class="examples">
+    <h2>Try an example</h2>
+    <div class="example-list">${EXAMPLES.map((e) => `<button type="button" class="example" data-example="${esc(e)}">${esc(e)}</button>`).join('')}</div>
+  </section>
+  ${saved.length ? `<section class="trips-row"><h2>Your saved trips</h2><div class="trip-tiles">${saved.map(tripTile).join('')}</div></section>` : ''}
+  ${recent.length ? `<section class="recent"><h2>Recent searches</h2><ul>${recent.map((r) => `<li><a href="/advisor/trips/${esc(r.tripId)}">${esc(r.text)}</a> <span class="muted small">${esc(r.at.slice(0, 10))}</span></li>`).join('')}</ul></section>` : ''}
+  ${!user ? '<p class="center muted">Create a free account to save trips, share them and see your search history.</p>' : ''}
+</main>`;
+  return layout({ title: 'Plan your vacation', body, user, bodyClass: 'page-landing' });
+}
+
+function tripTile(t) {
+  return `<a class="trip-tile" href="/advisor/trips/${esc(t.id)}">${t.heroImage ? `<img src="${esc(t.heroImage)}" alt="" loading="lazy">` : '<div class="tile-ph"></div>'}<span><strong>${esc(t.title)}</strong><small>${esc(t.summary || '')}</small></span></a>`;
+}
+
+/* ---------------- dashboard ---------------- */
+
+function optionCard(o, report, { featured = false } = {}) {
+  const c = o.cost;
+  const acc = o.accommodation.find((a) => a.id === o.recommendedAccommodationId);
+  const budgetPct = c.budget ? Math.min(100, Math.round((c.total / c.budget) * 100)) : null;
+  const people = (c.party.adults || 0) + (c.party.children || 0);
+  return `<article class="trip-card ${featured ? 'featured' : ''}" id="card-${esc(o.id)}">
+  ${gallery(o)}
+  <div class="trip-body">
+    <div class="trip-head">
+      <div>
+        ${o.badges.map((b) => `<span class="pill">${esc(b)}</span>`).join(' ')}
+        <h3>${esc(o.name)}</h3>
+        <p class="muted">${o.dates.start ? `${esc(o.dates.start)} → ${esc(o.dates.end)} · ${esc(o.dates.nights)} nights` : 'Dates to be chosen'}${o.type === 'cruise' ? ' · Miami/Galveston departure'.replace('Miami/Galveston', o.portsOfCall.length || o.id.includes('msc') ? 'Miami' : 'Galveston') : ''}</p>
+        ${o.dates.dateFit === false ? `<p class="warn">${esc(o.dates.note)}</p>` : o.dates.note ? `<p class="muted small">${esc(o.dates.note)}</p>` : ''}
+      </div>
+      <div class="score" title="Match score out of 100"><strong>${esc(o.score)}</strong><span>match</span></div>
+    </div>
+    <div class="price-block">
+      <div><span class="muted small">${esc(acc?.label || '')}</span>
+      <div class="price">${c.totalLabel === 'at least' ? '<small>at least</small> ' : ''}${money(c.total, c.currency)} <small>for ${people}</small></div>
+      <div class="muted small">${money(c.perPerson, c.currency)} per traveler ${statusBadge(c.status)}</div></div>
+      ${c.budget != null && c.coreMissing ? `<div class="small warn">Budget fit unknown: the ${esc(c.missing.filter((m) => m.key === 'accommodation' || m.key === 'flights').map((m) => m.label.toLowerCase()).join(' and '))} is not priced yet.</div>` : ''}
+      ${c.budget != null && !c.coreMissing ? `<div class="budget-meter" aria-label="Budget used"><div class="bar"><span style="width:${budgetPct}%" class="${c.remaining < 0 ? 'over' : ''}"></span></div><span class="small">${c.remaining >= 0 ? `${c.remainingLabel === 'at most' ? 'at most ' : ''}${money(c.remaining, c.currency)} left of ${money(c.budget, c.currency)}` : `${money(-c.remaining, c.currency)} over budget`}</span></div>` : ''}
+    </div>
+    ${!c.complete ? `<p class="warn small">Still needs a price: ${esc(c.missing.map((m) => m.label).join(', '))}.</p>` : ''}
+    <div class="two-col">
+      <div><h4>Highlights</h4><ul>${o.highlights.map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>
+      <div><h4>Included</h4><ul>${o.included.map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>
+    </div>
+    <details><summary>Limitations</summary><ul>${o.limitations.map((h) => `<li>${esc(h)}</li>`).join('')}</ul></details>
+    <div class="card-actions">${o.bookingLinks.map((b) => safeHref(b.url) ? `<a class="btn-outline" href="${safeHref(b.url)}" target="_blank" rel="noopener">${esc(b.label)} ↗</a>` : '').join('')}<a class="btn-ghost" href="?tab=budget#budget-${esc(o.id)}" data-tab-link="budget">Price breakdown</a></div>
+  </div>
+</article>`;
+}
+
+function compareTable(report) {
+  const opts = report.options;
+  const row = (label, fn) => `<tr><th scope="row">${esc(label)}</th>${opts.map((o) => `<td>${fn(o)}</td>`).join('')}</tr>`;
+  return `<div class="table-wrap"><table class="compare">
+<thead><tr><th></th>${opts.map((o) => `<th scope="col">${o.images?.images?.[0] ? `<img class="thumb" src="${esc(o.images.images[0].url)}" alt="" loading="lazy">` : ''}${esc(o.shortName)}${o.badges.length ? `<br><span class="pill">${esc(o.badges[0])}</span>` : ''}</th>`).join('')}</tr></thead>
+<tbody>
+${row('Match score', (o) => `<strong>${esc(o.score)}</strong>/100`)}
+${row('Type', (o) => esc({ cruise: 'Cruise', all_inclusive_resort: 'All-inclusive resort', beach_hotel: 'Flight + hotel' }[o.type]))}
+${row('Dates', (o) => (o.dates.start ? `${esc(o.dates.start)} · ${esc(o.dates.nights)} nights` : '—') + (o.dates.dateFit === false ? ' <span class="warn">outside window</span>' : ''))}
+${row('Total for group', (o) => `${o.cost.totalLabel === 'at least' ? 'at least ' : ''}${money(o.cost.total, o.cost.currency)} ${statusBadge(o.cost.status)}`)}
+${row('Per traveler', (o) => money(o.cost.perPerson, o.cost.currency))}
+${row('Budget left', (o) => (o.cost.remaining == null ? (o.cost.coreMissing ? '<span class="muted">unknown — main price not verified</span>' : '—') : `<span class="${o.cost.remaining < 0 ? 'neg' : 'pos'}">${money(o.cost.remaining, o.cost.currency)}</span>`))}
+${row('Room / cabin', (o) => esc(o.accommodation.find((a) => a.id === o.recommendedAccommodationId)?.label))}
+${row('Weather (typical)', (o) => (o.climate?.available ? `${esc(o.climate.avgHighF)}°F high${o.climate.seaTempF ? ` · sea ${esc(o.climate.seaTempF)}°F` : ''}` : '<span class="muted">not loaded</span>'))}
+${row('Food match', (o) => (o.foodMatch?.hits?.length ? esc(o.foodMatch.hits.join(', ')) : '<span class="muted">no evidence</span>'))}
+${row('Documents', (o) => esc(o.documents?.text?.split('.')[0] || '—'))}
+${['budget', 'weather', 'accommodation', 'tripType', 'food', 'experience', 'convenience', 'priceConfidence'].map((k) => row(report.factorLabels[k], (o) => `<span class="meter"><span style="width:${Math.round(o.factors[k] * 100)}%"></span></span>`)).join('')}
+</tbody></table></div>`;
+}
+
+function flightsPanel(report) {
+  return report.options.map((o) => {
+    const obs = o.flight.observation;
+    const line = o.cost.lines.find((l) => l.key === 'flights');
+    const offer = o.flight.status === 'LIVE' ? o.flight : null;
+    return `<section class="panel-block"><h3>${esc(o.shortName)} — fly ${esc(report.profile.origin?.airport || '?')} ⇄ ${esc(line?.label.split('⇄ ')[1] || '')}</h3>
+    <p>${statusBadge(line?.status, { stale: line?.evidence?.stale })} ${money(line?.total)} for your group${line?.evidence?.provider ? ` · ${esc(line.evidence.provider)}` : ''}</p>
+    ${line?.note ? `<p class="muted small">${esc(line.note)}</p>` : ''}
+    ${o.flight.note ? `<p class="muted small">${esc(o.flight.note)}</p>` : ''}
+    ${offer && obs ? `<p>${esc(obs.note)}</p>` : '<p class="small">Flight times, connections and baggage rules will show here once a live airline offer is available for your dates. Until then, plan on a basic fare with paid checked bags.</p>'}
+    ${line?.evidence?.sourceUrl && safeHref(line.evidence.sourceUrl) ? `<p class="small"><a href="${safeHref(line.evidence.sourceUrl)}" target="_blank" rel="noopener">Source</a> · seen ${esc((line.evidence.observedAt || '').slice(0, 10))}</p>` : ''}
+    </section>`;
+  }).join('');
+}
+
+function staysPanel(report) {
+  return report.options.map((o) => `<section class="panel-block"><h3>${esc(o.name)}</h3>
+  ${gallery(o)}
+  <div class="table-wrap"><table class="simple"><thead><tr><th>Room / cabin</th><th>Price seen</th><th>Status</th><th>Trip total for group</th><th>vs. recommended</th></tr></thead><tbody>
+  ${o.accommodation.map((a) => {
+    const line = a.cost.lines.find((l) => l.key === 'accommodation');
+    const rec = o.accommodation.find((x) => x.id === o.recommendedAccommodationId);
+    const diff = line?.total != null && rec.cost.lines.find((l) => l.key === 'accommodation')?.total != null ? a.cost.total - rec.cost.total : null;
+    return `<tr class="${a.id === o.recommendedAccommodationId ? 'rec' : ''}"><td>${esc(a.label)}${a.tags.includes('balcony') ? ' <span class="pill soft">balcony</span>' : ''}${a.tags.includes('ocean_view') ? ' <span class="pill soft">ocean view</span>' : ''}</td><td>${line?.unitAmount != null ? `${money(line.unitAmount)} ${esc((line.basis || '').replace(/_/g, ' '))}` : '—'}</td><td>${statusBadge(line?.status, { stale: line?.evidence?.stale })}</td><td>${a.cost.totalLabel === 'at least' ? 'at least ' : ''}${money(a.cost.total)}</td><td>${a.id === o.recommendedAccommodationId ? 'recommended' : diff == null ? '—' : `${diff >= 0 ? '+' : ''}${money(diff)}`}</td></tr>`;
+  }).join('')}
+  </tbody></table></div>
+  ${o.accommodation.map((a) => a.cost.lines.find((l) => l.key === 'accommodation')?.note).filter(Boolean).slice(0, 1).map((n) => `<p class="muted small">${esc(n)}</p>`).join('')}
+  </section>`).join('');
+}
+
+function budgetPanel(report) {
+  return report.options.map((o) => {
+    const c = o.cost;
+    return `<section class="panel-block" id="budget-${esc(o.id)}"><h3>${esc(o.shortName)} · ${esc(c.accommodationLabel)}</h3>
+    <div class="budget-summary"><div><span class="muted small">Total for ${esc(c.party.adults + c.party.children)}</span><strong>${c.totalLabel === 'at least' ? 'at least ' : ''}${money(c.total)}</strong></div><div><span class="muted small">Per traveler</span><strong>${money(c.perPerson)}</strong></div><div><span class="muted small">Budget</span><strong>${money(c.budget)}</strong></div><div><span class="muted small">Remaining</span><strong class="${c.remaining < 0 ? 'neg' : 'pos'}">${c.remaining == null ? '—' : `${c.remainingLabel === 'at most' && c.remaining >= 0 ? 'at most ' : ''}${money(c.remaining)}`}</strong></div></div>
+    <div class="status-split">${Object.entries(c.byStatus).map(([s, v]) => `<span>${statusBadge(s)} ${money(v)}</span>`).join(' ')}</div>
+    <div class="table-wrap"><table class="simple lines"><thead><tr><th>Item</th><th>How it's counted</th><th>Status</th><th class="num">Amount</th></tr></thead><tbody>
+    ${c.lines.map((l) => `<tr><td>${esc(l.label)}${l.discrepancy ? `<br><span class="warn small">${esc(l.discrepancy.note)}</span>` : ''}${l.note ? `<br><span class="muted small">${esc(l.note)}</span>` : ''}${l.evidence?.sourceUrl && safeHref(l.evidence.sourceUrl) ? ` <a class="small" href="${safeHref(l.evidence.sourceUrl)}" target="_blank" rel="noopener">source</a>` : ''}</td><td class="small">${l.unitAmount != null ? `${money(l.unitAmount)} ${esc((l.basis || '').replace(/_/g, ' '))} × ${esc(l.multiplier)}` : esc(l.quantityNote || '')}</td><td>${statusBadge(l.status, { stale: l.evidence?.stale })}</td><td class="num">${l.total == null ? '<span class="warn">not priced</span>' : money(l.total)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <h4>Optional</h4><ul class="small">${c.optionalLines.map((l) => `<li>${esc(l.label)}: ${money(l.total)} ${statusBadge(l.status)} — <span class="muted">${esc(l.note || '')}</span></li>`).join('')}</ul>
+    <p class="muted small">Included in the price: ${esc(c.includedItems.join(', '))}. These are not charged again.</p>
+    </section>`;
+  }).join('');
+}
+
+function itineraryPanel(report) {
+  return report.options.slice(0, 3).map((o) => `<section class="panel-block"><h3>${esc(o.shortName)}</h3>
+  <div class="map" id="map-${esc(o.id)}" data-map="${esc(JSON.stringify(o.map))}" role="img" aria-label="Map of ${esc(o.shortName)}: ${esc(o.map.points.map((p) => p.name).join(', '))}"></div>
+  <p class="muted small">Pins are real locations (resort areas approximate). Lines are straight connectors, not actual flight paths or ship routes.</p>
+  <ol class="timeline">${o.itinerary.days.map((d) => `<li><div class="t-date">${esc(d.dateLabel)}</div><div class="t-body"><strong>${esc(d.title)}</strong> <span class="muted small">${esc(d.location || '')}</span>
+  ${d.travel.length ? `<p>${d.travel.map(esc).join('<br>')}</p>` : ''}
+  <p class="small"><b>Stay:</b> ${esc(d.stay)} · <b>Meals:</b> ${esc(d.meals.join(', '))}</p>
+  ${d.activities.length ? `<p class="small"><b>Do:</b> ${esc(d.activities.join(' · '))}</p>` : ''}
+  ${d.reminders.length ? `<p class="small reminder">${esc(d.reminders.join(' · '))}</p>` : ''}</div></li>`).join('')}</ol>
+  <p class="muted small">${esc(o.itinerary.note || '')}</p></section>`).join('');
+}
+
+function foodPanel(report) {
+  return report.options.map((o) => `<section class="panel-block"><h3>${esc(o.shortName)}</h3>
+  <div class="two-col"><div><h4>Food</h4><ul>${o.food.map((f) => `<li><span class="evidence ev-${esc(f.status.toLowerCase())}">${esc({ REPORTED: 'Reported', GENERAL_KNOWLEDGE: 'General destination info', NO_EVIDENCE: 'No evidence', UNKNOWN: 'Unknown' }[f.status] || f.status)}</span> ${esc(f.claim)}${f.sourceUrl && safeHref(f.sourceUrl) ? ` <a class="small" href="${safeHref(f.sourceUrl)}" target="_blank" rel="noopener">source</a>` : ''}</li>`).join('')}</ul></div>
+  <div><h4>Weather & beaches</h4>${o.climate?.available ? `<p><strong>${esc(o.climate.avgHighF)}°F</strong> typical high, ${esc(o.climate.avgLowF)}°F low${o.climate.seaTempF ? `, sea ${esc(o.climate.seaTempF)}°F` : ''}, about ${esc(o.climate.avgRainMmPerDay)} mm rain/day.</p><p class="muted small">${esc(o.climate.label)} · ${esc(o.climate.place)} · Open-Meteo</p>` : `<p class="muted">${esc(o.climate?.reason || 'Weather not loaded yet.')}</p>`}
+  <p>${esc(o.beach?.summary || '')}</p>
+  ${o.advisories.map((a) => safeHref(a.url) ? `<p class="small">Safety: <a href="${safeHref(a.url)}" target="_blank" rel="noopener">US State Department advisory for ${esc(a.country)} ↗</a></p>` : '').join('')}
+  ${o.documents ? `<p class="small">Documents: ${esc(o.documents.text)} ${safeHref(o.documents.url) ? `<a href="${safeHref(o.documents.url)}" target="_blank" rel="noopener">official info ↗</a>` : ''}</p>` : ''}</div></div>
+  </section>`).join('');
+}
+
+function sourcesPanel(report) {
+  const p = report.profile;
+  return `<section class="panel-block"><h3>What I understood</h3>
+  <ul class="facts"><li>From: ${esc(p.origin ? `${p.origin.city || ''} (${p.origin.airport})` : 'not given')}</li><li>Travelers: ${esc(p.travelers.adults ?? '?')} adult(s), ${esc(p.travelers.children)} child(ren)</li><li>When: ${esc(p.dates.label || 'not given')}${p.dates.nights ? `, ${esc(p.dates.nights)} nights` : ''}</li><li>Budget: ${p.budget.amount != null ? `${money(p.budget.amount, p.budget.currency)} ${p.budget.scope === 'per_person' ? 'per person' : 'total'}` : 'not given'}</li><li>Trip types: ${esc(report.categories.map((c) => c.label).join(', '))}</li><li>Rooms: ${esc(p.preferences.accommodation.join(', ').replace(/_/g, ' ') || 'no preference')}</li><li>Food: ${esc(p.preferences.food.join(', ') || 'no preference')}</li><li>Read by: ${esc(p.extractedBy === 'rules' ? 'built-in rules (AI off)' : 'AI + rules')}</li></ul>
+  ${p.assumptions.length ? `<h4>Assumptions</h4><ul>${p.assumptions.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
+  <h4>Why these categories</h4><ul>${report.categoryReasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+  ${report.excluded.length ? `<h4>Left out</h4><ul>${report.excluded.map((e) => `<li>${esc(e.name)} — ${esc(e.reason)}</li>`).join('')}</ul>` : ''}
+  </section>
+  <section class="panel-block"><h3>How prices are labeled</h3><ul class="legend">
+  <li>${statusBadge('VERIFIED_LIVE')} a live provider result for your dates, party and product.</li>
+  <li>${statusBadge('ADVERTISED')} a published price we read on the linked page; your exact dates and cabin/room not confirmed.</li>
+  <li>${statusBadge('ESTIMATED')} a published policy rate (like gratuities) or a planning allowance — not a quote.</li>
+  <li>${statusBadge('UNVERIFIED')} we could not establish a price; check the linked site.</li>
+  <li>${statusBadge('UNAVAILABLE')} the provider says it is not available.</li></ul></section>
+  <section class="panel-block"><h3>How the ranking works</h3><p>${esc(report.rankingPolicy)}</p><ul class="weights">${Object.entries(report.weights).map(([k, w]) => `<li>${esc(report.factorLabels[k])}: ${esc(w)}%</li>`).join('')}</ul></section>
+  <section class="panel-block"><h3>Data sources used</h3><ul class="small">${Object.entries(report.providers).map(([k, v]) => `<li><b>${esc(k)}:</b> ${esc(v)}</li>`).join('')}</ul>
+  <ul class="sources">${report.sources.map((s) => safeHref(s.url) ? `<li><span class="pill soft">${esc(s.kind)}</span> <a href="${safeHref(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a></li>` : '').join('')}</ul></section>`;
+}
+
+function chatPanel(trip, { readOnly }) {
+  if (readOnly) return '';
+  const history = (trip.history || []).slice(-12);
+  return `<aside class="chat" id="chat" aria-label="Ask your advisor">
+  <button class="chat-toggle" type="button" aria-expanded="false" aria-controls="chat-body">Ask your advisor</button>
+  <div class="chat-body" id="chat-body">
+    <div class="chat-log" aria-live="polite">${history.length ? history.map((h) => `<p class="me">${esc(h.message)}</p><p class="bot">${esc(h.reply)}</p>`).join('') : '<p class="bot">Ask me to change the budget or dates, show balcony cabins, find a cheaper option, compare two trips, or ask about food and beaches.</p>'}</div>
+    <form class="chat-form" method="post" action="/advisor/trips/${esc(trip.id)}/messages">
+      <label for="chat-input" class="sr-only">Your question</label>
+      <input id="chat-input" name="message" maxlength="500" autocomplete="off" placeholder="What if our budget increases to $2,300?">
+      <button type="submit" class="btn-primary">Send</button>
+    </form>
+    <div class="chat-suggest">${['Show me balcony cabins', 'What if we travel one week later?', 'Find a cheaper option', 'Is this beach good for swimming?'].map((q) => `<button type="button" data-ask="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+  </div>
+</aside>`;
+}
+
+function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUrl = null, flash = null }) {
+  const report = trip.report;
+  const rec = report.options.find((o) => o.id === report.recommendation?.optionId) || report.options[0];
+  const others = report.options.filter((o) => o !== rec);
+  const activeTab = DASHBOARD_TABS.some((t) => t.id === tab) ? tab : 'overview';
+  const heroImg = rec?.images?.images?.[0];
+  const panels = {
+    overview: `${report.recommendation ? `<section class="recommend"><h2>My recommendation</h2><p>${esc(report.recommendation.text)}</p></section>` : ''}
+      ${rec ? optionCard(rec, report, { featured: true }) : '<p>No options found for this request.</p>'}
+      ${others.length ? `<h2 class="section-title">Other options</h2><div class="card-grid">${others.map((o) => optionCard(o, report)).join('')}</div>` : ''}`,
+    compare: compareTable(report),
+    flights: flightsPanel(report),
+    stays: staysPanel(report),
+    itinerary: itineraryPanel(report),
+    budget: budgetPanel(report),
+    food: foodPanel(report),
+    sources: sourcesPanel(report),
+  };
+  const body = `
+<main class="dash" data-trip="${esc(trip.id)}">
+  <section class="dash-hero">
+    ${heroImg ? imageFigure(heroImg, { size: 'hero', eager: true }) : '<div class="hero-gradient" aria-hidden="true"></div>'}
+    <div class="dash-hero-copy">
+      <p class="eyebrow">${readOnly ? 'Shared trip report' : 'Your trip report'}</p>
+      <h1>${esc(trip.title)}</h1>
+      <p>${esc(report.summary)}</p>
+      ${report.questions.length ? `<p class="warn">Missing: ${esc(report.questions.map((q) => q.question).join(' '))}</p>` : ''}
+      ${readOnly ? '' : `<div class="dash-actions">
+        <form method="post" action="/advisor/trips/${esc(trip.id)}/save" class="inline"><button class="btn-light" type="submit">${trip.saved ? '✓ Saved' : 'Save trip'}</button></form>
+        <form method="post" action="/advisor/trips/${esc(trip.id)}/share" class="inline"><button class="btn-light" type="submit">Share</button></form>
+        <button class="btn-light" type="button" data-print>Download PDF</button>
+      </div>`}
+      ${shareUrl ? `<p class="share-url">Share link (read-only): <input readonly value="${esc(shareUrl)}" aria-label="Share link"></p>` : ''}
+      ${flash ? `<p class="flash" role="status">${esc(flash)}</p>` : ''}
+    </div>
+  </section>
+  <nav class="tabs" role="tablist" aria-label="Trip report sections">
+    ${DASHBOARD_TABS.map((t) => `<a role="tab" id="tab-${t.id}" href="?tab=${t.id}" data-tab="${t.id}" aria-controls="panel-${t.id}" aria-selected="${t.id === activeTab}" class="${t.id === activeTab ? 'on' : ''}">${esc(t.label)}</a>`).join('')}
+  </nav>
+  <div class="panels">
+    ${DASHBOARD_TABS.map((t) => `<section role="tabpanel" id="panel-${t.id}" aria-labelledby="tab-${t.id}" class="panel ${t.id === activeTab ? 'on' : ''}" data-panel="${t.id}"><h2 class="print-only">${esc(t.label)}</h2>${panels[t.id]}</section>`).join('')}
+  </div>
+  ${chatPanel(trip, { readOnly })}
+  ${readOnly ? '' : `<section class="feedback"><details><summary>Was this helpful? Send feedback</summary><form method="post" action="/advisor/trips/${esc(trip.id)}/feedback"><label>Rating <select name="rating"><option value="">—</option>${[5, 4, 3, 2, 1].map((n) => `<option>${n}</option>`).join('')}</select></label><label for="fb">Comments</label><textarea id="fb" name="message" maxlength="2000" rows="3"></textarea><button class="btn-outline" type="submit">Send feedback</button></form></details></section>`}
+</main>`;
+  return layout({ title: trip.title, body, user, bodyClass: 'page-dash' });
+}
+
+/* ---------------- auth, account, admin ---------------- */
+
+function authPage({ mode, error = null, user = null, email = '' }) {
+  const signup = mode === 'signup';
+  const body = `<main class="narrow"><h1>${signup ? 'Create your free account' : 'Sign in'}</h1>
+  <form method="post" action="/advisor/${signup ? 'signup' : 'signin'}" class="stack">
+    ${signup ? '<label>Name (optional)<input name="name" maxlength="80" autocomplete="name"></label>' : ''}
+    <label>Email<input name="email" type="email" required maxlength="254" autocomplete="email" value="${esc(email)}"></label>
+    <label>Password${signup ? ' (at least 10 characters)' : ''}<input name="password" type="password" required minlength="${signup ? 10 : 1}" maxlength="200" autocomplete="${signup ? 'new-password' : 'current-password'}"></label>
+    ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
+    <button class="btn-primary" type="submit">${signup ? 'Create account' : 'Sign in'}</button>
+  </form>
+  <p>${signup ? 'Already have an account? <a href="/advisor/signin">Sign in</a>' : 'New here? <a href="/advisor/signup">Create a free account</a>'}</p></main>`;
+  return layout({ title: signup ? 'Create account' : 'Sign in', body, user });
+}
+
+function accountPage({ user, plan, usage, trips, history, plans }) {
+  const body = `<main class="narrow wide"><h1>My trips</h1>
+  <section class="panel-block"><h3>Plan: ${esc(plan.name)}</h3><p>${esc(usage.used)} of ${esc(plan.tripPlansPerMonth)} trip plans used this month · up to ${esc(plan.savedTrips)} saved trips.</p>
+  <p class="muted small">Plans: ${Object.values(plans).filter((p) => p.active).map((p) => `${esc(p.name)} ${p.priceMonthlyUsd ? `$${esc(p.priceMonthlyUsd.toFixed(2))}/month` : 'free'}`).join(' · ')}. Online payment is not available yet — contact us to upgrade.</p></section>
+  <section><h2>Saved and recent trips</h2>${trips.length ? `<div class="trip-tiles">${trips.map(tripTile).join('')}</div>` : '<p>No trips yet. <a href="/advisor">Plan one</a>.</p>'}</section>
+  <section><h2>Search history</h2>${history.length ? `<ul>${history.map((h) => `<li><a href="/advisor/trips/${esc(h.tripId)}">${esc(h.text)}</a> <span class="muted small">${esc(h.at.slice(0, 10))}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing yet.</p>'}</section>
+  <p class="muted small">Signed in as ${esc(user.email)}.</p></main>`;
+  return layout({ title: 'My trips', body, user, active: 'account' });
+}
+
+function adminPage({ month, ai, errors, counts, feedback, observations, options, flash, users }) {
+  const body = `<main class="narrow wide"><h1>Advisor admin</h1>${flash ? `<p class="flash">${esc(flash)}</p>` : ''}
+  <section class="stat-row"><div><span>Trip plans this month</span><strong>${esc(month.plansBuilt)}</strong></div><div><span>AI spend this month</span><strong>$${esc(ai.spentUsd.toFixed(4))}</strong><small>cap $${esc(ai.capUsd.toFixed(2))} · ${ai.configured ? esc(ai.model) : 'AI off'}</small></div><div><span>AI calls / refused by cap</span><strong>${esc(month.aiCalls)} / ${esc(month.aiRefused)}</strong></div><div><span>Accounts</span><strong>${esc(counts.users)}</strong></div><div><span>Trips stored</span><strong>${esc(counts.trips)}</strong></div></section>
+  <section class="panel-block"><h3>Provider calls this month</h3><ul>${Object.entries(month.providerCalls).map(([k, v]) => `<li>${esc(k)}: ${esc(v)}</li>`).join('') || '<li class="muted">none</li>'}</ul></section>
+  <section class="panel-block"><h3>Recent provider errors</h3>${errors.length ? `<ul class="small">${errors.map((e) => `<li>${esc(e.at)} · <b>${esc(e.provider)}</b> · ${esc(e.message)}</li>`).join('')}</ul>` : '<p class="muted">None.</p>'}</section>
+  <section class="panel-block"><h3>Record a price you checked (manual verification)</h3>
+  <p class="small muted">Use this after checking a provider's site yourself. It is stored with your source link and date and shown as ADVERTISED (or ESTIMATED) — never as verified live.</p>
+  <form method="post" action="/advisor/admin/prices" class="stack">
+    <label>Option<select name="optionId">${options.map((o) => `<option value="${esc(o.id)}">${esc(o.shortName)}</option>`).join('')}</select></label>
+    <label>What it prices (e.g. accommodation:balcony or fee:service_charge)<input name="target" required pattern="(accommodation|fee):[a-z_]+" maxlength="60"></label>
+    <label>Amount<input name="amount" type="number" step="0.01" min="0" required></label>
+    <label>Currency<select name="currency"><option>USD</option><option>CAD</option><option>EUR</option></select></label>
+    <label>Basis<select name="basis"><option>per_person</option><option>per_room_per_night</option><option>per_person_per_night</option><option>per_room</option><option>total</option></select></label>
+    <label>Status<select name="status"><option>ADVERTISED</option><option>ESTIMATED</option><option>UNAVAILABLE</option></select></label>
+    <label>Source URL (https)<input name="sourceUrl" type="url" required maxlength="500"></label>
+    <label>Provider name<input name="provider" required maxlength="80"></label>
+    <label>Note (dates, cabin, what's included)<input name="note" maxlength="300"></label>
+    <label>Reviewer<input name="reviewer" required maxlength="80"></label>
+    <button class="btn-primary" type="submit">Save observation</button>
+  </form>
+  ${observations.length ? `<ul class="small">${observations.map((o) => `<li>${esc(o.recordedAt.slice(0, 10))} · ${esc(o.optionId)} ${esc(o.target)} · ${esc(o.observation.currency)} ${esc(o.observation.amount)} ${esc(o.observation.basis)} · ${esc(o.observation.status)} · by ${esc(o.reviewer)}</li>`).join('')}</ul>` : ''}</section>
+  <section class="panel-block"><h3>Accounts and plans</h3>${users.length ? `<ul class="small">${users.map((u) => `<li>${esc(u.email)} · ${esc(u.plan)} · ${esc(u.role)} <form method="post" action="/advisor/admin/plan" class="inline"><input type="hidden" name="userId" value="${esc(u.id)}"><select name="plan"><option value="free">free</option><option value="plus">plus</option></select><button class="linkish" type="submit">set plan</button></form></li>`).join('')}</ul>` : '<p class="muted">No accounts yet.</p>'}</section>
+  <section class="panel-block"><h3>Customer feedback</h3>${feedback.length ? `<ul class="small">${feedback.map((f) => `<li>${esc(f.at.slice(0, 10))} · ${f.rating ? `${esc(f.rating)}/5 · ` : ''}${esc(f.message)}</li>`).join('')}</ul>` : '<p class="muted">None yet.</p>'}</section>
+  </main>`;
+  return layout({ title: 'Admin', body, user: null });
+}
+
+function errorPage({ status, message, user }) {
+  return layout({ title: `Error ${status}`, body: `<main class="narrow"><h1>${esc(message)}</h1><p><a href="/advisor">Back to the advisor</a></p></main>`, user });
+}
+
+module.exports = { landingPage, dashboardPage, authPage, accountPage, adminPage, errorPage, esc, money, DASHBOARD_TABS, EXAMPLES, __test: { gallery, imageFigure } };
