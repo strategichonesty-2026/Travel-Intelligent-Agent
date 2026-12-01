@@ -7,6 +7,8 @@ const { paginate } = require('../domain/pagination');
 const { searchGetaways } = require('../services/getawayService');
 const { STAY_TYPE } = require('../data/getawayStaySources');
 const { COMBO_STATUS } = require('../domain/bookingStatus');
+const { isValidIsoDate } = require('../domain/tripDates');
+const { requireAdmin, requireSameOrigin, isAdmin } = require('../middleware/adminAuth');
 
 const router = express.Router();
 
@@ -22,7 +24,7 @@ const RED = '#a13f3f';
 const TEAL = '#3f6e7a';
 const VIOLET = '#6a5b96';
 
-const PREFERENCE_OPTIONS = ['camping', 'scenery', 'waterfront', 'hiking', 'swimming', 'fishing', 'warm weather', 'relaxation', 'road trip'];
+const PREFERENCE_OPTIONS = ['camping', 'scenery', 'waterfront', 'hiking', 'swimming', 'fishing', 'warm weather', 'beach', 'mexico', 'relaxation', 'road trip'];
 
 const DEAL_TABLE_PAGE_SIZE = 25;
 
@@ -78,6 +80,7 @@ const CANDIDATE_STATUS_STYLE = {
   CANDIDATE: { bg: BORDER, fg: MUTED },
   UNVERIFIED: { bg: BORDER, fg: MUTED },
   RESEARCHING: { bg: BORDER, fg: MUTED },
+  OFF_SEASON: { bg: BORDER, fg: MUTED },
   EXCLUDED: { bg: RED, fg: '#f9eeee' },
 };
 
@@ -224,8 +227,9 @@ function renderDealRow(row) {
     <td class="dest">
       <a href="${esc(row.detailHref)}">${esc(row.destination)}</a>
       <span class="mini">${esc(row.tripType.replace(/_/g, ' '))}</span>
+      ${row.seasonNote ? `<span class="mini">${esc(row.seasonNote)}</span>` : ''}
     </td>
-    <td>${badge(row.candidateStatus, candidateStyle)}</td>
+    <td>${badge(row.candidateStatus.replace(/_/g, ' '), candidateStyle)}</td>
     <td>${esc(row.dates)}</td>
     <td>${esc(row.duration)}</td>
     <td>
@@ -433,7 +437,7 @@ function renderProfileForm(profile, saved) {
 
 // --- Routes ----------------------------------------------------------------
 
-router.post('/profile', (req, res, next) => {
+router.post('/profile', requireSameOrigin, requireAdmin, (req, res, next) => {
   try {
     profileService.updateProfile(formToProfilePartial(req.body));
     res.redirect('/?tab=profile&saved=1');
@@ -445,7 +449,13 @@ router.post('/profile', (req, res, next) => {
 router.get('/', async (req, res, next) => {
   try {
     const activeTab = TABS.some((t) => t.id === req.query.tab) ? req.query.tab : 'discover';
-    const startDate = typeof req.query.startDate === 'string' && req.query.startDate ? req.query.startDate : '';
+    const rawStartDate = typeof req.query.startDate === 'string' ? req.query.startDate : '';
+    // Phase 1A: an invalid date is ignored (with a visible note) instead of silently producing
+    // results for a made-up month.
+    const startDate = isValidIsoDate(rawStartDate) ? rawStartDate : '';
+    const invalidDateNote = rawStartDate && !startDate
+      ? `<p class="flags">"${esc(rawStartDate)}" is not a valid date, so the default dates are shown instead.</p>`
+      : '';
     const selectedPrefs = Array.isArray(req.query.preferences)
       ? req.query.preferences
       : typeof req.query.preferences === 'string' && req.query.preferences
@@ -554,6 +564,9 @@ router.get('/', async (req, res, next) => {
     } else if (activeTab === 'discover') {
       const rows = await buildDealBoard({ profile, startDate: startDate || undefined, preferences: selectedPrefs, filter, sort, dir, includeExcluded });
       const excludedCount = rows.excludedCount || 0;
+      const datesAdjustedNote = rows.datesAdjusted
+        ? `<p class="sub">Dates adjusted to your ${esc(profile.flight.outboundDay)}–${esc(profile.flight.returnDay)} trip pattern: ${esc(rows.tripDates.startDate)} → ${esc(rows.tripDates.endDate)} (${rows.tripDates.nights} nights). Change the pattern on the Profile tab.</p>`
+        : '';
 
       const totalRows = rows.length;
       const { page, totalPages, startIndex, endIndex, pageStart, pageEnd } = paginate(totalRows, requestedPage, DEAL_TABLE_PAGE_SIZE);
@@ -575,8 +588,10 @@ router.get('/', async (req, res, next) => {
     </fieldset>
     <button type="submit" class="submit-btn">Refine search</button>
   </form>
-  <p class="sub">No destination required &mdash; the deal desk discovers candidates across researched camping data and the curated destination catalog, scored by season, preference match, and (for camping) real computed cost. Flights/hotels have no live adapter configured yet (Phase 3/4), so those columns read UNVERIFIED rather than a guessed number. Candidates that fail a hard budget/travel-time/qualification limit are excluded from ranking below${excludedCount || includeExcluded ? ` &mdash; <a href="${toggleExcludedHref()}">${includeExcluded ? 'hide excluded' : `show ${excludedCount} excluded`}</a>` : ''}.</p>
+  <p class="sub">No destination required &mdash; the deal desk discovers candidates across researched camping data and the curated destination catalog, scored by season, preference match, and (for camping) real computed cost. Flight prices are shown only when they come from the provider's live (real) system; test-mode or missing data reads UNVERIFIED. Hotel results show names and ratings only &mdash; no hotel prices are available. Candidates that fail a hard budget/travel-time/qualification limit are excluded from ranking below${excludedCount || includeExcluded ? ` &mdash; <a href="${toggleExcludedHref()}">${includeExcluded ? 'hide excluded' : `show ${excludedCount} excluded`}</a>` : ''}.</p>
 
+  ${invalidDateNote}
+  ${datesAdjustedNote}
   ${renderDealTable(pageRows, { sort, dir, sortHref })}
   ${renderPagination({ page, totalPages, totalRows, pageStart, pageEnd, pageHref })}`;
     } else if (activeTab === 'getaways') {
@@ -635,7 +650,16 @@ router.get('/', async (req, res, next) => {
     } else if (activeTab === 'cruise') {
       categorySection = `<p class="empty">No cruise line data has been researched yet &mdash; spec section 4 lists "cruise line" as a booking-link category, but nothing here fabricates itineraries or pricing without a real source. This tab will populate once that research pass happens.</p>`;
     } else if (activeTab === 'profile') {
-      profileSection = renderProfileForm(profile, req.query.saved === '1');
+      // Phase 1A: editing needs the admin password. With none configured, the form isn't shown
+      // at all (fail closed); otherwise the browser's sign-in box appears before the form.
+      if (!process.env.ADMIN_PASSWORD) {
+        profileSection = '<p class="flags">Profile editing is turned off because no admin password is set on the server (ADMIN_PASSWORD).</p>';
+      } else if (!isAdmin(req)) {
+        res.set('WWW-Authenticate', 'Basic realm="Travel Intelligence Agent", charset="UTF-8"');
+        return res.status(401).send('Sign-in required to view and edit the profile.');
+      } else {
+        profileSection = renderProfileForm(profile, req.query.saved === '1');
+      }
     } else {
       const items = getDestinationsByCategory(activeTab, startDate || todayIso());
       categorySection = `

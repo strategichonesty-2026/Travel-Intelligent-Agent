@@ -1,7 +1,9 @@
 const HOME_STATE = 'Minnesota';
 
 const SUMMER_MONTHS = [6, 7, 8];
-const WARM_ESCAPE_MONTHS = [11, 12];
+// Phase 1A: January-March are the core of Minnesota winter, so they are warm-escape months too
+// (previously only Nov-Dec, which made a January warm-trip search rank northern camping first).
+const WARM_ESCAPE_MONTHS = [11, 12, 1, 2, 3];
 
 const SUMMER_PRIORITY_TAGS = [
   'camping',
@@ -80,7 +82,7 @@ function computeSeasonalFitScore(destination, travelDate) {
   const tags = destination.tags || [];
 
   if (ctx.season === 'SHOULDER') {
-    return { score: 50, season: ctx.season, reason: 'Outside the traveler\'s defined peak seasons (Jun-Aug camping / Nov-Dec warm escape); neutral baseline applied.' };
+    return { score: 50, season: ctx.season, reason: 'Outside the traveler\'s defined peak seasons (Jun-Aug camping / Nov-Mar warm escape); neutral baseline applied.' };
   }
 
   const overlap = tags.filter((t) => ctx.priorityTags.includes(t)).length;

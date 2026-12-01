@@ -1,8 +1,14 @@
 const { test, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const { Buffer } = require('buffer');
 const { createApp } = require('../src/app');
 const profileService = require('../src/services/profileService');
+
+// Profile edits need the admin password (Phase 1A). Tests sign in with this test-only value.
+const TEST_ADMIN_PASSWORD = 'test-only-admin-password';
+const ADMIN_AUTH = { Authorization: `Basic ${Buffer.from(`admin:${TEST_ADMIN_PASSWORD}`).toString('base64')}` };
+process.env.ADMIN_PASSWORD = TEST_ADMIN_PASSWORD;
 
 afterEach(() => {
   try {
@@ -130,7 +136,7 @@ test('GET / (Discover tab) renders the deal desk table with profile summary and 
   const { port } = server.address();
 
   try {
-    const res = await fetch(`http://localhost:${port}/?tab=discover`);
+    const res = await fetch(`http://localhost:${port}/?tab=discover&startDate=2027-07-15`);
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.match(html, /HOME: 55449/);
@@ -150,7 +156,7 @@ test('GET /?tab=discover&filter=camping only shows camping rows', async () => {
   const { port } = server.address();
 
   try {
-    const res = await fetch(`http://localhost:${port}/?tab=discover&filter=camping`);
+    const res = await fetch(`http://localhost:${port}/?tab=discover&filter=camping&startDate=2027-07-15`);
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.match(html, /Shell Lake/);
@@ -167,7 +173,7 @@ test('GET /?tab=discover&filter=camping hides hard-excluded candidates by defaul
   const { port } = server.address();
 
   try {
-    const res = await fetch(`http://localhost:${port}/?tab=discover&filter=camping`);
+    const res = await fetch(`http://localhost:${port}/?tab=discover&filter=camping&startDate=2027-07-15`);
     const html = await res.text();
     assert.equal(res.status, 200);
     // Baker Campground is a documented CONDITIONAL_FAILED (no lake view, no water hookup).
@@ -184,7 +190,7 @@ test('GET /?tab=discover&filter=camping&showExcluded=1 surfaces the excluded can
   const { port } = server.address();
 
   try {
-    const res = await fetch(`http://localhost:${port}/?tab=discover&filter=camping&showExcluded=1`);
+    const res = await fetch(`http://localhost:${port}/?tab=discover&filter=camping&showExcluded=1&startDate=2027-07-15`);
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.match(html, /Baker Campground/);
@@ -201,7 +207,7 @@ test('GET /?tab=discover renders a Status column with a RECOMMENDED badge for Sh
   const { port } = server.address();
 
   try {
-    const res = await fetch(`http://localhost:${port}/?tab=discover`);
+    const res = await fetch(`http://localhost:${port}/?tab=discover&startDate=2027-07-15`);
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.match(html, /<th>Status<\/th>/);
@@ -217,7 +223,7 @@ test('GET /?tab=discover shows pagination info and Next is absent when everythin
   const { port } = server.address();
 
   try {
-    const res = await fetch(`http://localhost:${port}/?tab=discover&filter=all`);
+    const res = await fetch(`http://localhost:${port}/?tab=discover&filter=all&startDate=2027-07-15`);
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.match(html, /Showing 1–\d+ of \d+/);
@@ -237,7 +243,7 @@ test('GET /?tab=discover&page=2 on a filter with more than 25 rows serves the se
     // "camping" filter (favorites + discoveries) currently has 21 rows — force a small enough
     // page implicitly isn't possible without changing the constant, so this asserts the
     // out-of-range page clamps back to page 1 rather than erroring or showing an empty table.
-    const res = await fetch(`http://localhost:${port}/?tab=discover&filter=camping&page=2`);
+    const res = await fetch(`http://localhost:${port}/?tab=discover&filter=camping&page=2&startDate=2027-07-15`);
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.match(html, /Page 1 of 1/);
@@ -253,7 +259,7 @@ test('GET /?tab=discover&page=0 does not error and clamps to page 1', async () =
   const { port } = server.address();
 
   try {
-    const res = await fetch(`http://localhost:${port}/?tab=discover&page=0`);
+    const res = await fetch(`http://localhost:${port}/?tab=discover&page=0&startDate=2027-07-15`);
     assert.equal(res.status, 200);
     const html = await res.text();
     assert.match(html, /Page 1 of/);
@@ -268,7 +274,7 @@ test('GET /?tab=profile renders the editable profile form with current values', 
   const { port } = server.address();
 
   try {
-    const res = await fetch(`http://localhost:${port}/?tab=profile`);
+    const res = await fetch(`http://localhost:${port}/?tab=profile`, { headers: ADMIN_AUTH });
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.match(html, /class="profile-form"/);
@@ -287,7 +293,7 @@ test('POST /profile updates the profile and the change is reflected on reload', 
   try {
     const postRes = await fetch(`http://localhost:${port}/profile`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: `http://localhost:${port}`, ...ADMIN_AUTH },
       body: new URLSearchParams({ travelers: '3', 'budget.preferred.max': '2500' }).toString(),
       redirect: 'manual',
     });
@@ -310,7 +316,7 @@ test('GET/PUT /api/profile round-trips a partial update', async () => {
   try {
     const putRes = await fetch(`http://localhost:${port}/api/profile`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${port}`, ...ADMIN_AUTH },
       body: JSON.stringify({ travelTime: { preferred: 4 } }),
     });
     assert.equal(putRes.status, 200);
@@ -333,7 +339,7 @@ test('PUT /api/profile rejects an inconsistent budget rather than silently accep
   try {
     const res = await fetch(`http://localhost:${port}/api/profile`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${port}`, ...ADMIN_AUTH },
       body: JSON.stringify({ budget: { preferred: { min: 9000, max: 100 } } }),
     });
     assert.equal(res.status, 400);

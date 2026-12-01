@@ -8,13 +8,12 @@ test('classifies June-August as SUMMER_OUTDOOR', () => {
   assert.equal(classifySeason(8), 'SUMMER_OUTDOOR');
 });
 
-test('classifies November-December as WARM_ESCAPE', () => {
-  assert.equal(classifySeason(11), 'WARM_ESCAPE');
-  assert.equal(classifySeason(12), 'WARM_ESCAPE');
+test('classifies November-March as WARM_ESCAPE (Minnesota winter)', () => {
+  for (const m of [11, 12, 1, 2, 3]) assert.equal(classifySeason(m), 'WARM_ESCAPE');
 });
 
 test('classifies other months as SHOULDER', () => {
-  assert.equal(classifySeason(3), 'SHOULDER');
+  for (const m of [4, 5, 9, 10]) assert.equal(classifySeason(m), 'SHOULDER');
 });
 
 test('camping destination gets a boost in summer', () => {

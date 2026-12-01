@@ -9,6 +9,12 @@ const { buildPlacesSearchResponse } = require('./fixtures/placesResult');
 const { clearCacheForTests } = require('../src/services/liveDataCache');
 const { resetBudgetForTests } = require('../src/services/callBudget');
 
+// A fixed summer Thursday, so results don't change with the date the tests happen to run on
+// (camping season and winter warm-escape ranking both depend on the trip month).
+const SUMMER_DATE = '2027-07-15';
+// Duffel marks real inventory live_mode: true; only those offers may show a price.
+const LIVE_OFFER = { live_mode: true };
+
 function withEnv(key, value, fn) {
   const original = process.env[key];
   process.env[key] = value;
@@ -30,7 +36,7 @@ afterEach(() => {
 });
 
 test('buildDealBoard: camping filter returns only real researched campground rows with a computed cost', async () => {
-  const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'camping' });
+  const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, startDate: SUMMER_DATE, filter: 'camping' });
   assert.ok(rows.length > 0);
   assert.ok(rows.every((r) => r.tripType === 'CAMPING'));
   const shellLake = rows.find((r) => r.destination.includes('Shell Lake') && r.destination.includes('Lakefront'));
@@ -41,7 +47,7 @@ test('buildDealBoard: camping filter returns only real researched campground row
 });
 
 test('buildDealBoard: general destination rows are honestly UNVERIFIED on cost/travel-time (no live adapter)', async () => {
-  const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'roadtrip' });
+  const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, startDate: SUMMER_DATE, filter: 'roadtrip' });
   assert.ok(rows.length > 0);
   for (const row of rows) {
     assert.equal(row.totalCost.label, 'UNVERIFIED');
@@ -61,15 +67,15 @@ test('buildDealBoard: warm filter restricts to warm-escape categories regardless
 });
 
 test('buildDealBoard: all filter merges camping and general rows, ranked and numbered', async () => {
-  const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'all' });
+  const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, startDate: SUMMER_DATE, filter: 'all' });
   assert.ok(rows.some((r) => r.tripType === 'CAMPING'));
   assert.ok(rows.some((r) => r.tripType !== 'CAMPING'));
   rows.forEach((r, i) => assert.equal(r.rank, i + 1));
 });
 
 test('buildDealBoard: sort=cost puts unverified (null cost) rows last regardless of direction', async () => {
-  const asc = await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'all', sort: 'cost', dir: 'asc' });
-  const desc = await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'all', sort: 'cost', dir: 'desc' });
+  const asc = await buildDealBoard({ profile: DEFAULT_PROFILE, startDate: SUMMER_DATE, filter: 'all', sort: 'cost', dir: 'asc' });
+  const desc = await buildDealBoard({ profile: DEFAULT_PROFILE, startDate: SUMMER_DATE, filter: 'all', sort: 'cost', dir: 'desc' });
   const lastAsc = asc[asc.length - 1];
   const lastDesc = desc[desc.length - 1];
   assert.equal(lastAsc.totalCost.amount, null);
@@ -77,7 +83,7 @@ test('buildDealBoard: sort=cost puts unverified (null cost) rows last regardless
 });
 
 test('buildDealBoard: candidates that hard-fail qualification are excluded from the ranked results by default', async () => {
-  const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'camping' });
+  const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, startDate: SUMMER_DATE, filter: 'camping' });
   assert.ok(rows.every((r) => r.candidateStatus !== 'EXCLUDED'));
   // Baker Campground is a documented CONDITIONAL_FAILED (no lake view, no water hookup) — it
   // should not appear in the default deal-desk results even though it's a real favorite.
@@ -85,8 +91,8 @@ test('buildDealBoard: candidates that hard-fail qualification are excluded from 
 });
 
 test('buildDealBoard: includeExcluded=true surfaces the excluded candidates instead of hiding them', async () => {
-  const hidden = await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'camping', includeExcluded: false });
-  const shown = await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'camping', includeExcluded: true });
+  const hidden = await buildDealBoard({ profile: DEFAULT_PROFILE, startDate: SUMMER_DATE, filter: 'camping', includeExcluded: false });
+  const shown = await buildDealBoard({ profile: DEFAULT_PROFILE, startDate: SUMMER_DATE, filter: 'camping', includeExcluded: true });
   assert.ok(shown.length > hidden.length);
   const baker = shown.find((r) => r.destination.includes('Baker Campground'));
   assert.ok(baker);
@@ -94,7 +100,7 @@ test('buildDealBoard: includeExcluded=true surfaces the excluded candidates inst
 });
 
 test('buildDealBoard: default value sort tiers RECOMMENDED above VALIDATED above UNVERIFIED', async () => {
-  const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'all' });
+  const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, startDate: SUMMER_DATE, filter: 'all' });
   const statusRank = { RECOMMENDED: 0, STRETCH: 1, VALIDATED: 2, CANDIDATE: 3, UNVERIFIED: 4, RESEARCHING: 4 };
   for (let i = 1; i < rows.length; i++) {
     assert.ok(statusRank[rows[i - 1].candidateStatus] <= statusRank[rows[i].candidateStatus], `row ${i} broke the status tier ordering`);
@@ -105,17 +111,17 @@ test('buildDealBoard: default value sort tiers RECOMMENDED above VALIDATED above
 
 test('buildDealBoard: with Duffel configured, a general destination row gets a real flight summary and real travel-time status', async () => {
   const originalToken = process.env.DUFFEL_ACCESS_TOKEN;
-  process.env.DUFFEL_ACCESS_TOKEN = 'duffel_test_fake_for_unit_test';
+  process.env.DUFFEL_ACCESS_TOKEN = 'duffel_live_fake_for_unit_test';
   mock.method(flightsAdapter, 'searchFlights', async () => ({
     configured: true,
     error: null,
     source: 'Duffel',
     checkedAt: '2026-08-26T12:00:00.000Z',
-    results: [require('../src/adapters/flights/mapFlightOffer').mapFlightOffer(buildMspLasRoundTripOffer())],
+    results: [require('../src/adapters/flights/mapFlightOffer').mapFlightOffer(buildMspLasRoundTripOffer(LIVE_OFFER))],
   }));
 
   try {
-    const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'roadtrip' });
+    const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, startDate: SUMMER_DATE, filter: 'roadtrip' });
     const withFlight = rows.find((r) => r.flightSummary && r.flightSummary.startsWith('Delta'));
     assert.ok(withFlight, 'expected at least one row to get a real flight summary');
     assert.match(withFlight.flightSummary, /nonstop/);
@@ -132,7 +138,7 @@ test('buildDealBoard: with Duffel configured, a general destination row gets a r
 
 test('buildDealBoard: a flight-search failure surfaces the real error, never a fabricated flight', async () => {
   const originalToken = process.env.DUFFEL_ACCESS_TOKEN;
-  process.env.DUFFEL_ACCESS_TOKEN = 'duffel_test_fake_for_unit_test';
+  process.env.DUFFEL_ACCESS_TOKEN = 'duffel_live_fake_for_unit_test';
   mock.method(flightsAdapter, 'searchFlights', async () => ({
     configured: true,
     error: 'Duffel flight search failed: 422 Unprocessable — no availability',
@@ -142,7 +148,7 @@ test('buildDealBoard: a flight-search failure surfaces the real error, never a f
   }));
 
   try {
-    const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'roadtrip' });
+    const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, startDate: SUMMER_DATE, filter: 'roadtrip' });
     // Every row's summary is one of the honest placeholders (failure, no-airport, lookup-skipped)
     // — never a fabricated-looking flight description.
     assert.ok(rows.every((r) => r.flightSummary.startsWith('Unverified')));
@@ -155,13 +161,13 @@ test('buildDealBoard: a flight-search failure surfaces the real error, never a f
 });
 
 test('buildDealBoard: with a flight found and Google Places configured, lodging gets a real property summary', async () => {
-  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_test_fake_for_unit_test', () => withEnv('GOOGLE_PLACES_API_KEY', 'fake-key-for-unit-test', async () => {
+  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_live_fake_for_unit_test', () => withEnv('GOOGLE_PLACES_API_KEY', 'fake-key-for-unit-test', async () => {
     mock.method(flightsAdapter, 'searchFlights', async () => ({
       configured: true,
       error: null,
       source: 'Duffel',
       checkedAt: '2026-08-26T12:00:00.000Z',
-      results: [require('../src/adapters/flights/mapFlightOffer').mapFlightOffer(buildMspLasRoundTripOffer())],
+      results: [require('../src/adapters/flights/mapFlightOffer').mapFlightOffer(buildMspLasRoundTripOffer(LIVE_OFFER))],
     }));
     mock.method(hotelsAdapter, 'searchHotels', async () => ({
       configured: true,
@@ -171,7 +177,7 @@ test('buildDealBoard: with a flight found and Google Places configured, lodging 
       results: buildPlacesSearchResponse().places.map(require('../src/adapters/hotels/mapPlaceResult').mapPlaceResult),
     }));
 
-    const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'roadtrip' });
+    const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, startDate: SUMMER_DATE, filter: 'roadtrip' });
     const withLodging = rows.find((r) => r.lodging.includes('propert'));
     assert.ok(withLodging, 'expected at least one row to get a real lodging summary');
     assert.match(withLodging.lodging, /Brown Palace Hotel/);
@@ -183,13 +189,13 @@ test('buildDealBoard: with a flight found and Google Places configured, lodging 
 });
 
 test('buildDealBoard: a lodging-search failure surfaces the real error, never a fabricated property', async () => {
-  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_test_fake_for_unit_test', () => withEnv('GOOGLE_PLACES_API_KEY', 'fake-key-for-unit-test', async () => {
+  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_live_fake_for_unit_test', () => withEnv('GOOGLE_PLACES_API_KEY', 'fake-key-for-unit-test', async () => {
     mock.method(flightsAdapter, 'searchFlights', async () => ({
       configured: true,
       error: null,
       source: 'Duffel',
       checkedAt: '2026-08-26T12:00:00.000Z',
-      results: [require('../src/adapters/flights/mapFlightOffer').mapFlightOffer(buildMspLasRoundTripOffer())],
+      results: [require('../src/adapters/flights/mapFlightOffer').mapFlightOffer(buildMspLasRoundTripOffer(LIVE_OFFER))],
     }));
     mock.method(hotelsAdapter, 'searchHotels', async () => ({
       configured: true,
@@ -199,7 +205,7 @@ test('buildDealBoard: a lodging-search failure surfaces the real error, never a 
       results: [],
     }));
 
-    const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'roadtrip' });
+    const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, startDate: SUMMER_DATE, filter: 'roadtrip' });
     assert.ok(rows.some((r) => r.lodging.includes('lodging search failed')));
     assert.ok(rows.every((r) => r.lodging.startsWith('Unverified')));
   }));
@@ -208,20 +214,20 @@ test('buildDealBoard: a lodging-search failure surfaces the real error, never a 
 test('buildDealBoard: without a flight found, lodging never runs (no coordinates to anchor a search)', async () => {
   await withEnv('GOOGLE_PLACES_API_KEY', 'fake-key-for-unit-test', async () => {
     const searchSpy = mock.method(hotelsAdapter, 'searchHotels', async () => ({ configured: true, error: null, source: 'Google Places', checkedAt: 'x', results: [] }));
-    const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'roadtrip' });
+    const rows = await buildDealBoard({ profile: DEFAULT_PROFILE, startDate: SUMMER_DATE, filter: 'roadtrip' });
     assert.equal(searchSpy.mock.callCount(), 0);
     assert.ok(rows.every((r) => r.lodging.startsWith('Unverified')));
   });
 });
 
 test('buildDealBoard: real-money protection — a second run within the cache window reuses results instead of calling the provider again', async () => {
-  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_test_fake_for_unit_test', async () => {
+  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_live_fake_for_unit_test', async () => {
     const flightSpy = mock.method(flightsAdapter, 'searchFlights', async () => ({
       configured: true,
       error: null,
       source: 'Duffel',
       checkedAt: '2026-08-27T12:00:00.000Z',
-      results: [require('../src/adapters/flights/mapFlightOffer').mapFlightOffer(buildMspLasRoundTripOffer())],
+      results: [require('../src/adapters/flights/mapFlightOffer').mapFlightOffer(buildMspLasRoundTripOffer(LIVE_OFFER))],
     }));
 
     await buildDealBoard({ profile: DEFAULT_PROFILE, filter: 'roadtrip', startDate: '2026-09-03' });
@@ -239,7 +245,7 @@ test('buildDealBoard: real-money protection — an exhausted weekly budget stops
   const originalMax = process.env.MAX_FLIGHT_CALLS_PER_WEEK;
   process.env.MAX_FLIGHT_CALLS_PER_WEEK = '0'; // simulate an already-exhausted budget
 
-  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_test_fake_for_unit_test', async () => {
+  await withEnv('DUFFEL_ACCESS_TOKEN', 'duffel_live_fake_for_unit_test', async () => {
     const flightSpy = mock.method(flightsAdapter, 'searchFlights', async () => {
       throw new Error('should never be called — budget is exhausted');
     });

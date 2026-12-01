@@ -1,4 +1,5 @@
 const express = require('express');
+const { isValidIsoDate } = require('../domain/tripDates');
 const { searchGetaways } = require('../services/getawayService');
 const { STAY_TYPE } = require('../data/getawayStaySources');
 
@@ -17,6 +18,9 @@ router.post('/', async (req, res, next) => {
     const { startDate, endDate, locationQuery, stayTypes, budget, travelTime, maxDriveHours } = req.body || {};
     if (!startDate) {
       return res.status(400).json({ error: 'startDate is required' });
+    }
+    if (!isValidIsoDate(startDate) || (endDate != null && endDate !== '' && !isValidIsoDate(endDate))) {
+      return res.status(400).json({ error: 'startDate and endDate must be real dates in YYYY-MM-DD format' });
     }
     if (stayTypes && (!Array.isArray(stayTypes) || stayTypes.some((t) => !Object.values(STAY_TYPE).includes(t)))) {
       return res.status(400).json({ error: `stayTypes must be an array of: ${Object.values(STAY_TYPE).join(', ')}` });

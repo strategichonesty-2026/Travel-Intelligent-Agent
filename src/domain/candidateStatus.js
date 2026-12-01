@@ -17,6 +17,10 @@ const CANDIDATE_STATUS = Object.freeze({
   STRETCH: 'STRETCH',
   EXCLUDED: 'EXCLUDED',
   UNVERIFIED: 'UNVERIFIED',
+  // Phase 1A: a real, open option that doesn't fit the season the traveler is searching in (e.g.
+  // cold-weather camping during a winter warm-escape search). Ranked below unverified
+  // in-season options, above EXCLUDED.
+  OFF_SEASON: 'OFF_SEASON',
 });
 
 // Lower rank surfaces first in the default ranking — see dealBoard.js's tiered sort.
@@ -27,7 +31,8 @@ const CANDIDATE_STATUS_RANK = Object.freeze({
   [CANDIDATE_STATUS.CANDIDATE]: 3,
   [CANDIDATE_STATUS.UNVERIFIED]: 4,
   [CANDIDATE_STATUS.RESEARCHING]: 4,
-  [CANDIDATE_STATUS.EXCLUDED]: 5,
+  [CANDIDATE_STATUS.OFF_SEASON]: 5,
+  [CANDIDATE_STATUS.EXCLUDED]: 6,
 });
 
 const STRETCH_BUDGET_TIERS = ['STRETCH_BUDGET', 'PREMIUM_VALUE', 'AT_MAXIMUM'];
