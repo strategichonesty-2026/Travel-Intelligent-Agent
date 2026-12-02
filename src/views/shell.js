@@ -234,7 +234,7 @@ function mediaFigure(photo, { theme = 'theme-ocean', iconName = 'compass', fallb
  */
 function pageHero({ eyebrow = '', title, lede = '', photo = null, theme = 'theme-ocean', size = '', actions = '', iconName = 'compass' }) {
   const hasPhoto = Boolean(photo && photo.url);
-  return `<section class="page-hero ${esc(size)} ${hasPhoto ? '' : `no-photo ${esc(theme)}`}">
+  return `<section class="page-hero ${esc(size)} ${esc(theme)}${hasPhoto ? '' : ' no-photo'}">
     ${hasPhoto ? `<figure class="page-hero-media"><img src="${esc(photo.url)}" ${photo.srcset ? `srcset="${esc(photo.srcset)}" sizes="100vw"` : ''} alt="${esc(photo.altText || photo.label || '')}" loading="eager" decoding="async" fetchpriority="high"></figure>
     ${photo.label ? `<span class="page-hero-label">${esc(photo.label)}</span>` : ''}
     <p class="page-hero-credit">${creditLine(photo)}</p>` : ''}
