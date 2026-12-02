@@ -107,7 +107,7 @@ test('[REQ-13] engine: a missing departure city uses the Profile home airport an
   assert.equal(vague.questions.length, 1);
 });
 
-test('[REQ-13] homepage: request box, examples, all nine categories, My trips and the Test Center', async () => {
+test('[REQ-13] homepage: request box, examples, all nine categories, My trips; no public Test Center link', async () => {
   const { res, text } = await browser().req('GET', '/');
   assert.equal(res.status, 200);
   assert.match(text, /<textarea id="request" name="request"/);
@@ -115,7 +115,8 @@ test('[REQ-13] homepage: request box, examples, all nine categories, My trips an
   assert.match(text, /data-example=/);
   for (const c of CATEGORIES) assert.match(text, new RegExp(`href="/\\?tab=${c.id}"`));
   assert.match(text, /href="\/advisor\/trips"/);
-  assert.match(text, /href="\/test-center"/);
+  // 2026-12: the Quality & Test Center is for the site owner only, so visitors get no link to it.
+  assert.doesNotMatch(text, /href="\/test-center"/);
 });
 
 test('[REQ-13] existing category addresses keep working, including old deal-desk links without a tab', async () => {

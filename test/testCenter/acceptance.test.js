@@ -25,7 +25,8 @@ let server;
 let app;
 let base;
 const admin = () => ({ Authorization: `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString('base64')}` });
-const page = async (url = '/test-center', headers = {}) => (await fetch(`${base}${url}`, { headers })).text();
+// 2026-12: the Test Center is for the site owner only, so pages are read as admin by default.
+const page = async (url = '/test-center', headers = admin()) => (await fetch(`${base}${url}`, { headers })).text();
 const rowOf = (html, id) => {
   const start = html.indexOf(`<details class="req tia" id="acc-${id}"`);
   return start === -1 ? '' : html.slice(start, html.indexOf('</details>', start));
@@ -78,7 +79,10 @@ test('[TQC-01] Traveler tests: a stored run shows PASS with all 17 evidence item
   assert.match(row, /Exactly one question is asked/);
   assert.match(html, /<div class="tv">8%<\/div><div class="tl">Complete/, '1 of 12 passed');
   assert.match(html, /Not accepted yet: 0 of 12 traveler tests have passed on live data/, 'mocked passes are not live acceptance');
-  assert.doesNotMatch(html, /Run all 12 again/, 'the public page has no run button');
+  const visitor = await fetch(`${base}/test-center`);
+  const visitorHtml = await visitor.text();
+  assert.equal(visitor.status, 401, 'visitors cannot open the Test Center');
+  assert.doesNotMatch(visitorHtml, /Run all 12 again|TIA-012/, 'visitors see no run button and no test data');
 });
 
 test('[TQC-01] Traveler tests: a provider that fails makes the test BLOCKED, never PASS', async (t) => {

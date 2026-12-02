@@ -2,14 +2,16 @@ const crypto = require('crypto');
 const { Buffer } = require('buffer');
 
 /**
- * Role-based access for the Test Center (spec 19I).
+ * Role-based access for the Test Center (spec 19I, tightened in the 2026-12 redesign).
  *
- *   public  anyone: requirement list, statuses, test case names, expected results, timestamps,
- *           counts and release readiness. No evidence, logs, fixtures or actual outputs.
- *   admin   HTTP Basic sign-in with the ADMIN_PASSWORD environment variable (the same password
- *           and scheme the Phase 1A profile protection uses): also sees test data (fixtures),
- *           actual outputs, error details, evidence files and CI links.
- *   ingest  machine access for CI: "Authorization: Bearer <TEST_CENTER_INGEST_TOKEN>".
+ *   visitor  no access. Since 2026-12 the whole Test Center (page, summary and status APIs) is for
+ *            the site owner only; visitors get a "site owner only" page (401 with the browser's
+ *            sign-in box, or 403 when no admin password is set on the server).
+ *   admin    HTTP Basic sign-in with the ADMIN_PASSWORD environment variable (the same password
+ *            and scheme the Phase 1A profile protection uses), or a signed-in Advisor account
+ *            with role "admin" (ADMIN_EMAILS), the rule /advisor/admin already uses. Sees
+ *            everything: test data (fixtures), actual outputs, error details, evidence and CI links.
+ *   ingest   machine access for CI, unchanged: "Authorization: Bearer <TEST_CENTER_INGEST_TOKEN>".
  *
  * Fails closed: with ADMIN_PASSWORD unset nobody is admin; with TEST_CENTER_INGEST_TOKEN unset
  * the ingest API accepts only a signed-in admin. Secrets are never logged or echoed.
@@ -59,9 +61,32 @@ function requireAdmin(req, res, next) {
   return res.status(401).type('text/plain').send('Sign-in required to view restricted test evidence.');
 }
 
+/** Admin by password or by an Advisor admin account (see the header comment). */
+function isSiteAdmin(req, env = process.env) {
+  if (isAdmin(req, env)) return true;
+  const { sessionUser } = require('../middleware/siteAdmin');
+  return sessionUser(req)?.role === 'admin';
+}
+
+/** Like requireAdmin, but an Advisor admin account is accepted too. */
+function requireSiteAdmin(req, res, next) {
+  if (isSiteAdmin(req)) return next();
+  return requireAdmin(req, res, next);
+}
+
+/** JSON APIs of the Test Center: admin only. */
+function requireSiteAdminJson(env = process.env) {
+  return (req, res, next) => {
+    if (isSiteAdmin(req, env)) return next();
+    if (!env.ADMIN_PASSWORD) return res.status(403).json({ error: 'The Test Center is for the site owner only, and no admin password is set on the server.' });
+    res.set('WWW-Authenticate', `Basic realm="${REALM}", charset="UTF-8"`);
+    return res.status(401).json({ error: 'The Test Center is for the site owner only. Sign in as admin.' });
+  };
+}
+
 function requireIngest(req, res, next) {
   if (canIngest(req)) return next();
   return res.status(401).json({ error: 'Ingest requires a valid TEST_CENTER_INGEST_TOKEN bearer token or admin sign-in.' });
 }
 
-module.exports = { isAdmin, canIngest, requireAdmin, requireIngest };
+module.exports = { isAdmin, isSiteAdmin, canIngest, requireAdmin, requireSiteAdmin, requireSiteAdminJson, requireIngest, REALM };

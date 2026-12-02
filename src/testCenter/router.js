@@ -7,7 +7,8 @@ const { migrate } = require('./migrations');
 const { ingestReport, recordDeployment, IngestError } = require('./ingest');
 const { buildSummary, SCOPES } = require('./summary');
 const { renderPage, FILTERS } = require('./render');
-const { isAdmin, requireAdmin, requireIngest } = require('./access');
+const { isSiteAdmin, requireSiteAdmin, requireSiteAdminJson, requireIngest, REALM } = require('./access');
+const { renderDenied } = require('./render');
 const { requireSameOrigin } = require('../middleware/adminAuth');
 const { renderAcceptanceSection, createAcceptanceRunner, STATUS_FILTERS, MODE_FILTERS } = require('./acceptance');
 
@@ -86,7 +87,7 @@ function createTestCenterRouter(options = {}) {
       const filter = FILTERS.some((f) => f.id === req.query.filter) ? req.query.filter : 'all';
       const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 80) : '';
       const summary = buildSummary(store, { scope, env });
-      const basePath = adminView ? '/test-center/admin' : '/test-center';
+      const basePath = req.path.startsWith('/test-center/admin') ? '/test-center/admin' : '/test-center';
       const pick = (v, allowed) => (allowed.includes(v) ? v : 'all');
       const acceptanceHtml = renderAcceptanceSection(summary, {
         admin: adminView,
@@ -109,10 +110,20 @@ function createTestCenterRouter(options = {}) {
     res.type('application/javascript').set('Cache-Control', 'no-cache').send(CLIENT_JS);
   });
 
-  router.get('/test-center', readLimiter, (req, res, next) => (isAdmin(req, env) ? pageHandler(true)(req, res, next) : pageHandler(false)(req, res, next)));
-  router.get('/test-center/admin', readLimiter, requireAdmin, pageHandler(true));
+  // 2026-12: the Test Center is for the site owner only. Visitors get a friendly page with the
+  // shared header (and the browser's sign-in box when an admin password is set).
+  function denied(req, res) {
+    res.set('Cache-Control', 'no-store');
+    if (!env.ADMIN_PASSWORD) return res.status(403).send(renderDenied({ passwordSet: false }));
+    res.set('WWW-Authenticate', `Basic realm="${REALM}", charset="UTF-8"`);
+    return res.status(401).send(renderDenied({ passwordSet: true }));
+  }
+  const siteAdminPage = (req, res, next) => (isSiteAdmin(req, env) ? next() : denied(req, res));
 
-  router.get('/test-center/admin/evidence/:id', requireAdmin, (req, res) => {
+  router.get('/test-center', readLimiter, siteAdminPage, pageHandler(true));
+  router.get('/test-center/admin', readLimiter, siteAdminPage, pageHandler(true));
+
+  router.get('/test-center/admin/evidence/:id', requireSiteAdmin, (req, res) => {
     if (storage.error) return unavailable(res);
     const ev = store.readLog('evidence').find((e) => e.id === req.params.id);
     if (!ev) return res.status(404).type('text/plain').send('Evidence not found.');
@@ -129,7 +140,7 @@ function createTestCenterRouter(options = {}) {
   });
 
   // Admin: run the traveler acceptance tests (all, or one) against this app with live providers.
-  router.post('/test-center/admin/acceptance/run', runLimiter, requireAdmin, requireSameOrigin, async (req, res) => {
+  router.post('/test-center/admin/acceptance/run', runLimiter, requireSiteAdmin, requireSameOrigin, async (req, res) => {
     if (storage.error) return unavailable(res);
     const id = typeof req.body?.case === 'string' && /^TIA-\d{3}$/.test(req.body.case) ? req.body.case : null;
     const out = await acceptance.start({
@@ -142,7 +153,7 @@ function createTestCenterRouter(options = {}) {
     return res.redirect(303, `/test-center/admin${id ? `#acc-${id}` : '#acceptance'}`);
   });
 
-  router.get('/api/test-center/status', readLimiter, (req, res) => {
+  router.get('/api/test-center/status', readLimiter, requireSiteAdminJson(env), (req, res) => {
     if (storage.error) return res.status(503).json({ error: 'storage unavailable' });
     const runs = store.readLog('test_runs');
     const last = runs[runs.length - 1];
@@ -150,13 +161,13 @@ function createTestCenterRouter(options = {}) {
     return res.json({ latestRunId: last ? last.id : null, totalRunsStored: runs.length, lastIngestedAt: last ? last.ingestedAt : null });
   });
 
-  router.get('/api/test-center/summary', readLimiter, (req, res) => {
+  router.get('/api/test-center/summary', readLimiter, requireSiteAdminJson(env), (req, res) => {
     if (storage.error) return res.status(503).json({ error: 'storage unavailable' });
     const scope = SCOPES.includes(req.query.scope) ? req.query.scope : 'all';
     return res.json(publicSummary(buildSummary(store, { scope, env })));
   });
 
-  router.get('/api/test-center/admin/summary', requireAdmin, (req, res) => {
+  router.get('/api/test-center/admin/summary', requireSiteAdminJson(env), (req, res) => {
     if (storage.error) return res.status(503).json({ error: 'storage unavailable' });
     const scope = SCOPES.includes(req.query.scope) ? req.query.scope : 'all';
     return res.json(adminSummary(buildSummary(store, { scope, env })));
