@@ -4,6 +4,7 @@ const recommendationsRouter = require('./routes/recommendations');
 const campgroundsRouter = require('./routes/campgrounds');
 const scoringRouter = require('./routes/scoring');
 const dashboardRouter = require('./routes/dashboard');
+const home = require('./routes/home');
 const profileRouter = require('./routes/profile');
 const getawaysRouter = require('./routes/getaways');
 const { createRateLimiters } = require('./middleware/rateLimits');
@@ -32,8 +33,8 @@ function createApp(options = {}) {
   app.use(limiters.general);
   // Pages/APIs that can trigger paid provider calls get a tighter per-IP limit.
   app.use((req, res, next) => {
-    const isLiveDataPage = req.method === 'GET' && req.path === '/' && ['discover', 'getaways', undefined].includes(req.query.tab);
-    const isLiveDataApi = req.method === 'POST' && (req.path === '/recommendations' || req.path === '/getaways'
+    const isLiveDataPage = req.method === 'GET' && req.path === '/' && (['discover', 'getaways'].includes(req.query.tab) || (req.query.tab && req.query.q));
+    const isLiveDataApi = req.method === 'POST' && (req.path === '/recommendations' || req.path === '/getaways' || req.path === '/plan' || req.path === '/api/intelligence/plan'
       || req.path === '/advisor/plan' || req.path === '/api/advisor/plan' || req.path === '/api/advisor/parse'
       || /^\/(api\/)?advisor\/trips\/[^/]+\/messages$/.test(req.path) || req.path === '/advisor/signin' || req.path === '/advisor/signup');
     return isLiveDataPage || isLiveDataApi ? limiters.liveData(req, res, next) : next();
@@ -46,6 +47,8 @@ function createApp(options = {}) {
     res.json({ status: 'ok' });
   });
 
+  // Unified Advisor homepage at / (passes ?tab=... through to the dashboard below).
+  app.use(home.router);
   app.use('/', dashboardRouter);
   app.use('/recommendations', recommendationsRouter);
   app.use('/campgrounds', campgroundsRouter);

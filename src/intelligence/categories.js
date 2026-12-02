@@ -1,0 +1,98 @@
+/**
+ * The nine travel categories of the app, in one place. The homepage cards, the routing rules and
+ * the category tabs all read this list, so a category is never described twice.
+ *
+ *   id        the existing dashboard tab id (/?tab=<id>); never rename, old links depend on it
+ *   signals   words in a request that point to this category (checked on the request with
+ *             "from <place>" phrases removed, so a departure city is never read as a destination)
+ *   advisorTypes  which Advisor research types cover this category (cruise, resort, beach hotel);
+ *             empty when the Advisor catalog has nothing for it
+ *   service   which existing service researches it (shown in test evidence)
+ */
+
+const CATEGORIES = [
+  {
+    id: 'camping',
+    label: 'Camping',
+    blurb: 'Researched campgrounds near home, checked site by site.',
+    signals: [/\bcamp(ing|ground|grounds|site|sites|er|ers)?\b/i, /\btent\b/i, /\brv (site|park)s?\b/i],
+    advisorTypes: [],
+    service: 'campgroundService (researched favorites, strict qualification, seasons)',
+  },
+  {
+    id: 'getaways',
+    label: 'Getaways',
+    blurb: 'Cabins, lake homes, RVs and farm stays within driving distance.',
+    signals: [/\b(cabins?|cottages?|lake ?houses?|lake ?homes?|farm ?stays?|vacation rentals?|getaway)\b/i, /\bwithin \d+(\.\d+)? ?(minutes?|mins?|hours?|hrs?)\b/i],
+    advisorTypes: [],
+    service: 'getawayService (Airbnb, Vrbo, Hipcamp, KOA and other sources; Recreation.gov when connected)',
+  },
+  {
+    id: 'colorado',
+    label: 'Colorado',
+    blurb: 'Rocky Mountain road trips, scenic drives and hiking.',
+    signals: [/\b(colorado|denver|rocky mountains?|rockies|estes park|aspen|vail|boulder)\b/i],
+    advisorTypes: [],
+    service: 'destinationDiscovery (curated catalog with seasonal fit)',
+  },
+  {
+    id: 'niagara',
+    label: 'Niagara Falls & Great Lakes',
+    blurb: 'Niagara Falls and Great Lakes trips.',
+    signals: [/\b(niagara|great lakes|lake superior|lake michigan|mackinac)\b/i],
+    advisorTypes: [],
+    service: 'destinationDiscovery (curated catalog with seasonal fit)',
+  },
+  {
+    id: 'mexico',
+    label: 'Mexico',
+    blurb: 'Cancún and Riviera Maya beaches and all-inclusive resorts.',
+    signals: [/\b(mexic(o|an)|canc[uú]n|riviera maya|playa del carmen|tulum|cabo|puerto vallarta)\b/i],
+    advisorTypes: ['all_inclusive_resort'],
+    service: 'Advisor research planner (researched resorts with full costs) + destinationDiscovery',
+  },
+  {
+    id: 'socal',
+    label: 'Southern California',
+    blurb: 'San Diego and Southern California beaches.',
+    signals: [/\b(san diego|southern california|socal|los angeles|la jolla|palm springs|orange county|santa monica|anaheim|disneyland)\b/i],
+    advisorTypes: [],
+    service: 'destinationDiscovery (curated catalog with seasonal fit)',
+  },
+  {
+    id: 'florida',
+    label: 'Florida',
+    blurb: 'Florida beaches and family trips.',
+    signals: [/\b(florida|miami|orlando|key west|florida keys|tampa|clearwater|naples|fort myers|destin|st\.? pete(rsburg)?)\b/i],
+    advisorTypes: ['beach_hotel'],
+    service: 'Advisor research planner (flight + beach hotel with full costs) + destinationDiscovery',
+  },
+  {
+    id: 'southwest',
+    label: 'Arizona & Nevada',
+    blurb: 'Desert scenery, canyons and Las Vegas.',
+    signals: [/\b(arizona|nevada|las vegas|vegas|phoenix|scottsdale|sedona|grand canyon|tucson|desert)\b/i],
+    advisorTypes: [],
+    service: 'destinationDiscovery (curated catalog with seasonal fit)',
+  },
+  {
+    id: 'cruise',
+    label: 'Cruise',
+    blurb: 'Researched cruises with fares, fees and gratuities.',
+    signals: [/\bcruis(e|es|ing|er|ers)\b/i],
+    advisorTypes: ['cruise'],
+    service: 'Advisor research planner (researched sailings, cabin categories, fees)',
+  },
+];
+
+const BY_ID = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+
+function getCategory(id) {
+  return BY_ID[id] || null;
+}
+
+function categoryUrl(id) {
+  return `/?tab=${encodeURIComponent(id)}`;
+}
+
+module.exports = { CATEGORIES, getCategory, categoryUrl };

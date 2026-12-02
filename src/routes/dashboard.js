@@ -9,6 +9,40 @@ const { STAY_TYPE } = require('../data/getawayStaySources');
 const { COMBO_STATUS } = require('../domain/bookingStatus');
 const { isValidIsoDate } = require('../domain/tripDates');
 const { requireAdmin, requireSameOrigin, isAdmin } = require('../middleware/adminAuth');
+const engine = require('../intelligence/engine');
+const { getCategory } = require('../intelligence/categories');
+const { requestPanel, PANEL_CSS } = require('../views/intelligenceViews');
+const advisorCatalog = require('../data/advisorCatalog');
+
+// Advisor catalog options shown on the matching tab, so the same researched data is not kept twice.
+const ADVISOR_TYPES_BY_TAB = { cruise: ['cruise'], mexico: ['all_inclusive_resort'], florida: ['beach_hotel'] };
+
+function renderAdvisorOptionCard(o) {
+  const prices = o.accommodationOptions.map((a) => a.price).filter((p) => p && p.amount != null);
+  const lowest = prices.length ? prices.reduce((a, b) => (b.amount < a.amount ? b : a)) : null;
+  const length = o.type === 'cruise' ? `${o.nights} nights · sailings ${o.sailings.join(', ')}` : `${o.defaultNights} nights planned`;
+  return `
+  <article class="card">
+    <div class="card-head"><h3>${esc(o.name)}</h3>${lowest ? `<span class="lbl lbl-advertised">${esc(lowest.status)}</span>` : '<span class="lbl lbl-unverified">UNVERIFIED</span>'}</div>
+    <p class="loc">${esc(o.operator || '')} &middot; ${esc(length)}</p>
+    <p class="req-price">${lowest ? `from $${esc(lowest.amount)} <small>${esc(String(lowest.basis).replace(/_/g, ' '))}</small>` : 'No researched price'}</p>
+    ${lowest?.note ? `<p class="disclaimer">${esc(lowest.note)}</p>` : ''}
+    <ul class="req-why">${(o.highlights || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
+    <ul class="req-limits">${(o.limitations || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
+    <div class="req-links">${(o.bookingLinks || []).map((b) => (isUrl(b.url) ? `<a class="btn-sm-outline" href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.label)}</a>` : '')).join('')}${lowest?.sourceUrl && isUrl(lowest.sourceUrl) ? `<a class="btn-sm-outline" href="${esc(lowest.sourceUrl)}" target="_blank" rel="noopener">Price source</a>` : ''}</div>
+    <p class="mini">Researched ${esc(lowest?.observedAt || advisorCatalog.RESEARCHED_AT)}. Full cost with flights, fees and gratuities: plan it with the Advisor on the home page.</p>
+  </article>`;
+}
+
+function renderAdvisorOptions(tabId) {
+  const types = ADVISOR_TYPES_BY_TAB[tabId];
+  if (!types) return '';
+  const opts = advisorCatalog.OPTIONS.filter((o) => types.includes(o.type));
+  if (!opts.length) return '';
+  return `<h2>Researched by the Advisor</h2>
+  <p class="sub">The same researched options the Advisor uses, with each price labeled. <a href="/">Describe your trip on the home page</a> to get the complete cost for your group and dates.</p>
+  <div class="grid">${opts.map(renderAdvisorOptionCard).join('')}</div>`;
+}
 
 const router = express.Router();
 
@@ -469,6 +503,22 @@ router.get('/', async (req, res, next) => {
 
     const profile = profileService.getProfile();
 
+    // Unified Advisor: a request carried from the homepage (?q=) is understood by the shared
+    // engine and researched with this tab's existing service; the tab itself is unchanged below.
+    const carriedRequest = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 2000) : '';
+    let requestSection = '';
+    let carried = null;
+    if (carriedRequest && getCategory(activeTab)) {
+      carried = await engine.run(carriedRequest, {
+        today: req.app?.locals?.advisorToday || new Date(),
+        homeProfile: profile,
+        fetchImpl: req.app?.locals?.advisorFetch || fetch,
+        dataMode: req.app?.locals?.advisorFetch ? 'MOCKED' : 'LIVE',
+        categoryOverride: activeTab,
+      });
+      requestSection = requestPanel(carried, { saveAction: '/advisor/trips/from-category' });
+    }
+
     function tabHref(tabId) {
       const params = new URLSearchParams();
       params.set('tab', tabId);
@@ -595,9 +645,10 @@ router.get('/', async (req, res, next) => {
   ${renderDealTable(pageRows, { sort, dir, sortHref })}
   ${renderPagination({ page, totalPages, totalRows, pageStart, pageEnd, pageHref })}`;
     } else if (activeTab === 'getaways') {
-      const locationQuery = typeof req.query.locationQuery === 'string' ? req.query.locationQuery.trim() : '';
+      const carriedProfile = carried?.understanding.profile;
+      const locationQuery = typeof req.query.locationQuery === 'string' ? req.query.locationQuery.trim() : (carried?.results[0]?.queryUsed || '');
       const endDate = typeof req.query.endDate === 'string' ? req.query.endDate : '';
-      const maxDriveHoursRaw = Number(req.query.maxDriveHours);
+      const maxDriveHoursRaw = req.query.maxDriveHours !== undefined ? Number(req.query.maxDriveHours) : (carriedProfile?.constraints?.maxDriveMinutes || 0) / 60;
       const maxDriveHours = Number.isFinite(maxDriveHoursRaw) && maxDriveHoursRaw > 0 ? maxDriveHoursRaw : null;
       const selectedStayTypes = Array.isArray(req.query.stayTypes)
         ? req.query.stayTypes.filter((t) => Object.values(STAY_TYPE).includes(t))
@@ -648,7 +699,7 @@ router.get('/', async (req, res, next) => {
         ? '<p class="empty">No candidates matched this search.</p>'
         : `<div class="grid">${candidates.map(renderGetawayCard).join('')}</div>`}`;
     } else if (activeTab === 'cruise') {
-      categorySection = `<p class="empty">No cruise line data has been researched yet &mdash; spec section 4 lists "cruise line" as a booking-link category, but nothing here fabricates itineraries or pricing without a real source. This tab will populate once that research pass happens.</p>`;
+      categorySection = renderAdvisorOptions('cruise') || '<p class="empty">No cruise line data has been researched yet &mdash; nothing here fabricates itineraries or pricing without a real source.</p>';
     } else if (activeTab === 'profile') {
       // Phase 1A: editing needs the admin password. With none configured, the form isn't shown
       // at all (fail closed); otherwise the browser's sign-in box appears before the form.
@@ -666,7 +717,8 @@ router.get('/', async (req, res, next) => {
   <p class="sub">Seasonal fit is computed for ${esc(startDate || todayIso())} &mdash; change the date on the Discover tab to see how it shifts.</p>
   <div class="grid">
     ${items.length ? items.map(renderCategoryCard).join('') : '<p class="empty">No catalog entries for this category yet.</p>'}
-  </div>`;
+  </div>
+  ${renderAdvisorOptions(activeTab)}`;
     }
 
     res.set('Content-Type', 'text/html; charset=utf-8');
@@ -766,6 +818,7 @@ router.get('/', async (req, res, next) => {
   .profile-form fieldset > legend + .hint { width: 100%; }
   .saved-note { color: ${OLIVE}; font-size: 13px; font-weight: 600; }
   .camping-prefs ul { margin: 10px 0; padding-left: 18px; font-size: 12px; color: ${INK}; }
+  ${PANEL_CSS}
 </style>
 </head>
 <body>
@@ -778,9 +831,13 @@ router.get('/', async (req, res, next) => {
           <span>TRAVELERS: ${esc(profile.travelers)} ADULTS</span>
           <span>AIRPORT: ${esc(profile.airport)}</span>
           <a href="?tab=profile">Edit profile →</a>
-          <a href="/test-center">Quality &amp; Test Center →</a>
         </div>
       </div>
+      <nav class="home-nav" aria-label="Main">
+        <a href="/">&larr; Home (Advisor)</a>
+        <a href="/advisor/trips">My trips</a>
+        <a href="/test-center">Quality &amp; Test Center</a>
+      </nav>
       <h1>Travel Intelligence Agent</h1>
     </header>
 
@@ -788,6 +845,7 @@ router.get('/', async (req, res, next) => {
       ${TABS.map((t) => `<a class="tab${t.id === activeTab ? ' active' : ''}" href="${tabHref(t.id)}">${esc(t.label)}</a>`).join('')}
     </nav>
 
+    ${requestSection}
     <h2>${esc(TABS.find((t) => t.id === activeTab).label)}</h2>
     ${discoverSection}
     ${campgroundSection}

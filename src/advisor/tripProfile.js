@@ -24,8 +24,13 @@ function emptyProfile() {
       accommodation: [],
       food: [],
       activities: [],
+      stayTypes: [], // cabin, campground, rv, vacation_rental, farm_stay, hotel, resort
+      features: [], // quiet, waterfront, near_lake, comfortable_stay, reasonable_stay
     },
-    constraints: { firstTimeCruiser: false, passport: 'unknown', mobility: false, seasickness: false, adultsOnly: false, notes: [] },
+    nightlyBudget: null, // { amount, currency } when the request gives a per-night limit
+    departureRegion: null, // e.g. 'florida' for "a cruise departing from Florida"
+
+    constraints: { firstTimeCruiser: false, passport: 'unknown', mobility: false, seasickness: false, adultsOnly: false, maxDriveMinutes: null, notes: [] },
     assumptions: [],
     extractedBy: 'rules',
   };
