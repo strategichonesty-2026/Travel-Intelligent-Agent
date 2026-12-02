@@ -79,10 +79,6 @@ function priceLbl(status) {
   return lbl(status || 'UNVERIFIED', PRICE_LABEL[status] || 'neutral', PRICE_TITLE[status] || '');
 }
 
-function sectionHead(title, sub = '', kicker = '', right = '') {
-  return `<div class="ui-section-head"><div>${kicker ? `<p class="ui-kicker">${kicker}</p>` : ''}<h2>${esc(title)}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${right}</div>`;
-}
-
 function emptyState(title, text, iconName = 'search', action = '') {
   return `<div class="ui-empty">${icon(iconName)}<strong>${esc(title)}</strong>${text ? `<p>${text}</p>` : ''}${action}</div>`;
 }
@@ -217,24 +213,14 @@ function discoverPage(d) {
     ? `<a class="ui-btn ui-btn-ghost ui-btn-sm" href="${href.toggleExcludedHref()}">${includeExcluded ? 'hide excluded' : `show ${excludedCount} excluded`}</a>`
     : '';
 
-  return `
-  ${hero('discover', { eyebrow: 'Discover', title: 'Find your next trip', lede: 'No destination needed. Pick a kind of trip and your dates, and we rank researched ideas by season, preferences and real cost where we have it.' })}
-  <div class="ui-page">
-    <section class="ui-section" aria-labelledby="quick-h">
-      <h2 id="quick-h" class="sr-only">What are you looking for?</h2>
-      <div class="ui-actions quick-actions">
-        ${quickActions.map((a) => {
-    const q = QUICK[a.filter];
-    return `<a class="ui-action quick-action ${q.cls}${filter === a.filter ? ' is-active active' : ''}" href="${a.href}"${filter === a.filter ? ' aria-current="true"' : ''}><span class="ui-action-icon">${icon(q.icon)}</span><strong>${esc(a.label)}</strong><span class="desc">${esc(q.desc)}</span></a>`;
-  }).join('')}
-        <a class="ui-action" href="/advisor/trips"><span class="ui-action-icon">${icon('heart')}</span><strong>View Saved Trips</strong><span class="desc">Trips you planned and saved</span></a>
-      </div>
-    </section>
-
-    <section class="ui-section">
-      <details class="ui-panel ui-search" open>
-        <summary><span>${icon('filter')} Refine your search</span><span class="ui-summary-hint"><span class="ui-when-open">Hide</span><span class="ui-when-closed">${esc(startDate || 'Next trip dates')} · ${esc(prefSummary)}</span></span></summary>
-        <form class="trip-form" method="get" data-loading>
+  const topPick = kept[0];
+  const ideasSummary = kept.length
+    ? `${pager.totalRows} idea${pager.totalRows === 1 ? '' : 's'} · top pick: ${esc(topPick.destination)}${topPick.totalCost.amount != null ? ` ($${esc(topPick.totalCost.amount.toLocaleString())})` : ''}`
+    : 'Nothing matched these dates and preferences';
+  const sections = [
+    shell.section({
+      id: 'refine', iconName: 'filter', title: 'Refine your search', summary: `${esc(startDate || 'Next trip dates')} · ${esc(prefSummary)}`, pill: 'Change', cls: 'ui-search',
+      body: `<form class="trip-form" method="get" data-loading>
           <input type="hidden" name="tab" value="discover" />
           <input type="hidden" name="filter" value="${esc(filter)}" />
           <div class="ui-form-row">
@@ -250,25 +236,48 @@ function discoverPage(d) {
             <button type="submit" class="ui-btn ui-btn-primary submit-btn">${icon('search')} Refine search</button>
             <span class="ui-loading" role="status"><span class="ui-spinner"></span> Ranking trips…</span>
           </div>
-        </form>
-      </details>
-    </section>
-
-    <section class="ui-section" aria-labelledby="results-h">
-      ${sectionHead('Ranked ideas for you', `${pager.totalRows} idea${pager.totalRows === 1 ? '' : 's'} · ${esc(startDate || 'next available dates')} · ${esc(prefSummary)}`, `${icon('list')} Results`)}
-      ${invalidDateNote}
+        </form>`,
+    }),
+    shell.section({
+      id: 'ranked', iconName: 'list', title: 'Ranked ideas for you', summary: ideasSummary, pill: `${kept.length} shown`, pillCls: kept.length ? 'ok' : '', open: Boolean(d.resultsOpen),
+      body: `${invalidDateNote}
       ${datesAdjustedNote}
       <div class="ui-toolbar">${sortBar}${toggle}</div>
-      <details class="ui-more"><summary>How this list works</summary><div class="ui-more-body"><p class="sub">No destination required &mdash; the deal desk discovers candidates across researched camping data and the curated destination catalog, scored by season, preference match, and (for camping) real computed cost. Flight prices are shown only when they come from the provider's live (real) system; test-mode or missing data reads UNVERIFIED. Hotel results show names and ratings only &mdash; no hotel prices are available. Candidates that fail a hard budget/travel-time/qualification limit are excluded from ranking below${excludedCount || includeExcluded ? ` &mdash; <a href="${href.toggleExcludedHref()}">${includeExcluded ? 'hide excluded' : `show ${excludedCount} excluded`}</a>` : ''}.</p></div></details>
       ${kept.length ? `<div class="ui-grid deal-grid">${kept.map(dealCard).join('')}</div>` : emptyState('No trips matched', 'Try a different start date, fewer preferences or another kind of trip above.', 'compass')}
-      ${excluded.length ? `<details class="ui-panel excluded-panel" open><summary><span>${icon('x')} Excluded candidates (${excluded.length})</span><span class="ui-summary-hint">Why they were left out</span></summary>
-        <p class="ui-note">These fail a hard limit (budget, travel time or camping qualification), so they are not ranked. They stay here so nothing is hidden.</p>
-        <div class="ui-grid">${excluded.map(dealCard).join('')}</div></details>` : ''}
-      ${pagination(pager)}
-      <details class="ui-panel table-view"><summary><span>${icon('list')} Compare in a table</span><span class="ui-summary-hint">All columns, sortable</span></summary>
-        ${dealTable(pageRows, { sort, dir, sortHref: href.sortHref })}
-      </details>
+      ${pagination(pager)}`,
+    }),
+  ];
+  if (excluded.length) {
+    sections.push(shell.section({
+      id: 'excluded', iconName: 'x', title: 'Excluded candidates', summary: 'They fail a hard limit (budget, travel time or camping qualification); kept so nothing is hidden', pill: `${excluded.length}`, pillCls: 'bad', cls: 'excluded-panel',
+      body: `<p class="ui-note">These fail a hard limit (budget, travel time or camping qualification), so they are not ranked. They stay here so nothing is hidden.</p>
+        <div class="ui-grid">${excluded.map(dealCard).join('')}</div>`,
+    }));
+  }
+  sections.push(shell.section({
+    iconName: 'sort', title: 'Compare in a table', summary: 'All columns side by side, sortable', pill: `${pageRows.length} rows`, cls: 'table-view',
+    body: dealTable(pageRows, { sort, dir, sortHref: href.sortHref }),
+  }));
+  sections.push(shell.section({
+    iconName: 'info', title: 'How this list works', summary: 'Where ideas come from, how prices are labeled, what is excluded',
+    body: `<p class="sub">No destination required &mdash; the deal desk discovers candidates across researched camping data and the curated destination catalog, scored by season, preference match, and (for camping) real computed cost. Flight prices are shown only when they come from the provider's live (real) system; test-mode or missing data reads UNVERIFIED. Hotel results show names and ratings only &mdash; no hotel prices are available. Candidates that fail a hard budget/travel-time/qualification limit are excluded from ranking below${excludedCount || includeExcluded ? ` &mdash; <a href="${href.toggleExcludedHref()}">${includeExcluded ? 'hide excluded' : `show ${excludedCount} excluded`}</a>` : ''}.</p>`,
+  }));
+
+  return `
+  ${hero('discover', { eyebrow: 'Discover', title: 'Find your next trip', lede: 'Pick a kind of trip, then open what you need. Ideas are ranked by season, preferences and real cost where we have it.', size: 'compact' })}
+  <div class="ui-page" id="discover-sections">
+    <section class="ui-section" aria-labelledby="quick-h">
+      <h2 id="quick-h" class="sr-only">What are you looking for?</h2>
+      <div class="ui-actions quick-actions">
+        ${quickActions.map((a) => {
+    const q = QUICK[a.filter];
+    return `<a class="ui-action quick-action ${q.cls}${filter === a.filter ? ' is-active active' : ''}" href="${a.href}"${filter === a.filter ? ' aria-current="true"' : ''}><span class="ui-action-icon">${icon(q.icon)}</span><strong>${esc(a.label)}</strong><span class="desc">${esc(q.desc)}</span></a>`;
+  }).join('')}
+        <a class="ui-action" href="/advisor/trips"><span class="ui-action-icon">${icon('heart')}</span><strong>View Saved Trips</strong><span class="desc">Trips you planned and saved</span></a>
+      </div>
     </section>
+    ${shell.sectionsBar('#discover-sections', sections.length)}
+    ${sections.join('\n')}
   </div>`;
 }
 
@@ -339,17 +348,22 @@ function campCard(c, booking) {
   </article>`;
 }
 
-function campGroup(id, title, sub, cards, emptyText) {
-  return `<section class="ui-section" id="${esc(id)}" data-filter-group>
-    ${sectionHead(title, sub)}
+function campGroup(id, title, sub, cards, emptyText, { iconName = 'tent', pillCls = '', names = [] } = {}) {
+  const summary = cards.length
+    ? `${cards.length} campground${cards.length === 1 ? '' : 's'}${names.length ? ` · ${esc(names.slice(0, 2).join(', '))}${names.length > 2 ? ` and ${names.length - 2} more` : ''}` : ''}`
+    : esc(emptyText);
+  return shell.section({
+    id, iconName, title, summary, pill: String(cards.length), pillCls: cards.length ? pillCls : '', attrs: 'data-filter-group',
+    body: `<p class="ui-note">${sub}</p>
     ${cards.length ? `<div class="ui-grid">${cards.join('')}</div>` : ''}
-    <div data-filter-empty ${cards.length ? 'hidden' : ''}>${emptyState('Nothing here', emptyText, 'tent')}</div>
-  </section>`;
+    <div data-filter-empty ${cards.length ? 'hidden' : ''}>${emptyState('Nothing here', emptyText, 'tent')}</div>`,
+  });
 }
 
 function campingPage({ favorites, discoveries, qualified, ranked, rest, bookingById }) {
+  const card = (c) => campCard(c, bookingById[c.id]);
   return `
-  ${hero('camping', { eyebrow: 'Camping', title: 'Waterfront camping near home', lede: 'Researched campgrounds checked site by site against your must-haves: waterfront, water, electric and hot showers. Nothing is called qualified without evidence.' })}
+  ${hero('camping', { eyebrow: 'Camping', title: 'Waterfront camping near home', lede: 'Campgrounds checked site by site against your must-haves: waterfront, water, electric and hot showers. Nothing is called qualified without evidence.', size: 'compact' })}
   <div class="ui-page" id="camp-list">
     <p class="sub ui-muted">${favorites.length} researched favorites &middot; ${discoveries.length} similar discoveries &middot; ${qualified.length} pass strict qualification</p>
     <div class="ui-tiles">
@@ -357,8 +371,10 @@ function campingPage({ favorites, discoveries, qualified, ranked, rest, bookingB
       <div class="ui-tile ok"><span class="v">${qualified.length}</span><span class="k">Pass strict qualification</span></div>
       <div class="ui-tile"><span class="v">${discoveries.length}</span><span class="k">Similar discoveries</span></div>
     </div>
-    <section class="ui-section">
-      <div class="ui-panel" data-filter-panel="#camp-list" hidden>
+    ${shell.sectionsBar('#camp-list', 4)}
+    ${shell.section({
+    id: 'camp-filter', iconName: 'filter', title: 'Filter campgrounds', summary: 'Search by name or place; show only qualified, waterfront or bookable', attrs: 'data-filter-section hidden',
+    body: `<div data-filter-panel="#camp-list" hidden>
         <div class="ui-form-row">
           <label class="ui-field grow">Search by name or place <input type="search" data-filter="text" placeholder="e.g. Shell Lake, Wisconsin" /></label>
         </div>
@@ -370,11 +386,11 @@ function campingPage({ favorites, discoveries, qualified, ranked, rest, bookingB
           </div>
         </fieldset>
         <div class="ui-form-actions"><button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" data-filter-reset>Clear filters</button><span class="ui-note" data-filter-count role="status"></span></div>
-      </div>
-    </section>
-    ${campGroup('ranked', 'Ranked (qualified)', 'Every mandatory requirement is met with evidence, ranked by value.', ranked.map((c) => campCard(c, bookingById[c.id])), 'Nothing currently passes every mandatory requirement.')}
-    ${campGroup('favorites', 'Rest of favorite list', 'Your researched favorites that do not pass yet. Failed requirements and missing evidence are shown on each card.', rest.map((c) => campCard(c, bookingById[c.id])), 'No other favorites.')}
-    ${campGroup('discoveries', 'Similar discoveries', 'Campgrounds found that are similar to your favorites.', discoveries.map((c) => campCard(c, bookingById[c.id])), 'No similar discoveries yet.')}
+      </div>`,
+  })}
+    ${campGroup('ranked', 'Ranked (qualified)', 'Every mandatory requirement is met with evidence, ranked by value.', ranked.map(card), 'Nothing currently passes every mandatory requirement.', { iconName: 'star', pillCls: 'ok', names: ranked.map((c) => c.resolvedName) })}
+    ${campGroup('favorites', 'Rest of favorite list', 'Your researched favorites that do not pass yet. Failed requirements and missing evidence are shown on each card.', rest.map(card), 'No other favorites.', { iconName: 'heart', pillCls: 'warn', names: rest.map((c) => c.resolvedName) })}
+    ${campGroup('discoveries', 'Similar discoveries', 'Campgrounds found that are similar to your favorites.', discoveries.map(card), 'No similar discoveries yet.', { iconName: 'search', names: discoveries.map((c) => c.resolvedName) })}
   </div>`;
 }
 
@@ -424,12 +440,13 @@ function getawaysPage({ startDate, endDate, locationQuery, maxDriveHours, select
         <p class="ui-note">${esc(API_TIER_TEXT[s.apiTier] || API_TIER_TEXT.NONE)} · ${esc(s.domain)}</p>
       </div>
     </article>`).join('');
-  return `
-  ${hero('getaways', { eyebrow: 'Getaways', title: 'Cabins, lakes and short drives', lede: 'Short, driving-distance getaways across RV rentals, campsites, cabins and farm stays. Just pick dates; no destination needed.' })}
-  <div class="ui-page">
-    <section class="ui-section">
-      <div class="ui-panel">
-        <form class="trip-form" method="get" data-loading>
+  const searchSummary = hasSearched
+    ? `${esc(startDate || 'any date')}${endDate ? ` to ${esc(endDate)}` : ''}${locationQuery ? ` · ${esc(locationQuery)}` : ''}${maxDriveHours != null ? ` · up to ${esc(maxDriveHours)}h drive` : ''}`
+    : 'Pick dates to start; place, drive time and stay types are optional';
+  const sections = [
+    shell.section({
+      id: 'ga-search', iconName: 'search', title: 'Search getaways', summary: searchSummary, pill: hasSearched ? 'Change' : 'Start here', pillCls: hasSearched ? '' : 'info',
+      body: `<form class="trip-form" method="get" data-loading>
           <input type="hidden" name="tab" value="getaways" />
           <div class="ui-form-row">
             <label class="ui-field w-date">${icon('calendar')} Start date <input type="date" name="startDate" value="${esc(startDate)}" /></label>
@@ -448,24 +465,28 @@ function getawaysPage({ startDate, endDate, locationQuery, maxDriveHours, select
             <span class="ui-loading" role="status"><span class="ui-spinner"></span> Searching…</span>
           </div>
         </form>
-      </div>
-      <p class="sub ui-note" style="margin-top:12px">Every candidate is an honest search link unless Recreation.gov is sourcing it directly (shown as CHECK AVAILABILITY, never confirmed booked). See TECH_DECISION.md's "Flexible Getaway Finder" entry for the full provider research behind this.</p>
-    </section>
-    <section class="ui-section" aria-labelledby="ga-results">
-      ${sectionHead(hasSearched ? 'Places to look' : 'Search to see results', hasSearched ? `${candidates.length} result${candidates.length === 1 ? '' : 's'}${locationQuery ? ` near ${esc(locationQuery)}` : ''}` : '', `${icon('list')} Results`)}
-      ${combo ? `<p class="sub">RV + campsite combo: ${lbl(combo.label, combo.cls)}</p>` : ''}
+        <p class="sub ui-note" style="margin-top:12px">Every candidate is an honest search link unless Recreation.gov is sourcing it directly (shown as CHECK AVAILABILITY, never confirmed booked). See TECH_DECISION.md's "Flexible Getaway Finder" entry for the full provider research behind this.</p>`,
+    }),
+    shell.section({
+      id: 'ga-results', iconName: 'list', title: hasSearched ? 'Places to look' : 'Results', summary: hasSearched ? `${candidates.length} result${candidates.length === 1 ? '' : 's'}${locationQuery ? ` near ${esc(locationQuery)}` : ''}${combo ? ` · RV + campsite combo: ${esc(combo.label)}` : ''}` : 'Search to see results', pill: hasSearched ? String(candidates.length) : '', pillCls: candidates.length ? 'ok' : '', open: hasSearched,
+      body: `${combo ? `<p class="sub">RV + campsite combo: ${lbl(combo.label, combo.cls)}</p>` : ''}
       ${!hasSearched
     ? emptyState('Enter a start date above to search.', 'Add an end date, a place and a drive limit to narrow it down.', 'calendar')
     : candidates.length === 0
       ? emptyState('No candidates matched this search.', 'Try a wider drive time or another stay type.', 'search')
-      : `<div class="ui-grid">${candidates.map(getawayCard).join('')}</div>`}
-    </section>
-    <section class="ui-section">
-      <details class="ui-panel"><summary><span>${icon('globe')} Provider directory (${GETAWAY_STAY_SOURCES.length})</span><span class="ui-summary-hint">Who we search and what they offer</span></summary>
-        <p class="ui-note">None of these sites gives the app live availability, so they are research only: the app builds a search link and you check dates and prices on the site.</p>
-        <div class="ui-grid" style="margin-top:12px">${directory}</div>
-      </details>
-    </section>
+      : `<div class="ui-grid">${candidates.map(getawayCard).join('')}</div>`}`,
+    }),
+    shell.section({
+      id: 'ga-providers', iconName: 'globe', title: 'Provider directory', summary: 'Who we search and what they offer (research only, no live availability)', pill: String(GETAWAY_STAY_SOURCES.length),
+      body: `<p class="ui-note">None of these sites gives the app live availability, so they are research only: the app builds a search link and you check dates and prices on the site.</p>
+        <div class="ui-grid" style="margin-top:12px">${directory}</div>`,
+    }),
+  ];
+  return `
+  ${hero('getaways', { eyebrow: 'Getaways', title: 'Cabins, lakes and short drives', lede: 'Driving-distance getaways across RV rentals, campsites, cabins and farm stays. Just pick dates; no destination needed.', size: 'compact' })}
+  <div class="ui-page" id="ga-sections">
+    ${shell.sectionsBar('#ga-sections', sections.length)}
+    ${sections.join('\n')}
   </div>`;
 }
 
@@ -547,44 +568,60 @@ function advisorOptionCard(o, researchedAt) {
   </article>`;
 }
 
-function advisorOptionsSection(options, researchedAt, { title = 'Researched by the Advisor' } = {}) {
+function advisorOptionsSection(options, researchedAt, { title = 'Researched by the Advisor', id = 'researched', iconName = 'sparkle' } = {}) {
   if (!options.length) return '';
-  return `<section class="ui-section">
-    <h2>${esc(title)}</h2>
-    <p class="sub ui-muted">The same researched options the Advisor uses, with each price labeled. <a href="/">Describe your trip on the home page</a> to get the complete cost for your group and dates.</p>
-    <div class="ui-grid two">${options.map((o) => advisorOptionCard(o, researchedAt)).join('')}</div>
-  </section>`;
+  const names = options.map((o) => o.name);
+  return shell.section({
+    id, iconName, title, summary: `${options.length} option${options.length === 1 ? '' : 's'} with labeled prices · ${esc(names.slice(0, 2).join(', '))}${names.length > 2 ? ` and ${names.length - 2} more` : ''}`, pill: String(options.length), pillCls: 'info',
+    body: `<p class="sub ui-muted">The same researched options the Advisor uses, with each price labeled. <a href="/">Describe your trip on the home page</a> to get the complete cost for your group and dates.</p>
+    <div class="ui-grid two">${options.map((o) => advisorOptionCard(o, researchedAt)).join('')}</div>`,
+  });
 }
 
 function planCta(label) {
-  return `<section class="ui-section"><div class="ui-panel ui-cta">
+  return `<div class="ui-panel ui-cta">
     <div><h2>Plan or compare a complete ${esc(label)} trip</h2><p class="ui-muted">Tell the Advisor who is going, when and your budget. It compares options side by side with the full cost and labeled prices.</p></div>
     <a class="ui-btn ui-btn-primary" href="/?q=${encodeURIComponent(`Plan a ${label} trip for two adults`)}">${icon('sparkle')} Plan with the Advisor</a>
-  </div></section>`;
+  </div>`;
 }
 
 function destinationPage({ tabId, label, items, startDate, selectedPrefs, advisorOptions, researchedAt, discoverHref }) {
   const prefTags = normalizePreferenceTags(selectedPrefs);
   const sorted = [...items].sort((a, b) => b.seasonalFitScore - a.seasonalFitScore);
+  const best = sorted[0];
+  const sections = [
+    shell.section({
+      id: 'ideas', iconName: 'compass', title: `Places in ${label}`, summary: sorted.length ? `${sorted.length} idea${sorted.length === 1 ? '' : 's'} · best season fit: ${esc(best.name)} (${esc(fitLevel(best.seasonalFitScore).text.toLowerCase())})` : 'No catalog entries yet', pill: String(sorted.length), pillCls: sorted.length ? 'ok' : '',
+      body: `<p class="ui-note">Best season fit first. Destination photos show the area, not a specific hotel or resort.</p>
+      ${sorted.length ? `<div class="ui-grid">${sorted.map((d) => destinationCard(d, prefTags, tabId)).join('')}</div>` : emptyState('No catalog entries for this category yet.', '', 'compass')}`,
+    }),
+  ];
+  const researched = advisorOptionsSection(advisorOptions, researchedAt);
+  if (researched) sections.push(researched);
   return `
-  ${hero(tabId, { eyebrow: 'Destination', title: label, lede: `${esc(INTRO[tabId] || '')}`, size: 'tall', actions: `<a class="ui-btn ui-btn-primary" href="#ideas">See the ideas</a><a class="ui-btn ui-btn-light" href="/?q=${encodeURIComponent(`Plan a ${label} trip for two adults`)}">Plan with the Advisor</a>` })}
-  <div class="ui-page">
+  ${hero(tabId, { eyebrow: 'Destination', title: label, lede: `${esc(INTRO[tabId] || '')}`, size: 'compact', actions: `<a class="ui-btn ui-btn-primary" href="#ideas">See the ideas</a><a class="ui-btn ui-btn-light" href="/?q=${encodeURIComponent(`Plan a ${label} trip for two adults`)}">Plan with the Advisor</a>` })}
+  <div class="ui-page" id="dest-sections">
     <div class="ui-notice">${icon('calendar')}<p class="sub">Seasonal fit is computed for ${esc(startDate)} &mdash; change the date on the <a href="${esc(discoverHref)}">Discover tab</a> to see how it shifts.${selectedPrefs.length ? ` Your preferences: ${esc(selectedPrefs.join(', '))}.` : ''}</p></div>
-    <section class="ui-section" id="ideas">
-      ${sectionHead(`Places in ${label}`, 'Best season fit first. Destination photos show the area, not a specific hotel or resort.', `${icon('compass')} Ideas`)}
-      ${sorted.length ? `<div class="ui-grid">${sorted.map((d) => destinationCard(d, prefTags, tabId)).join('')}</div>` : emptyState('No catalog entries for this category yet.', '', 'compass')}
-    </section>
-    ${advisorOptionsSection(advisorOptions, researchedAt)}
+    ${shell.sectionsBar('#dest-sections', sections.length)}
+    ${sections.join('\n')}
     ${planCta(label)}
   </div>`;
 }
 
 function cruisePage({ options, researchedAt }) {
+  const sections = [
+    shell.section({
+      id: 'cruise-prices', iconName: 'info', title: 'How to read cruise prices', summary: 'ADVERTISED, VERIFIED and UNVERIFIED explained; what fares usually leave out',
+      body: `<p>${lbl('ADVERTISED', 'info', PRICE_TITLE.ADVERTISED)} a published fare we read on the linked page (your exact date and cabin not confirmed) · ${lbl('VERIFIED', 'ok', PRICE_TITLE.VERIFIED)} a live fare for your dates · ${lbl('UNVERIFIED', 'neutral', PRICE_TITLE.UNVERIFIED)} no fare confirmed. Fares usually exclude flights, gratuities, drinks and excursions.</p>`,
+    }),
+  ];
+  if (options.length) sections.push(advisorOptionsSection(options, researchedAt, { iconName: 'ship' }));
   return `
-  ${hero('cruise', { eyebrow: 'Cruise', title: 'Find the right cruise', lede: 'Researched sailings with the line, ship, nights, ports and every fare clearly labeled as advertised, verified or unverified.' })}
-  <div class="ui-page">
-    <div class="ui-notice">${icon('info')}<p><b>How to read cruise prices:</b> ${lbl('ADVERTISED', 'info', PRICE_TITLE.ADVERTISED)} a published fare we read on the linked page (your exact date and cabin not confirmed) · ${lbl('VERIFIED', 'ok', PRICE_TITLE.VERIFIED)} a live fare for your dates · ${lbl('UNVERIFIED', 'neutral', PRICE_TITLE.UNVERIFIED)} no fare confirmed. Fares usually exclude flights, gratuities, drinks and excursions.</p></div>
-    ${options.length ? advisorOptionsSection(options, researchedAt, { title: 'Researched by the Advisor' }) : emptyState('No cruise line data has been researched yet', 'Nothing here fabricates itineraries or pricing without a real source.', 'ship')}
+  ${hero('cruise', { eyebrow: 'Cruise', title: 'Find the right cruise', lede: 'Researched sailings with the line, ship, nights, ports and every fare clearly labeled.', size: 'compact' })}
+  <div class="ui-page" id="cruise-sections">
+    ${shell.sectionsBar('#cruise-sections', sections.length)}
+    ${sections.join('\n')}
+    ${options.length ? '' : emptyState('No cruise line data has been researched yet', 'Nothing here fabricates itineraries or pricing without a real source.', 'ship')}
     ${planCta('cruise')}
   </div>`;
 }
@@ -600,12 +637,11 @@ function boolField(label, name, value, hint) {
 }
 
 function profileSection(id, iconName, title, explain, summary, fields) {
-  return `<fieldset class="ui-panel profile-section" id="${esc(id)}">
-    <legend class="sr-only">${esc(title)}</legend>
-    <div class="profile-section-head"><span class="ui-action-icon">${icon(iconName)}</span><div><h2>${esc(title)}</h2><p class="ui-muted">${esc(explain)}</p></div></div>
-    ${summary ? `<p class="hint profile-now">${icon('info')} Now: ${summary}</p>` : ''}
-    <div class="profile-grid">${fields}</div>
-  </fieldset>`;
+  return shell.section({
+    id, iconName, title, summary: summary ? `Now: ${summary}` : esc(explain), cls: 'profile-section',
+    body: `<p class="ui-muted profile-explain">${esc(explain)}</p>
+    <div class="profile-grid">${fields}</div>`,
+  });
 }
 
 function profileForm(profile, saved) {
@@ -615,7 +651,8 @@ function profileForm(profile, saved) {
   const f = profile.flight;
   return `
   ${saved ? `<div class="ui-notice ok" role="status">${icon('check')}<p class="saved-note"><b>Profile saved.</b> Your changes are used for every new search.</p></div>` : ''}
-  <form class="profile-form" method="post" action="/profile">
+  <form class="profile-form" method="post" action="/profile" id="profile-sections">
+    ${shell.sectionsBar('#profile-sections', 7)}
     ${profileSection('basics', 'users', 'Basics', 'Who is traveling and where you start from.', `${esc(profile.travelers)} travelers · home ${esc(profile.homeZip)} · ${esc(profile.airport)} · ${esc(profile.roomCount)} room(s)`,
     `${field('Travelers', 'travelers', profile.travelers, { type: 'number', min: 1 })}
       ${field('Home ZIP', 'homeZip', profile.homeZip)}
@@ -655,14 +692,14 @@ function profileForm(profile, saved) {
       <a class="ui-btn ui-btn-ghost" href="/?tab=profile">Cancel</a>
       <span class="ui-note">Cancel throws away unsaved edits and shows your saved profile.</span>
     </div>
-  </form>
-  <details class="ui-panel camping-prefs">
-    <summary><span>${icon('tent')} Camping style profile</span><span class="ui-summary-hint">Learned from your examples</span></summary>
-    <ul>
+    ${shell.section({
+    id: 'camping-style', iconName: 'tent', title: 'Camping style profile', summary: `Learned from your examples · ${Object.keys(profile.campingPreferences).length} preferences`, cls: 'camping-prefs',
+    body: `<ul>
       ${Object.entries(profile.campingPreferences).map(([k, v]) => `<li><strong>${esc(k)}:</strong> ${esc(v)}</li>`).join('')}
     </ul>
-    <p class="ui-note disclaimer">A dedicated UI for editing these individually is planned for a later phase; for now, PUT partial updates to /api/profile (e.g. {"campingPreferences":{"riverfront":"strongly_preferred"}}).</p>
-  </details>`;
+    <p class="ui-note disclaimer">A dedicated UI for editing these individually is planned for a later phase; for now, PUT partial updates to /api/profile (e.g. {"campingPreferences":{"riverfront":"strongly_preferred"}}).</p>`,
+  })}
+  </form>`;
 }
 
 function profilePage({ profile, saved, state }) {
@@ -694,15 +731,16 @@ const PAGE_CSS = `
   .ui-staytype:has(input:checked) { border-color: var(--ocean); background: #EEF4F5; }
   .ui-staytype:has(input:checked) .st-icon { background: var(--ocean); color: #fff; }
   .ui-staytype:has(input:focus-visible) { outline: 3px solid #E9A23B; outline-offset: 2px; }
-  .table-view, .excluded-panel { margin-top: 18px; }
   .table-view .ui-table-wrap { box-shadow: none; border: 1px solid var(--sand); }
   .deal-table { white-space: nowrap; }
   .deal-table .dest { white-space: normal; min-width: 170px; }
   .deal-table .dest a { font-weight: 700; color: var(--ink); }
   .deal-table .empty { color: var(--muted); }
   .sub { margin: 0 0 6px; }
-  .profile-page .ui-panel { margin-bottom: 16px; }
-  .profile-section { border: 0; margin: 0 0 16px; min-width: 0; }
+  .profile-page .ui-panel { margin-bottom: 10px; }
+  .ui-cta { margin-top: 6px; }
+  .ui-cta h2 { font-size: 1.25rem !important; }
+  .profile-explain { margin: 0 0 12px; }
   .profile-section-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 8px; }
   .profile-section-head h2 { margin: 0; font-size: 1.35rem; }
   .profile-section-head p { margin: 2px 0 0; }
@@ -711,7 +749,7 @@ const PAGE_CSS = `
   .profile-now { display: flex; gap: 8px; align-items: flex-start; background: var(--sand-2); border-radius: 12px; padding: 9px 12px; font-size: .88rem; color: var(--ink-2); margin: 6px 0 14px; overflow-wrap: anywhere; }
   .profile-grid { display: grid; gap: 14px 16px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); align-items: end; }
   .profile-grid .ui-field { align-self: start; }
-  .profile-actions { position: sticky; bottom: 10px; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .profile-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .camping-prefs ul { margin: 6px 0 10px; padding-left: 18px; }
   .req-why, .req-limits { margin: 0; padding-left: 18px; font-size: .9rem; }
   .req-limits li { color: var(--bad); }

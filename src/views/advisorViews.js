@@ -456,13 +456,26 @@ function authPage({ mode, error = null, user = null, email = '' }) {
 
 function accountPage({ user, plan, usage, trips, history, plans }) {
   const shell = require('./shell');
+  const sections = [
+    shell.section({
+      id: 'plan', iconName: 'shield', title: `Plan: ${plan.name}`, summary: `${esc(usage.used)} of ${esc(plan.tripPlansPerMonth)} trip plans used this month · up to ${esc(plan.savedTrips)} saved trips`,
+      body: `<p>${esc(usage.used)} of ${esc(plan.tripPlansPerMonth)} trip plans used this month · up to ${esc(plan.savedTrips)} saved trips.</p>
+  <p class="muted small">Plans: ${Object.values(plans).filter((p) => p.active).map((p) => `${esc(p.name)} ${p.priceMonthlyUsd ? `$${esc(p.priceMonthlyUsd.toFixed(2))}/month` : 'free'}`).join(' · ')}. Online payment is not available yet — contact us to upgrade.</p>`,
+    }),
+    shell.section({
+      id: 'trips', iconName: 'heart', title: 'Saved and recent trips', summary: trips.length ? `${trips.length} trip${trips.length === 1 ? '' : 's'}` : 'No trips yet', pill: String(trips.length), pillCls: trips.length ? 'ok' : '',
+      body: trips.length ? `<div class="trip-tiles">${trips.map(tripTile).join('')}</div>` : '<div class="ui-empty"><p>No trips yet. <a href="/advisor">Plan one</a>.</p></div>',
+    }),
+    shell.section({
+      id: 'history', iconName: 'clock', title: 'Search history', summary: history.length ? `${history.length} search${history.length === 1 ? '' : 'es'}` : 'Nothing yet', pill: String(history.length),
+      body: history.length ? `<ul class="history-list">${history.map((h) => `<li><a href="/advisor/trips/${esc(h.tripId)}">${esc(h.text)}</a> <span class="muted small">${esc(h.at.slice(0, 10))}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing yet.</p>',
+    }),
+  ];
   const body = `<main>
   ${shell.pageHero({ eyebrow: 'My Trips', title: 'My trips', lede: 'Your plan, saved trips and search history.', theme: 'theme-ocean', size: 'compact', iconName: 'heart', actions: '<a class="ui-btn ui-btn-primary" href="/advisor">Plan a new trip</a>' })}
-  <div class="ui-page">
-  <section class="panel-block ui-panel"><h3>Plan: ${esc(plan.name)}</h3><p>${esc(usage.used)} of ${esc(plan.tripPlansPerMonth)} trip plans used this month · up to ${esc(plan.savedTrips)} saved trips.</p>
-  <p class="muted small">Plans: ${Object.values(plans).filter((p) => p.active).map((p) => `${esc(p.name)} ${p.priceMonthlyUsd ? `$${esc(p.priceMonthlyUsd.toFixed(2))}/month` : 'free'}`).join(' · ')}. Online payment is not available yet — contact us to upgrade.</p></section>
-  <section class="ui-section"><h2>Saved and recent trips</h2>${trips.length ? `<div class="trip-tiles">${trips.map(tripTile).join('')}</div>` : '<div class="ui-empty"><p>No trips yet. <a href="/advisor">Plan one</a>.</p></div>'}</section>
-  <section class="ui-section"><h2>Search history</h2>${history.length ? `<ul class="history-list">${history.map((h) => `<li><a href="/advisor/trips/${esc(h.tripId)}">${esc(h.text)}</a> <span class="muted small">${esc(h.at.slice(0, 10))}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing yet.</p>'}</section>
+  <div class="ui-page" id="account-sections">
+  ${shell.sectionsBar('#account-sections', sections.length)}
+  ${sections.join('\n')}
   <p class="muted small">Signed in as ${esc(user.email)}.</p></div></main>`;
   return layout({ title: 'My trips', body, user, active: 'account' });
 }
@@ -496,13 +509,24 @@ function adminPage({ month, ai, errors, counts, feedback, observations, options,
 
 function tripsPage({ user, trips, history }) {
   const shell = require('./shell');
+  const sections = [
+    shell.section({
+      id: 'trips', iconName: 'heart', title: 'Trips', summary: trips.length ? `${trips.length} trip${trips.length === 1 ? '' : 's'} · latest: ${esc(trips[0].title || trips[0].request || 'trip')}` : 'No trips yet', pill: String(trips.length), pillCls: trips.length ? 'ok' : '',
+      body: trips.length ? `<div class="trip-tiles">${trips.map(tripTile).join('')}</div>` : '<div class="ui-empty"><p>No trips yet. <a href="/">Plan one</a>.</p></div>',
+    }),
+  ];
+  if (history.length) {
+    sections.push(shell.section({
+      id: 'history', iconName: 'clock', title: 'Recent searches', summary: `${history.length} search${history.length === 1 ? '' : 'es'} · last on ${esc(history[0].at.slice(0, 10))}`, pill: String(history.length),
+      body: `<ul class="history-list">${history.map((h) => `<li><a href="/advisor/trips/${esc(h.tripId)}">${esc(h.text)}</a> <span class="muted small">${esc(h.at.slice(0, 10))}</span></li>`).join('')}</ul>`,
+    }));
+  }
   const body = `<main>
   ${shell.pageHero({ eyebrow: 'My Trips', title: 'Your trips', lede: user ? 'Every trip you planned, saved and searched, in one place.' : 'Trips planned in this browser.', theme: 'theme-ocean', size: 'compact', iconName: 'heart', actions: '<a class="ui-btn ui-btn-primary" href="/">Plan a new trip</a>' })}
-  <div class="ui-page">
+  <div class="ui-page" id="trip-sections">
   ${!user ? '<div class="ui-notice"><p class="muted">These are the trips planned in this browser. <a href="/advisor/signup">Create a free account</a> to keep them on any device and to save and share them.</p></div>' : ''}
-  <section class="ui-section"><div class="ui-section-head"><h2>Trips</h2><p class="ui-muted">${trips.length} trip${trips.length === 1 ? '' : 's'}</p></div>
-  ${trips.length ? `<div class="trip-tiles">${trips.map(tripTile).join('')}</div>` : '<div class="ui-empty"><p>No trips yet. <a href="/">Plan one</a>.</p></div>'}</section>
-  ${history.length ? `<section class="ui-section"><h2>Recent searches</h2><ul class="history-list">${history.map((h) => `<li><a href="/advisor/trips/${esc(h.tripId)}">${esc(h.text)}</a> <span class="muted small">${esc(h.at.slice(0, 10))}</span></li>`).join('')}</ul></section>` : ''}
+  ${shell.sectionsBar('#trip-sections', sections.length)}
+  ${sections.join('\n')}
   </div></main>`;
   return layout({ title: 'My trips', body, user, active: 'trips' });
 }

@@ -236,6 +236,8 @@ router.get('/', async (req, res, next) => {
 
       body = views.discoverPage({
         profile, filter, sort, dir, startDate, selectedPrefs, pageRows, excludedCount, includeExcluded, invalidDateNote, datesAdjustedNote,
+        // Sections start closed; once the person has searched, sorted or paged, the results open.
+        resultsOpen: ['filter', 'sort', 'dir', 'page', 'showExcluded', 'startDate', 'preferences'].some((k) => req.query[k] !== undefined),
         pager: { page, totalPages, totalRows, pageStart, pageEnd, pageHref },
         quickActions: QUICK_ACTIONS.map((a) => ({ ...a, href: quickActionHref(a.filter) })),
         preferenceOptions: PREFERENCE_OPTIONS,
