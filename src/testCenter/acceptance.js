@@ -90,7 +90,7 @@ function list(items, empty = '<span class="muted">None.</span>') {
 }
 
 function modeBadge(mode) {
-  const text = { LIVE: 'LIVE providers', MOCKED: 'MOCKED providers (test stand-ins)', CACHED: 'STORED COPY', NOT_CONFIGURED: 'NOT CONFIGURED', LOCAL: 'LOCAL', ERROR: 'ERROR', STORED_RESEARCH: 'STORED RESEARCH' }[mode] || mode;
+  const text = { LIVE: 'LIVE providers', MOCKED: 'MOCKED providers (test stand-ins)', CACHED: 'STORED COPY', NOT_CONFIGURED: 'NOT CONFIGURED', NOT_CALLED: 'NOT ASKED', LOCAL: 'LOCAL', ERROR: 'ERROR', STORED_RESEARCH: 'STORED RESEARCH' }[mode] || mode;
   return `<span class="mode mode-${esc(String(mode).toLowerCase())}">${esc(text)}</span>`;
 }
 

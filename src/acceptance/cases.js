@@ -331,7 +331,7 @@ const CASES = [
       },
       {
         description: 'Live package/flight pricing is clearly marked as unavailable when no live provider answered',
-        expected: 'a NOT_CONFIGURED or LIVE flight provider row, and no VERIFIED flight price without it',
+        expected: 'a flight provider row (LIVE, NOT_CONFIGURED or NOT_CALLED), and no VERIFIED flight price unless it is LIVE',
         run: (ev) => {
           const duffel = (ev.api?.providers || []).find((p) => /Duffel/.test(p.name));
           const flightLabels = items(ev, 'mexico').flatMap((i) => (i.costLines || []).filter((l) => /flight/i.test(l.item)).map((l) => l.label));
