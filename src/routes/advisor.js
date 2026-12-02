@@ -129,7 +129,7 @@ async function planTrip(req, text, { adjustProfile = null, allowMissingDates = f
   if (unified) report.unified = unified;
   const trip = {
     id: store.newId(16),
-    ownerKey: testRun ? 'acceptance' : req.ownerKey,
+    ownerKey: req.ownerKey,
     createdAt: new Date().toISOString(),
     title: titleFor(parsed.profile),
     profile: parsed.profile,
@@ -198,7 +198,7 @@ pages.post('/trips/from-category', requireSameOrigin, async (req, res, next) => 
     if (!result) return res.status(502).send(views.errorPage({ status: 502, message: 'Research for this category failed; please try again', user: req.user }));
     const trip = {
       id: store.newId(16),
-      ownerKey: req.isAcceptanceRun ? 'acceptance' : req.ownerKey,
+      ownerKey: req.ownerKey,
       createdAt: new Date().toISOString(),
       title: `${result.label}: ${request.length > 70 ? `${request.slice(0, 67)}...` : request}`,
       profile: run.understanding.profile,

@@ -147,3 +147,33 @@ Set `"kind": "manual"`, `"source": "manual"`, a `"reviewer"` name and at least o
   database URLs and absolute paths. Test fixtures are labelled test data and contain no customer data.
 - The deployed commit is recorded from `RAILWAY_GIT_COMMIT_SHA` so the page can say whether the
   results belong to the deployed version.
+
+## Traveler acceptance tests (TIA-001 to TIA-012, REQ-14)
+
+The 12 traveler scenarios live in `src/acceptance/cases.js` (exact sentences in
+`src/acceptance/requests.js`). `src/acceptance/runner.js` sends each one to a running copy of the
+app over HTTP, exactly like a browser: `POST /api/intelligence/plan`, then `POST /plan` and the page
+it redirects to. The checks run on that real output and the full evidence record is stored as the
+test's actual result.
+
+Where runs come from:
+
+| Source | Providers | How |
+| --- | --- | --- |
+| CI (`test/acceptance/tia.test.js`) | MOCKED (labelled test stand-ins) | every `npm test` / `npm run test:report` |
+| Deployed app (`source: server`) | LIVE | automatically ~30 s after each new deployed commit, and from the admin "Run again" buttons |
+
+* Turn the automatic run off with `ACCEPTANCE_AUTORUN=false`. It runs once per commit; restarts do not repeat it.
+* The run uses a secret made fresh at every start (`x-tia-acceptance` header), so these requests skip
+  rate and usage limits, never call the AI, and their trips are marked as test data.
+* Status: FAIL if any check fails; BLOCKED if a provider the run used failed (never PASS); PASS only
+  when every check passed. With no stored run a test is NOT RUN.
+* The section at the top of `/test-center` shows counts, last run, commit, completion (100% only when
+  all 12 pass) and the verdict, which needs all 12 to have passed on LIVE data. Each row expands to 17
+  evidence items: test, request, input, extracted data (expected and actual), expected and actual
+  routing, expected and actual output, every check, services and providers with LIVE/MOCKED/stored
+  labels, sources with dates, errors and warnings, executed time, duration, environment and commit,
+  the log, and history with changes from the previous run.
+* The inputs are the published scenarios and the outputs are public travel research (secrets are
+  redacted when stored), so this evidence is visible without signing in. Running tests needs admin
+  sign-in, a same-site request, and is limited to 6 starts per 15 minutes.

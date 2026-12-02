@@ -1,3 +1,5 @@
+const crypto = require('crypto');
+const { Buffer } = require('buffer');
 const express = require('express');
 const helmet = require('helmet');
 const recommendationsRouter = require('./routes/recommendations');
@@ -29,15 +31,26 @@ function createApp(options = {}) {
     referrerPolicy: { policy: 'same-origin' },
   }));
 
+  // Acceptance test runs started by the Quality & Test Center call this same app over HTTP with a
+  // secret made fresh at every start and kept only in memory. Those requests are not customers:
+  // no rate limit, no usage limit, and their trips are marked as test data.
+  app.locals.acceptanceToken = crypto.randomBytes(24).toString('hex');
+  app.use((req, res, next) => {
+    const sent = req.get('x-tia-acceptance');
+    const expected = Buffer.from(app.locals.acceptanceToken);
+    req.isAcceptanceRun = Boolean(sent) && sent.length === expected.length && crypto.timingSafeEqual(Buffer.from(sent), expected);
+    next();
+  });
+
   const limiters = createRateLimiters();
-  app.use(limiters.general);
+  app.use((req, res, next) => (req.isAcceptanceRun ? next() : limiters.general(req, res, next)));
   // Pages/APIs that can trigger paid provider calls get a tighter per-IP limit.
   app.use((req, res, next) => {
     const isLiveDataPage = req.method === 'GET' && req.path === '/' && (['discover', 'getaways'].includes(req.query.tab) || (req.query.tab && req.query.q));
     const isLiveDataApi = req.method === 'POST' && (req.path === '/recommendations' || req.path === '/getaways' || req.path === '/plan' || req.path === '/api/intelligence/plan'
       || req.path === '/advisor/plan' || req.path === '/api/advisor/plan' || req.path === '/api/advisor/parse'
       || /^\/(api\/)?advisor\/trips\/[^/]+\/messages$/.test(req.path) || req.path === '/advisor/signin' || req.path === '/advisor/signup');
-    return isLiveDataPage || isLiveDataApi ? limiters.liveData(req, res, next) : next();
+    return (isLiveDataPage || isLiveDataApi) && !req.isAcceptanceRun ? limiters.liveData(req, res, next) : next();
   });
 
   app.use(express.json({ limit: '20kb' }));
@@ -58,7 +71,9 @@ function createApp(options = {}) {
   app.use('/advisor', advisor.pages);
   app.use('/api/advisor', advisor.api);
   // Product Quality & Test Center (spec section 19): /test-center and /api/test-center/*
-  app.use(createTestCenterRouter(options.testCenter));
+  const testCenter = createTestCenterRouter(options.testCenter);
+  app.locals.testCenter = testCenter.testCenter;
+  app.use(testCenter);
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {

@@ -286,7 +286,7 @@ function renderRuns(summary, admin) {
     <p class="small muted">${summary.totalRunsStored} run(s) stored in total. Runs are append-only and are never overwritten.</p>`;
 }
 
-function renderPage(summary, { admin = false, filter = 'all', q = '', storage, pollMs = 30000, basePath = '/test-center' } = {}) {
+function renderPage(summary, { admin = false, filter = 'all', q = '', storage, pollMs = 30000, basePath = '/test-center', acceptanceHtml = '' } = {}) {
   const c = summary.counts;
   const visible = summary.requirements.filter((r) => matchesFilter(r, filter) && matchesSearch(r, q));
   const dod = visible.filter((r) => r.group === REQUIREMENT_GROUP.DEFINITION_OF_DONE);
@@ -418,6 +418,8 @@ function renderPage(summary, { admin = false, filter = 'all', q = '', storage, p
     ${tile('Version', last ? `<span class="mono">${esc(shortCommit(last.commit))}</span>${summary.runningVersion.commit ? ` <span class="small muted">deployed ${esc(shortCommit(summary.runningVersion.commit))}</span>` : ''}` : (summary.runningVersion.commit ? `<span class="small muted">deployed</span> <span class="mono">${esc(shortCommit(summary.runningVersion.commit))}</span>` : '—'), 'meta')}
   </section>
   ${renderReadiness(summary)}
+  ${acceptanceHtml}
+  <h3 class="group">All requirements</h3>
   <div class="controls">
     <nav class="chips" aria-label="Filter requirements">
       ${FILTERS.map((f) => `<a class="chip-f${f.id === filter ? ' on' : ''}" href="${basePath}${qs({ filter: f.id })}">${esc(f.label)}</a>`).join('')}

@@ -12,7 +12,7 @@ const { RESULT_STATUSES, EVIDENCE_TYPES, TEST_CATEGORIES } = require('./statuses
 const REPORT_FORMAT = 'tia-test-report/v1';
 const LIMITS = { results: 5000, evidence: 40, fileBytes: 600 * 1024 };
 const REQ_TAG = /\[((?:REQ|TQC)-\d{2})\]/g;
-const TC_TAG = /\[?\b(TC-[A-Z0-9]+-\d{3})\b\]?/g;
+const TC_TAG = /\[?\b(TC-[A-Z0-9]+-\d{3}|TIA-\d{3})\b\]?/g;
 const FILE_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'text/plain': 'txt', 'application/json': 'json' };
 
 class IngestError extends Error {
@@ -176,7 +176,7 @@ function ingestReport(store, report, { receivedVia = 'api' } = {}) {
   const runRecord = {
     id: runId,
     kind: run.kind || 'automated',
-    source: ['ci', 'local', 'manual'].includes(run.source) ? run.source : 'local',
+    source: ['ci', 'local', 'manual', 'server'].includes(run.source) ? run.source : 'local',
     environment: truncate(redactString(run.environment || 'unknown'), 60),
     commit: run.commit ? String(run.commit).replace(/[^0-9a-f]/gi, '').slice(0, 40) || null : null,
     branch: run.branch ? truncate(redactString(run.branch), 120) : null,
