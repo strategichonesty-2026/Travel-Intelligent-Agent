@@ -1,0 +1,342 @@
+/**
+ * UI redesign (2026-12) checks in a real browser (Playwright's Chromium) plus the matching HTTP
+ * checks: controls and addresses kept, layouts at phone/tablet/desktop width with screenshots,
+ * honest photos with attribution and fallbacks, and the menus, filters and expandable details.
+ * If the browser cannot start here, each browser check is recorded as BLOCKED, never as passed.
+ * All data is TEST DATA in temporary folders; image requests are answered locally (no network).
+ */
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { Buffer } = require('buffer');
+
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tia-ui-browser-'));
+process.env.ADMIN_PASSWORD = 'test-only-admin-password';
+process.env.TEST_CENTER_INGEST_TOKEN = 'test-only-ingest-token-0123456789';
+delete process.env.ANTHROPIC_API_KEY;
+delete process.env.DUFFEL_ACCESS_TOKEN;
+
+const store = require('../src/advisor/store');
+const { createApp } = require('../src/app');
+const pagePhotos = require('../src/views/pagePhotos');
+const campgroundService = require('../src/services/campgroundService');
+const { recordActual, blocked } = require('./helpers/testCenter');
+
+const ADMIN = { username: 'admin', password: 'test-only-admin-password' };
+const adminHeader = { Authorization: `Basic ${Buffer.from(`${ADMIN.username}:${ADMIN.password}`).toString('base64')}` };
+// A 1x1 PNG served for the TEST DATA photo URL, so no real image service is contacted.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const GOOD_URL = 'https://upload.wikimedia.org/test-data/colorado-hero.png';
+const BROKEN_URL = 'https://upload.wikimedia.org/test-data/broken.png';
+
+let server;
+let base;
+let browser = null;
+let launchError = null;
+
+function photoRecord({ subjectType, subjectId, subjectName, url, match = 'DESTINATION', caption }) {
+  const label = match === 'EXACT_SUBJECT' ? `Photo of ${subjectName}` : `Destination photo: ${caption}`;
+  return {
+    id: `wikimedia_commons:${subjectId}`, url, srcset: null, width: 1, height: 1, provider: 'wikimedia_commons',
+    sourcePage: 'https://commons.wikimedia.org/wiki/File:TEST_DATA.jpg', attribution: 'TEST DATA photographer', license: 'CC BY-SA 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/', subjectType, subjectId, subjectName, category: 'destination', match, label,
+    altText: `${caption} — ${subjectName}`, retrievedAt: new Date().toISOString(), validity: 'VALID', problems: [],
+  };
+}
+
+before(async () => {
+  store.resetForTests();
+  const now = new Date().toISOString();
+  store.update((doc) => {
+    doc.images['page:colorado'] = { status: 'FOUND', checkedAt: now, images: [photoRecord({ subjectType: 'page', subjectId: 'colorado', subjectName: 'Colorado', url: GOOD_URL, caption: 'Maroon Bells, Colorado' })] };
+    doc.images['dest:co-rockies'] = { status: 'FOUND', checkedAt: now, images: [photoRecord({ subjectType: 'dest', subjectId: 'co-rockies', subjectName: 'Colorado Rockies', url: BROKEN_URL, caption: 'Rocky Mountain National Park, Colorado' })] };
+    // An exact-subject record must never be used as a page photo (pages show places, not a specific resort).
+    doc.images['page:mexico'] = { status: 'FOUND', checkedAt: now, images: [photoRecord({ subjectType: 'page', subjectId: 'mexico', subjectName: 'TEST DATA Resort', url: GOOD_URL, match: 'EXACT_SUBJECT', caption: 'TEST DATA Resort' })] };
+  });
+  const app = createApp({ testCenter: { dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'tia-ui-browser-tc-')) } });
+  server = app.listen(0);
+  base = `http://localhost:${server.address().port}`;
+  try {
+    const { chromium } = require('playwright');
+    browser = await chromium.launch();
+  } catch (err) {
+    launchError = String(err.message || err).split('\n')[0];
+  }
+});
+
+after(async () => {
+  if (browser) await browser.close();
+  server.close();
+});
+
+async function newPage(viewport) {
+  const context = await browser.newContext({ viewport, httpCredentials: ADMIN });
+  await context.route('https://upload.wikimedia.org/**', (route) => (route.request().url() === GOOD_URL
+    ? route.fulfill({ status: 200, contentType: 'image/png', body: PNG })
+    : route.abort()));
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  return { page, context, errors };
+}
+
+async function saveScreenshot(page, name) {
+  const dir = process.env.TEST_CENTER_EVIDENCE_DIR;
+  if (dir) await page.screenshot({ path: path.join(dir, `${name}.png`), fullPage: false });
+}
+
+async function getText(url, headers = {}) {
+  const res = await fetch(`${base}${url}`, { headers });
+  return { status: res.status, text: await res.text() };
+}
+
+const htmlEsc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const names = (html) => [...new Set([...html.matchAll(/name="([^"]+)"/g)].map((m) => m[1]))].sort();
+
+test('[REQ-15][TC-REQ15-003] every control, field name and address of the old pages is kept', async (t) => {
+  const discover = await getText('/?tab=discover&startDate=2027-01-14&preferences=beach&filter=warm');
+  const discoverAll = await getText('/?tab=discover&startDate=2027-01-14');
+  const camping = await getText('/?tab=camping');
+  const getaways = await getText('/?tab=getaways&startDate=2027-01-14&locationQuery=Minnesota&maxDriveHours=3&stayTypes=VACATION_RENTAL');
+  const profile = await getText('/?tab=profile', adminHeader);
+  const cruise = await getText('/?tab=cruise');
+  const favorites = campgroundService.listFavorites();
+  const discoveries = campgroundService.listSimilarDiscoveries();
+  const missingCampgrounds = [...favorites, ...discoveries].filter((c) => !camping.text.includes(htmlEsc(c.resolvedName))).map((c) => c.resolvedName);
+  const profileFields = ['travelers', 'homeZip', 'airport', 'roomCount', 'foodBudgetPerPersonPerDay',
+    'budget.preferred.min', 'budget.preferred.max', 'budget.stretch.enabled', 'budget.stretch.max', 'budget.absoluteMax',
+    'travelTime.preferred', 'travelTime.stretch.enabled', 'travelTime.stretch.max', 'travelTime.absoluteMax',
+    'tripLength.preferred', 'tripLength.stretch.min', 'tripLength.stretch.max', 'tripLength.max',
+    'vehicle.mpg', 'vehicle.fuelPricePerGallon', 'flight.maxConnections'];
+  const got = {
+    discoverFormFields: names(discover.text.slice(discover.text.indexOf('class="trip-form"'))).filter((n) => ['tab', 'filter', 'startDate', 'preferences'].includes(n)),
+    discoverKeepsFilterAndPrefs: discover.text.includes('name="filter" value="warm"') && /value="beach"\s+checked/.test(discover.text),
+    sortLinks: ['value', 'cost', 'travelTime'].map((k) => new RegExp(`sort=${k}&(amp;)?dir=`).test(discover.text)),
+    quickActions: ['Find Me the Best Deal', 'Find Camping', 'Find a Warm Getaway', 'Find a Road Trip', 'View Saved Trips'].filter((l) => discover.text.includes(l)).length,
+    tableKept: discoverAll.text.includes('class="deal-table"'),
+    paginationKept: /class="[^"]*\bpagination\b[^"]*"/.test(discoverAll.text) && /Showing \d+–\d+ of \d+/.test(discoverAll.text),
+    campingCounts: /\d+ researched favorites &middot; \d+ similar discoveries &middot; \d+ pass strict qualification/.test(camping.text),
+    missingCampgrounds,
+    getawayFields: ['startDate', 'endDate', 'locationQuery', 'maxDriveHours', 'stayTypes'].filter((n) => getaways.text.includes(`name="${n}"`)),
+    getawayPrefilled: getaways.text.includes('value="Minnesota"') && /value="VACATION_RENTAL"\s+checked/.test(getaways.text),
+    profileStatus: profile.status,
+    profilePostsTo: (profile.text.match(/<form class="profile-form[^"]*" method="post" action="([^"]+)"/) || [])[1] || null,
+    missingProfileFields: profileFields.filter((f) => !profile.text.includes(`name="${f}"`)),
+    profileHasCancel: profile.text.includes('href="/?tab=profile"') && /Cancel/.test(profile.text),
+    cruiseLabels: ['ADVERTISED', 'VERIFIED', 'UNVERIFIED'].filter((l) => cruise.text.includes(`>${l}<`)),
+  };
+  recordActual(t, got);
+  assert.deepEqual(got.discoverFormFields, ['filter', 'preferences', 'startDate', 'tab']);
+  assert.ok(got.discoverKeepsFilterAndPrefs);
+  assert.deepEqual(got.sortLinks, [true, true, true]);
+  assert.equal(got.quickActions, 5);
+  assert.ok(got.tableKept, 'the full comparison table is still on the page');
+  assert.ok(got.paginationKept);
+  assert.ok(got.campingCounts);
+  assert.deepEqual(got.missingCampgrounds, [], 'every researched campground still appears, qualified or not');
+  assert.equal(got.getawayFields.length, 5);
+  assert.ok(got.getawayPrefilled);
+  assert.equal(got.profileStatus, 200);
+  assert.equal(got.profilePostsTo, '/profile');
+  assert.deepEqual(got.missingProfileFields, []);
+  assert.ok(got.profileHasCancel);
+  assert.deepEqual(got.cruiseLabels, ['ADVERTISED', 'VERIFIED', 'UNVERIFIED']);
+});
+
+const LAYOUT_PAGES = [
+  ['home', '/'], ['discover', '/?tab=discover&startDate=2027-01-14'], ['camping', '/?tab=camping'],
+  ['getaways', '/?tab=getaways&startDate=2027-01-14'], ['colorado', '/?tab=colorado'], ['niagara', '/?tab=niagara'],
+  ['mexico', '/?tab=mexico'], ['socal', '/?tab=socal'], ['florida', '/?tab=florida'], ['southwest', '/?tab=southwest'],
+  ['cruise', '/?tab=cruise'], ['profile', '/?tab=profile'], ['trips', '/advisor/trips'], ['signin', '/advisor/signin'],
+  ['test-center', '/test-center'],
+];
+const SCREENSHOT_PAGES = new Set(['discover', 'camping', 'test-center']);
+
+test('[REQ-15][TC-REQ15-004] every page fits phone, tablet and desktop widths with no sideways scrolling (browser)', async (t) => {
+  if (!browser) return blocked(t, `Chromium could not start: ${launchError}`);
+  const results = [];
+  for (const width of [390, 768, 1280]) {
+    const { page, context, errors } = await newPage({ width, height: 900 });
+    try {
+      for (const [name, url] of LAYOUT_PAGES) {
+        const res = await page.goto(`${base}${url}`);
+        const m = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          headerVisible: Boolean(document.querySelector('header.site-header')?.getBoundingClientRect().height),
+          headerHeight: Math.round(document.querySelector('header.site-header')?.getBoundingClientRect().height || 0),
+          h1: document.querySelectorAll('h1').length,
+        }));
+        results.push({ width, name, status: res.status(), ...m });
+        if (SCREENSHOT_PAGES.has(name)) await saveScreenshot(page, `TC-REQ15-004__${name}-${width}px`);
+      }
+      results.push({ width, scriptErrors: errors.length });
+    } finally {
+      await context.close();
+    }
+  }
+  recordActual(t, results.map((r) => (r.name ? `${r.width} ${r.name}: ${r.status}, scrollWidth ${r.scrollWidth}, header ${r.headerHeight}px, h1 ${r.h1}` : `${r.width}: script errors ${r.scriptErrors}`)));
+  for (const r of results) {
+    if (!r.name) { assert.equal(r.scriptErrors, 0, `${r.width}px: no script errors`); continue; }
+    assert.equal(r.status, 200, `${r.name} at ${r.width}`);
+    assert.ok(r.scrollWidth <= r.width, `${r.name} at ${r.width}px scrolls sideways (${r.scrollWidth})`);
+    assert.ok(r.headerVisible, `${r.name} at ${r.width}px shows the header`);
+    assert.ok(r.headerHeight <= 140, `${r.name} at ${r.width}px: compact header`);
+    assert.ok(r.h1 >= 1, `${r.name} has a page heading`);
+  }
+});
+
+test('[REQ-15][TC-REQ15-005] photos are honest: labeled, credited, lazy, with a fallback; no photo pretends to be a campground or resort (browser)', async (t) => {
+  const subjectsWithSpecs = [...Object.values(pagePhotos.PAGE_SUBJECTS), ...Object.values(pagePhotos.DESTINATION_SUBJECTS)].filter((s) => s.specs.length).length;
+  const allPlaces = [...Object.values(pagePhotos.PAGE_SUBJECTS), ...Object.values(pagePhotos.DESTINATION_SUBJECTS)].flatMap((s) => s.specs).every((s) => s.match === 'DESTINATION' && s.source === 'commons');
+  // Warm-up never throws and never blocks pages, even when the photo service is unreachable.
+  // (Run with a clock 40 days ahead so the cache counts as stale; it runs after the page checks
+  // because it replaces the TEST DATA photos with "not found".)
+  const offlineWarmup = () => pagePhotos.warmPagePhotos({ fetchImpl: async () => { throw new Error('TEST DATA: network off'); }, pauseMs: 0, now: Date.now() + 40 * 24 * 3600 * 1000 });
+  if (!browser) {
+    const offline = await offlineWarmup();
+    recordActual(t, { offlineWarmup: offline, subjectsWithSpecs, allPlaces });
+    return blocked(t, `Chromium could not start: ${launchError}`);
+  }
+  const { page, context, errors } = await newPage({ width: 1280, height: 900 });
+  try {
+    await page.goto(`${base}/?tab=colorado`);
+    await page.waitForLoadState('load');
+    // Scroll the lazy card photo into view so the browser requests it; its request fails on purpose.
+    await page.locator('.ui-card figure.ui-media').first().scrollIntoViewIfNeeded();
+    await page.waitForSelector('.ui-card .ui-media.broken', { timeout: 5000 }).catch(() => {});
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const colorado = await page.evaluate(() => {
+      const hero = document.querySelector('.page-hero');
+      const heroImg = hero.querySelector('.page-hero-media img');
+      const cards = [...document.querySelectorAll('.ui-card .ui-media')];
+      return {
+        heroImg: heroImg ? { alt: heroImg.alt, loaded: heroImg.complete && heroImg.naturalWidth > 0 } : null,
+        heroLabel: hero.querySelector('.page-hero-label')?.textContent || null,
+        heroCredit: hero.querySelector('.page-hero-credit')?.textContent.replace(/\s+/g, ' ').trim() || null,
+        cardImgs: cards.filter((m) => m.querySelector('img')).map((m) => ({ loading: m.querySelector('img').getAttribute('loading'), alt: m.querySelector('img').alt, broken: m.classList.contains('broken'), label: m.querySelector('.ui-media-label')?.textContent || null })),
+        fallbackPanels: cards.filter((m) => m.classList.contains('is-fallback')).map((m) => m.getAttribute('aria-label')),
+      };
+    });
+    await saveScreenshot(page, 'TC-REQ15-005__colorado-photo-and-fallback');
+    await page.goto(`${base}/?tab=mexico`);
+    const mexicoHeroImg = await page.locator('.page-hero img').count();
+    await page.goto(`${base}/?tab=camping`);
+    const campCardImgs = await page.locator('.camp-card img').count();
+    const campBands = await page.locator('.camp-card').first().textContent();
+    await page.goto(`${base}/?tab=cruise`);
+    const cruiseImgs = await page.locator('main .ui-card img').count();
+    const cruiseNoPhotoText = await page.locator('main').textContent();
+    const offline = await offlineWarmup();
+    await page.goto(`${base}/?tab=discover`);
+    const discoverAfterOfflineWarmup = { status: 200, heroImgs: await page.locator('.page-hero img').count() };
+    const got = {
+      discoverAfterOfflineWarmup,
+      offlineWarmup: offline, subjectsWithSpecs, allPlaces, colorado, mexicoHeroImg, campCardImgs,
+      campBandSaysNoPhoto: /no verified photo/i.test(campBands), cruiseImgs, cruiseSaysNoShipPhoto: /No verified photo of this ship yet/.test(cruiseNoPhotoText), scriptErrors: errors.length,
+    };
+    recordActual(t, got);
+    assert.equal(offline.subjects, subjectsWithSpecs);
+    assert.equal(offline.found, 0);
+    assert.equal(discoverAfterOfflineWarmup.heroImgs, 0, 'with no photo the page shows its color panel');
+    assert.ok(allPlaces, 'every photo subject is a place, with a destination label');
+    assert.ok(colorado.heroImg?.loaded, 'the cached hero photo is shown');
+    assert.match(colorado.heroImg.alt, /Maroon Bells/);
+    assert.equal(colorado.heroLabel, 'Destination photo: Maroon Bells, Colorado');
+    assert.match(colorado.heroCredit, /TEST DATA photographer · CC BY-SA 4\.0 · wikimedia_commons/);
+    assert.ok(colorado.cardImgs.length >= 1);
+    for (const c of colorado.cardImgs) assert.equal(c.loading, 'lazy');
+    const broken = colorado.cardImgs.find((c) => c.broken);
+    assert.ok(broken, 'a photo that fails to load switches to the designed fallback');
+    assert.equal(broken.label, 'Photo unavailable');
+    assert.equal(mexicoHeroImg, 0, 'an exact-subject (resort) photo is never used as a page photo');
+    assert.equal(campCardImgs, 0, 'campgrounds never get a stand-in photo');
+    assert.ok(got.campBandSaysNoPhoto);
+    assert.equal(cruiseImgs, 0, 'no ship photo unless one was verified');
+    assert.ok(got.cruiseSaysNoShipPhoto);
+    assert.equal(errors.length, 0);
+  } finally {
+    await context.close();
+  }
+});
+
+test('[REQ-15][TC-REQ15-006] menus, filters and expandable details work in a browser', async (t) => {
+  if (!browser) return blocked(t, `Chromium could not start: ${launchError}`);
+  const got = {};
+  // Phone: compact menu.
+  let s = await newPage({ width: 390, height: 844 });
+  try {
+    await s.page.goto(`${base}/?tab=camping`);
+    got.phoneNavHiddenAtStart = !(await s.page.locator('#site-nav').isVisible());
+    await s.page.click('.sh-toggle');
+    got.phoneMenuExpanded = await s.page.getAttribute('.sh-toggle', 'aria-expanded');
+    got.phoneNavVisible = await s.page.locator('#site-nav').isVisible();
+    got.phoneCurrentLink = (await s.page.locator('#site-nav [aria-current="page"]').first().textContent()).trim();
+    got.phoneScrollWidth = await s.page.evaluate(() => document.documentElement.scrollWidth);
+    await saveScreenshot(s.page, 'TC-REQ15-006__phone-menu-open');
+    await s.page.click('.sh-toggle');
+    got.phoneMenuClosed = await s.page.getAttribute('.sh-toggle', 'aria-expanded');
+  } finally {
+    await s.context.close();
+  }
+  // Desktop: destinations menu, camping filters, discover details.
+  s = await newPage({ width: 1280, height: 900 });
+  try {
+    await s.page.goto(`${base}/?tab=discover&startDate=2027-01-14`);
+    await s.page.click('.sh-dd > summary');
+    got.destinationsOpen = await s.page.locator('.sh-dd-menu').isVisible();
+    got.destinationLinks = await s.page.locator('.sh-dd-menu a').count();
+    await s.page.keyboard.press('Escape');
+    got.destinationsClosedByEscape = !(await s.page.locator('.sh-dd-menu').isVisible());
+    const table = s.page.locator('details.table-view');
+    got.tableClosedAtStart = !(await table.evaluate((d) => d.open));
+    await table.locator('summary').click();
+    got.tableOpens = await table.evaluate((d) => d.open);
+    got.tableRowsVisible = await s.page.locator('.deal-table tbody tr').first().isVisible();
+
+    await s.page.goto(`${base}/?tab=camping`);
+    const counts = () => s.page.evaluate(() => ({
+      visible: [...document.querySelectorAll('[data-filter-item]')].filter((e) => !e.hidden).length,
+      total: document.querySelectorAll('[data-filter-item]').length,
+      label: document.querySelector('[data-filter-count]')?.textContent || '',
+    }));
+    got.filterPanelShown = await s.page.locator('[data-filter-panel]').isVisible();
+    got.atStart = await counts();
+    await s.page.locator('label.ui-chip:has(input[data-filter="qualified"])').click();
+    got.qualifiedOnly = await counts();
+    got.qualifiedExpected = campgroundService.getQualifiedFavorites().length;
+    await s.page.click('[data-filter-reset]');
+    await s.page.fill('[data-filter="text"]', 'Shell Lake');
+    got.textFilter = await counts();
+    await s.page.click('[data-filter-reset]');
+    got.afterReset = await counts();
+    const why = s.page.locator('.camp-card details').first();
+    await why.locator('summary').click();
+    got.cardDetailsOpen = await why.evaluate((d) => d.open);
+    await saveScreenshot(s.page, 'TC-REQ15-006__camping-details-open');
+    got.scriptErrors = s.errors.length;
+  } finally {
+    await s.context.close();
+  }
+  recordActual(t, got);
+  assert.ok(got.phoneNavHiddenAtStart);
+  assert.equal(got.phoneMenuExpanded, 'true');
+  assert.ok(got.phoneNavVisible);
+  assert.equal(got.phoneCurrentLink, 'Camping');
+  assert.ok(got.phoneScrollWidth <= 390);
+  assert.equal(got.phoneMenuClosed, 'false');
+  assert.ok(got.destinationsOpen);
+  assert.equal(got.destinationLinks, 6);
+  assert.ok(got.destinationsClosedByEscape);
+  assert.ok(got.tableClosedAtStart);
+  assert.ok(got.tableOpens);
+  assert.ok(got.tableRowsVisible);
+  assert.ok(got.filterPanelShown, 'the filter panel appears once the page script runs');
+  assert.equal(got.atStart.visible, got.atStart.total);
+  assert.equal(got.qualifiedOnly.visible, got.qualifiedExpected);
+  assert.ok(got.textFilter.visible >= 1 && got.textFilter.visible < got.textFilter.total);
+  assert.equal(got.afterReset.visible, got.afterReset.total);
+  assert.ok(got.cardDetailsOpen);
+  assert.equal(got.scriptErrors, 0);
+});

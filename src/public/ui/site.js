@@ -34,9 +34,7 @@
   });
 
   /* Photos that fail to load: show the designed fallback, keep the label honest */
-  document.addEventListener('error', function (e) {
-    var img = e.target;
-    if (!img || img.tagName !== 'IMG') return;
+  function photoFailed(img) {
     var media = img.closest('.ui-media, .page-hero-media');
     if (!media || media.classList.contains('broken')) return;
     media.classList.add('broken');
@@ -52,7 +50,15 @@
     if (label) label.textContent = 'Photo unavailable';
     var cap = media.querySelector('figcaption');
     if (cap) cap.remove();
+  }
+  document.addEventListener('error', function (e) {
+    var img = e.target;
+    if (img && img.tagName === 'IMG') photoFailed(img);
   }, true);
+  // Photos that already failed before this script ran (the script is deferred).
+  document.querySelectorAll('.ui-media img, .page-hero-media img').forEach(function (img) {
+    if (img.complete && img.naturalWidth === 0 && img.getAttribute('loading') !== 'lazy') photoFailed(img);
+  });
 
   /* Forms that run a search show a loading line while the next page is prepared */
   document.querySelectorAll('form[data-loading]').forEach(function (form) {

@@ -181,7 +181,10 @@ exactly as before. The two intentional behavior changes are the ones Gopu asked 
    - The public homepage card linking to the Test Center is removed. The menu shows the Test
      Center only to a signed-in admin.
 
-## 5. Delivery plan (stacked pull requests, nothing merged without review)
+## 5. Delivery (one pull request, three reviewable commits; nothing merged without review)
+
+The work could only be pushed to one branch, so instead of three stacked pull requests it is one
+pull request with one commit per stage. Each commit keeps the app deployable and every test passing.
 
 1. **Foundation**: tokens, shared stylesheet and script, shared header on every page (Advisor
    pages, deal desk, Test Center), Test Center admin only, homepage link removed, tests.
@@ -190,4 +193,27 @@ exactly as before. The two intentional behavior changes are the ones Gopu asked 
 3. **My Trips, Test Center look, refinement and UI regression tests**: browser tests at phone,
    tablet and desktop sizes with screenshots, recorded in the Test Center.
 
-Each stage keeps the app deployable and every existing test passing (305 at the start).
+Tests: 305 at the start, 311 at the end, all passing. The new test cases are TC-REQ15-001 to 006
+(requirement REQ-15) in `test/uiRedesign.test.js` and `test/uiRedesign.browser.test.js`. The
+browser tests save screenshots (390, 768 and 1280 px; photo fallback; phone menu; camping details)
+that the GitHub run uploads to the Test Center as evidence. If Chromium cannot start, those tests
+are recorded as BLOCKED, never as passed.
+
+## 6. Small technical changes the redesign needed (all presentation support)
+
+- `src/views/requestContext.js` and one middleware line in `src/app.js`: lets the shared header
+  know the current page and whether an admin is signed in, without changing any route.
+- `/ui/site.css` and `/ui/site.js` are served as static files (`src/public/ui/`).
+- `src/routes/dashboard.js`: the same query parameters, services, sign-in rule and `POST /profile`;
+  only the HTML moved to `src/views/dealDeskViews.js`.
+- `src/index.js`: background photo warm-up after start (`PAGE_PHOTOS=off` turns it off).
+- Test Center access: see section 4. The ingest endpoint is unchanged.
+- Test updates: the Discover profile summary is now checked in the header chip
+  ("Home 55449 · 2 travelers") instead of the old "HOME: 55449 / TRAVELERS: 2 ADULTS" line;
+  Test Center tests sign in as admin; the homepage test now checks there is no public Test Center
+  link.
+- Not touched: scoring, seasonal calculations, campground qualification, prices, providers, saved
+  trips, profile data, authentication, rate and spending limits, test execution, URLs.
+- Overlap with open PR #7 (TIA-005 fix): this work avoided the lines PR #7 edits in
+  `src/views/intelligenceViews.js` and `src/testCenter/acceptance.js`; the Test Center run button
+  is restyled from `render.js` instead.
