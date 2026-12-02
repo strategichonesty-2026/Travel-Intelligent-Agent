@@ -131,12 +131,62 @@ function profileSummary() {
   }
 }
 
+/** The name shown top right: the Advisor account's name, else its email name, else a role word. */
+function displayName(user, passwordAdmin) {
+  const name = String(user?.name || '').trim();
+  if (name) return name.slice(0, 40);
+  const email = String(user?.email || '');
+  if (email.includes('@')) return email.split('@')[0].slice(0, 40);
+  return passwordAdmin ? 'Site owner' : 'Guest';
+}
+
+function travelersText(n) {
+  const num = Number(n);
+  return `${esc(n)} traveler${num === 1 ? '' : 's'}`;
+}
+
+/**
+ * The "who" box top right: name plus the research base (travelers and airport). Opens a small
+ * panel to change the base. The quick form posts to the existing POST /profile (same fields as
+ * the Profile page), so it is offered only when the admin password is signed in, the same rule
+ * the Profile form already has. Everyone else gets a link to the full Profile page.
+ */
+function whoBox({ profile, user, passwordAdmin, profileHref }) {
+  const name = displayName(user, passwordAdmin);
+  const initial = name.charAt(0).toUpperCase() || '?';
+  const base = profile ? `Base: ${travelersText(profile.travelers)} · from ${esc(profile.airport)}` : 'Base not set';
+  const short = profile ? `${esc(profile.travelers)} · ${esc(profile.airport)}` : '';
+  const editor = profile && passwordAdmin
+    ? `<form class="sh-who-form" method="post" action="/profile">
+        <div class="sh-who-fields">
+          <label>Travelers<input type="number" name="travelers" min="1" value="${esc(profile.travelers)}" inputmode="numeric"></label>
+          <label>Airport<input type="text" name="airport" value="${esc(profile.airport)}" maxlength="4" autocapitalize="characters"></label>
+          <label>Home ZIP<input type="text" name="homeZip" value="${esc(profile.homeZip)}" maxlength="10" inputmode="numeric"></label>
+        </div>
+        <div class="sh-who-actions"><button type="submit" class="ui-btn ui-btn-primary ui-btn-sm">Save</button><a class="ui-btn ui-btn-ghost ui-btn-sm" href="${esc(profileHref)}">Full profile</a></div>
+      </form>`
+    : `<div class="sh-who-actions"><a class="ui-btn ui-btn-primary ui-btn-sm" href="${esc(profileHref)}">Edit in Profile</a></div>${passwordAdmin ? '' : '<p class="sh-who-note">Changing the base needs the site owner sign-in.</p>'}`;
+  return `<details class="sh-who">
+      <summary class="sh-who-btn" title="Your research base. Select to change it."><span class="sh-avatar" aria-hidden="true">${esc(initial)}</span><span class="sh-who-text"><strong class="sh-who-name">${esc(name)}</strong><span class="sh-who-base">${base}</span><span class="sh-who-short" aria-hidden="true">${short}</span></span><span class="chev" aria-hidden="true"></span></summary>
+      <div class="sh-who-pop">
+        <p class="sh-who-h">Your research base</p>
+        <p class="sh-who-note">Every search starts from here.${profile ? ` Now: <span class="sh-profile-text">Home ${esc(profile.homeZip)} · ${travelersText(profile.travelers)} · ${esc(profile.airport)}</span>` : ''}</p>
+        ${editor}
+        ${user ? `<p class="sh-who-note sh-who-acct"><a href="/advisor/account">Account</a> · signed in as ${esc(user.email || '')}</p>` : ''}
+      </div>
+    </details>`;
+}
+
 /**
  * opts.active      header item id ('advisor', 'discover', ..., 'trips', 'test-center', 'profile')
  * opts.hrefFor     (tabId) => href for deal-desk tabs (keeps startDate/preferences)
  * opts.user        signed-in Advisor user (or null)
  * opts.admin       true to show the admin-only Quality & Test Center link
  * Anything not given is read from the current request.
+ *
+ * Layout (2026-12 update): top row = brand, name and research base, account; second row = the
+ * main menu, always horizontal on tablets and computers (it wraps if it must). Only phones
+ * (720px and narrower) fold the menu behind the Menu button.
  */
 function siteHeader(opts = {}) {
   const req = currentRequest();
@@ -146,6 +196,12 @@ function siteHeader(opts = {}) {
     const { isSiteAdmin, sessionUser } = require('../middleware/siteAdmin');
     if (user === undefined) user = req ? sessionUser(req) : null;
     if (admin === undefined) admin = req ? isSiteAdmin(req) : false;
+  }
+  let passwordAdmin = false;
+  try {
+    passwordAdmin = req ? Boolean(require('../middleware/adminAuth').isAdmin(req)) : false;
+  } catch {
+    passwordAdmin = false;
   }
   const active = opts.active !== undefined ? opts.active : activeFromRequest(req);
   const hrefFor = (id) => {
@@ -161,7 +217,15 @@ function siteHeader(opts = {}) {
 <header class="site-header" data-active="${esc(active)}">
   <div class="sh-inner">
     <a class="sh-brand" href="/" aria-label="Travel Intelligence Agent, home"><span class="sh-mark" aria-hidden="true">${icon('compass')}</span><span class="sh-brand-text">Travel Intelligence Agent</span></a>
-    <nav class="sh-nav" id="site-nav" aria-label="Main">
+    <div class="sh-tools">
+      ${whoBox({ profile, user, passwordAdmin, profileHref: hrefFor('profile') })}
+      <span class="sh-desktop-only">${user
+    ? `<form class="sh-account-form" method="post" action="/advisor/signout"><button type="submit">Sign out</button></form>`
+    : '<a class="sh-account" href="/advisor/signin">Sign in</a>'}</span>
+      <button class="sh-toggle" type="button" aria-expanded="false" aria-controls="site-nav"><span class="sh-burger" aria-hidden="true"></span>Menu</button>
+    </div>
+  </div>
+  <nav class="sh-nav" id="site-nav" aria-label="Main">
       ${link('advisor', 'Home', '/', 'sparkle')}
       ${link('discover', 'Discover', hrefFor('discover'), 'compass')}
       ${link('camping', 'Camping', hrefFor('camping'), 'tent')}
@@ -177,18 +241,29 @@ function siteHeader(opts = {}) {
       ${admin ? link('test-center', 'Quality & Test Center', '/test-center', 'clipboard', ' sh-admin', '<span class="sh-long">Quality &amp; </span>Test Center') : ''}
       ${link('profile', 'Profile', hrefFor('profile'), 'user')}
       <div class="sh-mobile-only">
-        ${user ? `<a class="sh-link" href="/advisor/account">${icon('user')}<span>Account (${esc(user.email || '')})</span></a>` : `<a class="sh-link" href="/advisor/signin">${icon('lock')}<span>Sign in</span></a>`}
+        ${user ? `<a class="sh-link" href="/advisor/account">${icon('user')}<span>Account (${esc(user.email || '')})</span></a><form class="sh-account-form sh-link-form" method="post" action="/advisor/signout"><button type="submit" class="sh-link">${icon('arrowLeft')}<span>Sign out</span></button></form>` : `<a class="sh-link" href="/advisor/signin">${icon('lock')}<span>Sign in</span></a>`}
       </div>
-    </nav>
-    <div class="sh-tools">
-      ${profile ? `<a class="sh-profile" href="${esc(hrefFor('profile'))}" title="Your travel profile: home ZIP, travelers and airport. Select to edit.">${icon('home')}<span class="sh-profile-text">Home ${esc(profile.homeZip)} · ${esc(profile.travelers)} travelers · ${esc(profile.airport)}</span><span class="sh-profile-short" aria-hidden="true">${esc(profile.airport)} · ${esc(profile.travelers)}</span></a>` : ''}
-      <span class="sh-desktop-only">${user
-    ? `<a class="sh-account" href="/advisor/account">Account</a> <form class="sh-account-form" method="post" action="/advisor/signout"><button type="submit">Sign out</button></form>`
-    : '<a class="sh-account" href="/advisor/signin">Sign in</a>'}</span>
-    </div>
-    <button class="sh-toggle" type="button" aria-expanded="false" aria-controls="site-nav"><span class="sh-burger" aria-hidden="true"></span>Menu</button>
-  </div>
+  </nav>
 </header>`;
+}
+
+/* ---------------- collapsible page sections ---------------- */
+
+/**
+ * One main page section that starts CLOSED with a one-line summary, so a page shows every
+ * feature at a glance. Native <details>: works without JavaScript.
+ *   id, iconName, title, summary (HTML, already escaped), pill (text), pillCls, open, body (HTML), cls
+ */
+function section({ id = '', iconName = 'list', title, summary = '', pill = '', pillCls = '', open = false, body = '', cls = '', attrs = '' }) {
+  return `<details class="ui-sec${cls ? ` ${esc(cls)}` : ''}"${id ? ` id="${esc(id)}"` : ''}${open ? ' open' : ''}${attrs ? ` ${attrs}` : ''}>
+    <summary><span class="ui-sec-ic" aria-hidden="true">${icon(iconName)}</span><span class="ui-sec-title"><h2>${esc(title)}</h2>${summary ? `<span class="ui-sec-sum">${summary}</span>` : ''}</span><span class="ui-sec-side">${pill !== '' && pill != null ? `<span class="ui-pill ${esc(pillCls)}">${esc(pill)}</span>` : ''}<span class="ui-sec-lbl"><span class="when-closed">Open</span><span class="when-open">Close</span></span></span></summary>
+    <div class="ui-sec-body">${body}</div>
+  </details>`;
+}
+
+/** "N sections, all closed · Open all · Close all" line above a page's sections. */
+function sectionsBar(scopeSel, count) {
+  return `<div class="ui-sec-bar"><span>${esc(count)} section${count === 1 ? '' : 's'} · select a title to open it</span><span class="ui-sec-bar-btns"><button type="button" class="ui-linkbtn" data-sections="${esc(scopeSel)}" data-sections-open="1">Open all</button><button type="button" class="ui-linkbtn" data-sections="${esc(scopeSel)}" data-sections-open="0">Close all</button></span></div>`;
 }
 
 function siteFooter() {
@@ -272,5 +347,5 @@ ${siteFooter()}
 }
 
 module.exports = {
-  esc, safeHttps, icon, ICONS, DESTINATIONS, siteHeader, siteFooter, headAssets, pageHero, mediaFigure, creditLine, pageDocument, activeFromRequest,
+  esc, safeHttps, icon, ICONS, DESTINATIONS, siteHeader, section, sectionsBar, displayName, siteFooter, headAssets, pageHero, mediaFigure, creditLine, pageDocument, activeFromRequest,
 };

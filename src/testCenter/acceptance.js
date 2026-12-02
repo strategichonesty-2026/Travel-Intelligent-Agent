@@ -18,6 +18,7 @@ const { CASES } = require('../acceptance/cases');
 const { runSuite, toReport } = require('../acceptance/runner');
 const { ingestReport } = require('./ingest');
 const { esc } = require('./render');
+const { icon } = require('../views/shell');
 
 const STATUS = {
   pass: { cls: 'st-pass', label: 'PASS' },
@@ -217,8 +218,10 @@ function renderAcceptanceSection(summary, opts = {}) {
     : `<div class="verdict no">Not accepted yet: ${view.livePass} of ${c.total} traveler tests have passed on live data${c.fail ? `; ${c.fail} failing` : ''}${c.blocked ? `; ${c.blocked} blocked by a provider` : ''}${c.notRun ? `; ${c.notRun} not run` : ''}.</div>`;
   return `
   <style>${ACCEPTANCE_CSS}</style>
-  <section class="panel" id="acceptance" aria-labelledby="acceptance-h">
-    <div class="tia-head"><h2 id="acceptance-h">Traveler acceptance tests (TIA-001 to TIA-012)</h2>
+  <details class="ui-sec" id="acceptance"${tstatus !== 'all' || tcat !== 'all' || tmode !== 'all' || q || running ? ' open' : ''}>
+    <summary><span class="ui-sec-ic" aria-hidden="true">${icon('users')}</span><span class="ui-sec-title"><h2 id="acceptance-h">Traveler acceptance tests (TIA-001 to TIA-012)</h2><span class="ui-sec-sum">${accepted ? 'Accepted: all 12 passed on live data' : `${view.livePass} of ${c.total} passed on live data`}${view.last ? ` · last run ${esc(fmt(view.last.executedAt))}` : ''}</span></span><span class="ui-sec-side"><span class="ui-pill ${accepted ? 'ok' : (c.fail ? 'bad' : 'warn')}">${view.livePass}/${c.total}</span><span class="ui-sec-lbl"><span class="when-closed">Open</span><span class="when-open">Close</span></span></span></summary>
+    <div class="ui-sec-body">
+    <div class="tia-head">
       ${admin && runAction ? `<form method="post" action="${esc(runAction)}" class="runall"><button type="submit"${running ? ' disabled' : ''}>Run all 12 again (live)</button></form>` : ''}</div>
     <p class="small muted">Each test sends a traveler's sentence to the running app, exactly like the home page does, and checks what comes back. LIVE means real travel providers answered; MOCKED means test stand-ins were used (GitHub checks). A provider that fails makes a test BLOCKED, never PASS.</p>
     ${running ? `<div class="notice" role="status">A live run is in progress (started ${esc(fmt(running.startedAt))}, ${esc(running.ids.length)} test(s)). This page refreshes when results are stored.</div>` : ''}
@@ -245,7 +248,8 @@ function renderAcceptanceSection(summary, opts = {}) {
       </form>
     </div>
     <div id="tia-rows">${rows.map((r) => renderRow(r, { admin, runAction })).join('') || '<p class="muted">No traveler test matches this filter.</p>'}</div>
-  </section>`;
+    </div>
+  </details>`;
 }
 
 /* ---------- running the suite on the server ---------- */

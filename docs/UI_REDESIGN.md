@@ -217,3 +217,12 @@ are recorded as BLOCKED, never as passed.
 - Overlap with open PR #7 (TIA-005 fix): this work avoided the lines PR #7 edits in
   `src/views/intelligenceViews.js` and `src/testCenter/acceptance.js`; the Test Center run button
   is restyled from `render.js` instead.
+
+## Layout update (approved 2026-12-02)
+
+Requested after the first live review:
+
+- **Menu:** two-row header. The main menu is horizontal on tablets and computers (it wraps if it must) and folds behind the Menu button only on phones (720px and narrower). The old "collapse to the menu on laptops" behavior is gone.
+- **Name and research base, top right:** the Advisor account name (or "Site owner" / "Guest"), with "Base: N travelers · from AIRPORT". Selecting it opens a small panel; the site owner can change travelers, airport and home ZIP there. It posts to the existing `POST /profile`, so the same admin rule applies. Others get a link to the Profile page.
+- **Everything starts closed:** every main section, table, card group and form is a collapsible section (`shell.section`) with a one-line summary and a count, plus Open all / Close all. Discover opens its results after you search, sort or page; Getaways opens results after a search; the camping filter opens the groups that have matches; Test Center sections open when a filter or search is used. Links to a section (for example `#ideas`) open it.
+- Tests: TC-REQ15-007 (new), updated TC-REQ15-005/006 and TC-TQC-003/004/012/015 to open the section first.

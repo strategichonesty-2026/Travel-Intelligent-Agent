@@ -228,6 +228,10 @@ const TEST_CASES = [
     'Proves the interactive parts of the redesign work in a real browser.',
     'The phone menu opens and closes, the destinations menu opens, the camping filter narrows the cards, details expand and collapse.',
     { automated: true }),
+  c('TC-REQ15-007', ['REQ-15'], 'Horizontal menu on tablet and desktop, name and research base top right, every main section starts closed', 'e2e',
+    'Proves the approved layout update: the menu stays horizontal except on phones, the research base can be changed from the header, and pages open with every section closed.',
+    'At 768 and 1280 px the menu links are visible with no Menu button; at 390 px only the Menu button shows. The header shows a name and "Base: N travelers · from AIRPORT"; saving the quick form changes the profile. On each page every main section is closed at load and Open all opens them.',
+    { automated: true }),
 
   // TQC-01 — section 19J, the Test Center's own acceptance checks
   ...[

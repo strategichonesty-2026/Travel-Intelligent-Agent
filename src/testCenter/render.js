@@ -249,9 +249,11 @@ function renderReadiness(summary) {
     ? '<div class="verdict ok">Release ready: every acceptance requirement passed and no test fails.</div>'
     : `<div class="verdict no">Not production-ready${r.reasons.length ? `: ${esc(r.reasons.join('; '))}` : ''}.</div>`;
   const cell = (label, value) => `<div class="rcell"><div class="rlabel">${esc(label)}</div><div class="rvalue">${value}</div></div>`;
-  return `
-  <section class="panel readiness" aria-labelledby="readiness-h">
-    <h2 id="readiness-h">Release readiness</h2>
+  return shell.section({
+    id: 'readiness', iconName: 'shield', title: 'Release readiness', cls: 'readiness',
+    summary: r.ready ? 'Release ready: every acceptance requirement passed and no test fails' : `Not production-ready${r.reasons.length ? `: ${esc(r.reasons.slice(0, 2).join('; '))}${r.reasons.length > 2 ? '…' : ''}` : ''}`,
+    pill: r.ready ? 'Ready' : 'Not ready', pillCls: r.ready ? 'ok' : 'bad',
+    body: `
     ${verdict}
     <div class="rgrid">
       ${cell('Acceptance completion', esc(r.acceptanceCompletion))}
@@ -264,7 +266,8 @@ function renderReadiness(summary) {
       ${cell('Latest deployment', r.latestDeployment ? `<span class="mono">${esc(shortCommit(r.latestDeployment.commit))}</span> <span class="small muted">since ${fmtDate(r.latestDeployment.seenAt)}</span>` : '<span class="muted">Not reported by the host</span>')}
     </div>
     <p class="small muted">${esc(summary.appliesTo)} Critical defects are counted from failing test cases on critical requirements; there is no separate defect tracker.</p>
-  </section>`;
+`,
+  });
 }
 
 function renderRuns(summary, admin) {
@@ -349,6 +352,8 @@ ${shell.headAssets()}
   .update { display:none; background:var(--teal); color:#fff; padding:8px 12px; border-radius:8px; margin-bottom:14px; }
   .update.show { display:block; }
   .tiles { display:grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap:10px; margin-bottom:14px; }
+  .ui-sec .tiles .tile { box-shadow:none; border:1px solid var(--border); }
+  .ui-sec h3.group:first-child { margin-top:0; }
   .tiles.tests .tile { border-top:4px solid var(--teal); }
   .tile { background:var(--card); border:0; border-radius:14px; padding:12px 14px; min-width:0; box-shadow:0 6px 18px rgba(18,63,75,.07); }
   .tv { font-family: var(--serif, Georgia, serif); font-size:1.6rem; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color: #123F4B; }
@@ -452,10 +457,15 @@ ${shell.pageHero({ eyebrow: admin ? 'Site owner only · signed in as admin' : 'S
     ${tile('Not run', c.notRun)}
     ${tile('Complete', `${c.completionPercent}%`)}
   </section>
+  ${shell.sectionsBar('#tc-sections', self.length ? 5 : 4)}
+  <div id="tc-sections">
   ${renderReadiness(summary)}
   ${acceptanceHtml}
-  <h3 class="group">All requirements</h3>
-  <div class="controls">
+  ${shell.section({
+    id: 'all-requirements', iconName: 'list', title: 'All requirements', open: filter !== 'all' || Boolean(q),
+    summary: `${c.passed} of ${c.total} passed${c.failed ? ` · ${c.failed} failing` : ''}${c.blocked ? ` · ${c.blocked} blocked` : ''}${c.notRun ? ` · ${c.notRun} not run` : ''}`,
+    pill: `${c.completionPercent}%`, pillCls: c.failed ? 'bad' : (c.completionPercent === 100 ? 'ok' : 'warn'),
+    body: `<div class="controls">
     <nav class="chips" aria-label="Filter requirements">
       ${FILTERS.map((f) => `<a class="chip-f${f.id === filter ? ' on' : ''}" href="${basePath}${qs({ filter: f.id })}">${esc(f.label)}</a>`).join('')}
     </nav>
@@ -471,10 +481,18 @@ ${shell.pageHero({ eyebrow: admin ? 'Site owner only · signed in as admin' : 'S
   <h3 class="group">Definition of Done acceptance requirements</h3>
   <div id="requirements">
     ${dod.map((r) => renderRequirement(r, summary, admin)).join('') || '<p class="muted">No requirement matches this filter.</p>'}
+  </div>`,
+  })}
+  ${self.length ? shell.section({
+    id: 'self-checks', iconName: 'clipboard', title: 'Test Center self-checks', open: filter !== 'all' || Boolean(q),
+    summary: `${self.length} checks of the Test Center itself (spec 19J)`, pill: String(self.length),
+    body: self.map((r) => renderRequirement(r, summary, admin)).join(''),
+  }) : ''}
+  ${shell.section({
+    id: 'run-history', iconName: 'clock', title: 'Test run history', summary: last ? `Last run ${esc(fmtDate(last.finishedAt, { compact: true }))}` : 'No runs recorded yet',
+    body: renderRuns(summary, admin),
+  })}
   </div>
-  ${self.length ? `<h3 class="group">Test Center self-checks (spec 19J)</h3>${self.map((r) => renderRequirement(r, summary, admin)).join('')}` : ''}
-  <h3 class="group">Test run history</h3>
-  <section class="panel">${renderRuns(summary, admin)}</section>
   <footer>
     Every status on this page is computed from stored test executions. Nothing is entered by hand: results come from the automated suite (<span class="mono">npm run test:report</span>, locally or in GitHub Actions) or from a documented manual verification with a reviewer and evidence. With no recorded execution a requirement shows NOT RUN.
   </footer>

@@ -38,6 +38,11 @@ async function openPage(viewport = { width: 1280, height: 900 }) {
   return { page, context };
 }
 
+// 2026-12: page sections start closed; the requirement rows live in the All requirements section.
+async function openRequirements(page) {
+  await page.click('#all-requirements > summary');
+}
+
 async function saveScreenshot(page, name) {
   const dir = process.env.TEST_CENTER_EVIDENCE_DIR;
   if (dir) await page.screenshot({ path: path.join(dir, `${name}.png`), fullPage: false });
@@ -63,6 +68,7 @@ test('[TQC-01][TC-TQC-003] Clicking a row expands its details directly underneat
   if (!browser) return blocked(t, `Chromium could not start: ${launchError}`);
   const { page, context } = await openPage();
   try {
+    await openRequirements(page);
     await page.click('#REQ-06 > summary');
     const isOpen = await page.$eval('#REQ-06', (d) => d.open);
     const summaryBox = await page.locator('#REQ-06 > summary').boundingBox();
@@ -87,6 +93,7 @@ test('[TQC-01][TC-TQC-004] Clicking again collapses it', async (t) => {
   if (!browser) return blocked(t, `Chromium could not start: ${launchError}`);
   const { page, context } = await openPage();
   try {
+    await openRequirements(page);
     await page.click('#REQ-06 > summary');
     const afterFirst = await page.$eval('#REQ-06', (d) => d.open);
     await page.click('#REQ-06 > summary');
@@ -108,6 +115,7 @@ test('[TQC-01][TC-TQC-012] The dashboard works on desktop and mobile', async (t)
   for (const [label, viewport] of Object.entries(sizes)) {
     const { page, context } = await openPage(viewport);
     try {
+      await openRequirements(page);
       const m = await page.evaluate(() => {
         const rows = [...document.querySelectorAll('details.req > summary')];
         return {
@@ -145,6 +153,7 @@ test('[TQC-01][TC-TQC-015] A new test execution updates the dashboard automatica
   if (!browser) return blocked(t, `Chromium could not start: ${launchError}`);
   const { page, context } = await openPage();
   try {
+    await openRequirements(page);
     const before = await page.getAttribute('body', 'data-latest-run');
     await page.click('#REQ-06 > summary');
     const up = await ingest(app.base, makeReport({ results: [{ name: '[TC-REQ06-001] TEST DATA result', file: 'test/sample.test.js', status: 'pass' }] }));

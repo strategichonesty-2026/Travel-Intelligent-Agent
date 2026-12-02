@@ -182,7 +182,7 @@ test('[REQ-15][TC-REQ15-004] every page fits phone, tablet and desktop widths wi
     assert.equal(r.status, 200, `${r.name} at ${r.width}`);
     assert.ok(r.scrollWidth <= r.width, `${r.name} at ${r.width}px scrolls sideways (${r.scrollWidth})`);
     assert.ok(r.headerVisible, `${r.name} at ${r.width}px shows the header`);
-    assert.ok(r.headerHeight <= 140, `${r.name} at ${r.width}px: compact header`);
+    assert.ok(r.headerHeight <= 160, `${r.name} at ${r.width}px: compact header`);
     assert.ok(r.h1 >= 1, `${r.name} has a page heading`);
   }
 });
@@ -203,6 +203,7 @@ test('[REQ-15][TC-REQ15-005] photos are honest: labeled, credited, lazy, with a 
   try {
     await page.goto(`${base}/?tab=colorado`);
     await page.waitForLoadState('load');
+    await page.click('#ideas > summary'); // sections start closed (2026-12)
     // Scroll the lazy card photo into view so the browser requests it; its request fails on purpose.
     await page.locator('.ui-card figure.ui-media').first().scrollIntoViewIfNeeded();
     await page.waitForSelector('.ui-card .ui-media.broken', { timeout: 5000 }).catch(() => {});
@@ -301,17 +302,20 @@ test('[REQ-15][TC-REQ15-006] menus, filters and expandable details work in a bro
       total: document.querySelectorAll('[data-filter-item]').length,
       label: document.querySelector('[data-filter-count]')?.textContent || '',
     }));
+    got.sectionsClosedAtStart = await s.page.evaluate(() => [...document.querySelectorAll('details.ui-sec')].every((d) => !d.open));
+    await s.page.click('#camp-filter > summary');
     got.filterPanelShown = await s.page.locator('[data-filter-panel]').isVisible();
     got.atStart = await counts();
     await s.page.locator('label.ui-chip:has(input[data-filter="qualified"])').click();
     got.qualifiedOnly = await counts();
+    got.rankedOpenedByFilter = await s.page.evaluate(() => document.getElementById('ranked').open);
     got.qualifiedExpected = campgroundService.getQualifiedFavorites().length;
     await s.page.click('[data-filter-reset]');
     await s.page.fill('[data-filter="text"]', 'Shell Lake');
     got.textFilter = await counts();
     await s.page.click('[data-filter-reset]');
     got.afterReset = await counts();
-    const why = s.page.locator('.camp-card details').first();
+    const why = s.page.locator('#ranked .camp-card details').first();
     await why.locator('summary').click();
     got.cardDetailsOpen = await why.evaluate((d) => d.open);
     await saveScreenshot(s.page, 'TC-REQ15-006__camping-details-open');
@@ -326,6 +330,8 @@ test('[REQ-15][TC-REQ15-006] menus, filters and expandable details work in a bro
   assert.equal(got.phoneCurrentLink, 'Camping');
   assert.ok(got.phoneScrollWidth <= 390);
   assert.equal(got.phoneMenuClosed, 'false');
+  assert.ok(got.sectionsClosedAtStart, 'camping sections start closed');
+  assert.ok(got.rankedOpenedByFilter, 'a filter opens the groups that have matches');
   assert.ok(got.destinationsOpen);
   assert.equal(got.destinationLinks, 6);
   assert.ok(got.destinationsClosedByEscape);
@@ -338,5 +344,86 @@ test('[REQ-15][TC-REQ15-006] menus, filters and expandable details work in a bro
   assert.ok(got.textFilter.visible >= 1 && got.textFilter.visible < got.textFilter.total);
   assert.equal(got.afterReset.visible, got.afterReset.total);
   assert.ok(got.cardDetailsOpen);
+  assert.equal(got.scriptErrors, 0);
+});
+
+test('[REQ-15][TC-REQ15-007] horizontal menu except on phones, name and research base top right, every main section starts closed (browser)', async (t) => {
+  if (!browser) return blocked(t, `Chromium could not start: ${launchError}`);
+  const got = { menu: {}, sections: {} };
+  // Menu: horizontal on tablet and desktop, folded behind the Menu button only on phones.
+  for (const width of [390, 768, 1280]) {
+    const s = await newPage({ width, height: 900 });
+    try {
+      await s.page.goto(`${base}/?tab=discover`);
+      got.menu[width] = await s.page.evaluate(() => {
+        const links = [...document.querySelectorAll('#site-nav > .sh-link, #site-nav > .sh-dd')].filter((l) => l.getBoundingClientRect().height > 0);
+        const toggle = document.querySelector('.sh-toggle');
+        return {
+          visibleLinks: links.length,
+          menuRows: new Set(links.map((l) => Math.round(l.getBoundingClientRect().top))).size,
+          menuButtonShown: toggle.getBoundingClientRect().width > 0,
+          name: document.querySelector('.sh-who-name')?.textContent.trim() || '',
+          nameShown: (document.querySelector('.sh-who-name')?.getBoundingClientRect().width || 0) > 0,
+          base: document.querySelector('.sh-who-base')?.textContent.trim() || '',
+          short: document.querySelector('.sh-who-short')?.textContent.trim() || '',
+        };
+      });
+      if (width !== 390) await saveScreenshot(s.page, `TC-REQ15-007__header-${width}px`);
+    } finally {
+      await s.context.close();
+    }
+  }
+  // Every main section starts closed; "Open all" opens them.
+  const pages = [['discover', '/?tab=discover'], ['camping', '/?tab=camping'], ['getaways', '/?tab=getaways'], ['colorado', '/?tab=colorado'], ['cruise', '/?tab=cruise'], ['profile', '/?tab=profile'], ['trips', '/advisor/trips'], ['test-center', '/test-center']];
+  const s = await newPage({ width: 1280, height: 900 });
+  try {
+    for (const [name, url] of pages) {
+      await s.page.goto(`${base}${url}`);
+      got.sections[name] = await s.page.evaluate(() => {
+        const secs = [...document.querySelectorAll('details.ui-sec')].filter((d) => !d.hidden);
+        return { sections: secs.length, openAtLoad: secs.filter((d) => d.open).length, everyHasSummaryLine: secs.every((d) => d.querySelector(':scope > summary h2')?.textContent.trim()) };
+      });
+      if (name === 'discover' || name === 'test-center') await saveScreenshot(s.page, `TC-REQ15-007__${name}-closed`);
+    }
+    await s.page.goto(`${base}/?tab=camping`);
+    await s.page.click('[data-sections][data-sections-open="1"]');
+    got.campingAfterOpenAll = await s.page.evaluate(() => [...document.querySelectorAll('details.ui-sec')].filter((d) => !d.hidden && !d.open).length);
+    // The research base quick form posts the existing profile fields to the existing POST /profile.
+    let posted = null;
+    await s.page.route('**/profile', (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      posted = Object.fromEntries(new URLSearchParams(route.request().postData() || ''));
+      return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>TEST DATA saved</title>' });
+    });
+    await s.page.click('.sh-who > summary');
+    got.quickFormShown = await s.page.locator('.sh-who-form').isVisible();
+    await s.page.fill('.sh-who-form input[name="travelers"]', '3');
+    await s.page.click('.sh-who-form button[type="submit"]');
+    await s.page.waitForLoadState('load');
+    got.quickFormPosted = posted;
+    got.scriptErrors = s.errors.length;
+  } finally {
+    await s.context.close();
+  }
+  recordActual(t, got);
+  assert.equal(got.menu[390].menuButtonShown, true, 'phones use the Menu button');
+  assert.equal(got.menu[390].visibleLinks, 0, 'phone menu is folded at start');
+  for (const w of [768, 1280]) {
+    assert.equal(got.menu[w].menuButtonShown, false, `${w}px: no Menu button`);
+    assert.ok(got.menu[w].visibleLinks >= 8, `${w}px: the menu links are shown in the header`);
+    assert.ok(got.menu[w].menuRows <= 2, `${w}px: horizontal menu`);
+    assert.ok(got.menu[w].name && got.menu[w].nameShown, `${w}px: a name is shown top right`);
+    assert.match(got.menu[w].base, /^Base: \d+ travelers? · from [A-Z]{3}$/);
+  }
+  assert.match(got.menu[390].short, /^\d+ · [A-Z]{3}$/);
+  for (const [name, r] of Object.entries(got.sections)) {
+    assert.ok(r.sections >= 1, `${name} has collapsible sections`);
+    assert.equal(r.openAtLoad, 0, `${name}: every section closed at load`);
+    assert.ok(r.everyHasSummaryLine, `${name}: every section has a title`);
+  }
+  assert.equal(got.campingAfterOpenAll, 0, 'Open all opens every section');
+  assert.ok(got.quickFormShown);
+  assert.equal(got.quickFormPosted?.travelers, '3');
+  assert.ok(got.quickFormPosted && 'airport' in got.quickFormPosted && 'homeZip' in got.quickFormPosted);
   assert.equal(got.scriptErrors, 0);
 });

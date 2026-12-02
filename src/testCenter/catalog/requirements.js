@@ -245,6 +245,7 @@ const REQUIREMENTS = [
       'Pages work at phone, tablet and desktop widths without sideways scrolling, and the phone menu does not scroll sideways.',
       'Photos are real, attributed and labeled; a destination photo is never shown as a specific hotel, resort, ship or campground; a missing photo shows a designed fallback.',
       'Expand and collapse, the phone menu, the destinations menu and the in-page filters work with a mouse, touch and keyboard.',
+      'Layout update (approved 2026-12-02): the main menu is horizontal on tablets and computers and folds behind a Menu button only on phones; the top right shows a name and the research base (travelers and airport), which the site owner can change from there; every main section, table, card group and form starts closed with a one-line summary.',
     ],
     priority: 'high',
     module: 'UI redesign (2026-12)',
