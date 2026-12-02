@@ -181,7 +181,7 @@ function siteHeader(opts = {}) {
       </div>
     </nav>
     <div class="sh-tools">
-      ${profile ? `<a class="sh-profile" href="${esc(hrefFor('profile'))}" title="Your travel profile: home ZIP, travelers and airport. Select to edit.">${icon('home')}<span class="sh-profile-text">Home ${esc(profile.homeZip)} · ${esc(profile.travelers)} travelers · ${esc(profile.airport)}</span><span class="sh-profile-short">${esc(profile.airport)} · ${esc(profile.travelers)}</span></a>` : ''}
+      ${profile ? `<a class="sh-profile" href="${esc(hrefFor('profile'))}" title="Your travel profile: home ZIP, travelers and airport. Select to edit.">${icon('home')}<span class="sh-profile-text">Home ${esc(profile.homeZip)} · ${esc(profile.travelers)} travelers · ${esc(profile.airport)}</span><span class="sh-profile-short" aria-hidden="true">${esc(profile.airport)} · ${esc(profile.travelers)}</span></a>` : ''}
       <span class="sh-desktop-only">${user
     ? `<a class="sh-account" href="/advisor/account">Account</a> <form class="sh-account-form" method="post" action="/advisor/signout"><button type="submit">Sign out</button></form>`
     : '<a class="sh-account" href="/advisor/signin">Sign in</a>'}</span>

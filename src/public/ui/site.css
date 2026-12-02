@@ -61,13 +61,13 @@ body.ui :focus-visible { outline: 3px solid #E9A23B; outline-offset: 2px; }
 .sh-brand { display: inline-flex; align-items: center; gap: 8px; font-family: var(--serif); font-weight: 700; font-size: 1.08rem; color: var(--ocean) !important; text-decoration: none; white-space: nowrap; }
 .sh-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--ocean); color: #fff; font-size: .95rem; }
 .sh-mark .ic { width: 18px; height: 18px; }
-.sh-nav { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; justify-content: center; }
+.sh-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; justify-content: center; } /* wraps rather than overflowing; site.js then switches to the menu */
 .sh-link, .sh-dd > summary { display: inline-flex; align-items: center; gap: 6px; padding: 8px 11px; border-radius: 999px; color: var(--ink-2) !important; text-decoration: none; font-size: .92rem; font-weight: 600; white-space: nowrap; cursor: pointer; list-style: none; border: 0; background: none; font-family: inherit; }
 .sh-dd > summary::-webkit-details-marker { display: none; }
 .sh-link:hover, .sh-dd > summary:hover { background: var(--sand-2); color: var(--ink) !important; }
 .sh-link[aria-current="page"], .sh-dd.is-current > summary { background: var(--ocean); color: #fff !important; }
 .sh-link.sh-admin { color: var(--coral-btn) !important; }
-@media (min-width: 1241px) and (max-width: 1439px) { .sh-long { display: none; } }
+@media (min-width: 1241px) { .sh-long { display: none; } .sh-link, .sh-dd > summary { padding: 8px 9px; } }
 .sh-link.sh-admin[aria-current="page"] { background: var(--coral-btn); color: #fff !important; }
 .sh-dd { position: relative; }
 .sh-dd > summary .chev { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform .15s; }
@@ -92,11 +92,9 @@ body.ui :focus-visible { outline: 3px solid #E9A23B; outline-offset: 2px; }
 @media (min-width: 1241px) {
   .sh-nav > .sh-link > .ic, .sh-dd > summary > .ic { display: none; } /* text-only links on wide screens */
 }
-.sh-profile-short { display: none; }
-@media (max-width: 1439px) {
-  .sh-profile .sh-profile-text { display: none; }
-  .sh-profile .sh-profile-short { display: inline; }
-}
+/* The chip shows the short form; the full text stays for screen readers (and the title tooltip). */
+.sh-profile .sh-profile-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sh-profile .sh-profile-short { display: inline; }
 @media (max-width: 1240px) {
   .sh-inner { flex-wrap: wrap; }
   .sh-toggle { display: inline-flex; }
@@ -111,6 +109,17 @@ body.ui :focus-visible { outline: 3px solid #E9A23B; outline-offset: 2px; }
   .sh-mobile-only { display: block; }
   .sh-desktop-only { display: none; }
 }
+/* Same compact menu on wider screens when the links do not fit on one line (larger system fonts,
+   zoom, the extra owner link). site.js adds .sh-collapsed after measuring. */
+.site-header.sh-collapsed .sh-inner { flex-wrap: wrap; }
+.site-header.sh-collapsed .sh-toggle { display: inline-flex; order: 3; }
+.site-header.sh-collapsed .sh-tools { order: 2; }
+.site-header.sh-collapsed .sh-nav { order: 4; flex: 1 0 100%; display: none; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 2px; padding: 8px 0 12px; border-top: 1px solid var(--sand); margin-top: 6px; max-height: calc(100vh - 80px); overflow-y: auto; }
+.site-header.sh-collapsed.is-open .sh-nav { display: flex; }
+.site-header.sh-collapsed .sh-link, .site-header.sh-collapsed .sh-dd > summary { padding: 12px 14px; font-size: 1rem; border-radius: 12px; justify-content: space-between; }
+.site-header.sh-collapsed .sh-dd-menu { position: static; transform: none; box-shadow: none; border: 0; padding: 0 0 4px 12px; min-width: 0; }
+.site-header.sh-collapsed .sh-mobile-only { display: block; }
+.site-header.sh-collapsed .sh-desktop-only { display: none; }
 @media (max-width: 520px) {
   .sh-brand-text { font-size: .98rem; }
   .sh-account { display: none; }

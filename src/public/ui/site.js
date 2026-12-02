@@ -17,6 +17,23 @@
     });
   }
 
+  /* Wide screens: if the links do not fit on one line (big system font, zoom), use the menu */
+  var inner = header && header.querySelector('.sh-inner');
+  var nav = header && header.querySelector('.sh-nav');
+  function fitHeader() {
+    if (!inner || !nav) return;
+    header.classList.remove('sh-collapsed');
+    if (window.innerWidth <= 1240) return; // the stylesheet already shows the menu
+    var links = Array.prototype.filter.call(nav.querySelectorAll(':scope > .sh-link, :scope > .sh-dd'), function (l) { return l.offsetParent !== null; });
+    var wrapped = links.length > 1 && links[links.length - 1].getBoundingClientRect().top >= links[0].getBoundingClientRect().bottom - 2;
+    if (wrapped || inner.scrollWidth > inner.clientWidth + 1 || root.scrollWidth > root.clientWidth + 1) {
+      header.classList.add('sh-collapsed');
+    }
+  }
+  fitHeader();
+  window.addEventListener('resize', fitHeader);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeader);
+
   /* Destinations menu: close on outside click or Escape */
   var menus = document.querySelectorAll('.sh-dd');
   document.addEventListener('click', function (e) {
