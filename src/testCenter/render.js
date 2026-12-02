@@ -421,6 +421,8 @@ ${shell.headAssets()}
     .when { min-width:40px; font-size:.75rem; }
     .tc-id { display:none; }
   }
+  body.page-test-center form.runall button, body.page-test-center form.runf button { background:#B05535; border-color:#B05535; color:#fff; border-radius:999px; font-weight:700; padding:8px 18px; }
+  body.page-test-center form.runall button:disabled { opacity:.6; cursor:progress; }
 </style>
 </head>
 <body class="ui page-test-center" data-latest-run="${esc(summary.latestRunId || '')}" data-poll-ms="${Number(pollMs) || 30000}" data-status-url="/api/test-center/status">

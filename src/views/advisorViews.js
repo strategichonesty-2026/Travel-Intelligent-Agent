@@ -157,7 +157,7 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
 }
 
 function tripTile(t) {
-  return `<a class="trip-tile" href="/advisor/trips/${esc(t.id)}">${t.heroImage ? `<img src="${esc(t.heroImage)}" alt="" loading="lazy">` : '<div class="tile-ph"></div>'}<span><strong>${esc(t.title)}</strong><small>${esc(t.summary || '')}</small></span></a>`;
+  return `<a class="trip-tile" href="/advisor/trips/${esc(t.id)}">${t.heroImage ? `<img src="${esc(t.heroImage)}" alt="" loading="lazy">` : '<div class="tile-ph" aria-hidden="true"></div>'}<span><strong>${esc(t.title)}</strong><small>${esc(t.summary || '')}</small><em class="tile-open">Open trip →</em></span></a>`;
 }
 
 /* ---------------- dashboard ---------------- */
@@ -455,12 +455,15 @@ function authPage({ mode, error = null, user = null, email = '' }) {
 }
 
 function accountPage({ user, plan, usage, trips, history, plans }) {
-  const body = `<main class="narrow wide"><h1>My trips</h1>
-  <section class="panel-block"><h3>Plan: ${esc(plan.name)}</h3><p>${esc(usage.used)} of ${esc(plan.tripPlansPerMonth)} trip plans used this month · up to ${esc(plan.savedTrips)} saved trips.</p>
+  const shell = require('./shell');
+  const body = `<main>
+  ${shell.pageHero({ eyebrow: 'My Trips', title: 'My trips', lede: 'Your plan, saved trips and search history.', theme: 'theme-ocean', size: 'compact', iconName: 'heart', actions: '<a class="ui-btn ui-btn-primary" href="/advisor">Plan a new trip</a>' })}
+  <div class="ui-page">
+  <section class="panel-block ui-panel"><h3>Plan: ${esc(plan.name)}</h3><p>${esc(usage.used)} of ${esc(plan.tripPlansPerMonth)} trip plans used this month · up to ${esc(plan.savedTrips)} saved trips.</p>
   <p class="muted small">Plans: ${Object.values(plans).filter((p) => p.active).map((p) => `${esc(p.name)} ${p.priceMonthlyUsd ? `$${esc(p.priceMonthlyUsd.toFixed(2))}/month` : 'free'}`).join(' · ')}. Online payment is not available yet — contact us to upgrade.</p></section>
-  <section><h2>Saved and recent trips</h2>${trips.length ? `<div class="trip-tiles">${trips.map(tripTile).join('')}</div>` : '<p>No trips yet. <a href="/advisor">Plan one</a>.</p>'}</section>
-  <section><h2>Search history</h2>${history.length ? `<ul>${history.map((h) => `<li><a href="/advisor/trips/${esc(h.tripId)}">${esc(h.text)}</a> <span class="muted small">${esc(h.at.slice(0, 10))}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing yet.</p>'}</section>
-  <p class="muted small">Signed in as ${esc(user.email)}.</p></main>`;
+  <section class="ui-section"><h2>Saved and recent trips</h2>${trips.length ? `<div class="trip-tiles">${trips.map(tripTile).join('')}</div>` : '<div class="ui-empty"><p>No trips yet. <a href="/advisor">Plan one</a>.</p></div>'}</section>
+  <section class="ui-section"><h2>Search history</h2>${history.length ? `<ul class="history-list">${history.map((h) => `<li><a href="/advisor/trips/${esc(h.tripId)}">${esc(h.text)}</a> <span class="muted small">${esc(h.at.slice(0, 10))}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing yet.</p>'}</section>
+  <p class="muted small">Signed in as ${esc(user.email)}.</p></div></main>`;
   return layout({ title: 'My trips', body, user, active: 'account' });
 }
 
@@ -492,11 +495,15 @@ function adminPage({ month, ai, errors, counts, feedback, observations, options,
 }
 
 function tripsPage({ user, trips, history }) {
-  const body = `<main class="narrow wide"><h1>My trips</h1>
-  ${!user ? '<p class="muted">These are the trips planned in this browser. <a href="/advisor/signup">Create a free account</a> to keep them on any device and to save and share them.</p>' : ''}
-  <section>${trips.length ? `<div class="trip-tiles">${trips.map(tripTile).join('')}</div>` : '<p>No trips yet. <a href="/">Plan one</a>.</p>'}</section>
-  ${history.length ? `<section><h2>Recent searches</h2><ul>${history.map((h) => `<li><a href="/advisor/trips/${esc(h.tripId)}">${esc(h.text)}</a> <span class="muted small">${esc(h.at.slice(0, 10))}</span></li>`).join('')}</ul></section>` : ''}
-  </main>`;
+  const shell = require('./shell');
+  const body = `<main>
+  ${shell.pageHero({ eyebrow: 'My Trips', title: 'Your trips', lede: user ? 'Every trip you planned, saved and searched, in one place.' : 'Trips planned in this browser.', theme: 'theme-ocean', size: 'compact', iconName: 'heart', actions: '<a class="ui-btn ui-btn-primary" href="/">Plan a new trip</a>' })}
+  <div class="ui-page">
+  ${!user ? '<div class="ui-notice"><p class="muted">These are the trips planned in this browser. <a href="/advisor/signup">Create a free account</a> to keep them on any device and to save and share them.</p></div>' : ''}
+  <section class="ui-section"><div class="ui-section-head"><h2>Trips</h2><p class="ui-muted">${trips.length} trip${trips.length === 1 ? '' : 's'}</p></div>
+  ${trips.length ? `<div class="trip-tiles">${trips.map(tripTile).join('')}</div>` : '<div class="ui-empty"><p>No trips yet. <a href="/">Plan one</a>.</p></div>'}</section>
+  ${history.length ? `<section class="ui-section"><h2>Recent searches</h2><ul class="history-list">${history.map((h) => `<li><a href="/advisor/trips/${esc(h.tripId)}">${esc(h.text)}</a> <span class="muted small">${esc(h.at.slice(0, 10))}</span></li>`).join('')}</ul></section>` : ''}
+  </div></main>`;
   return layout({ title: 'My trips', body, user, active: 'trips' });
 }
 

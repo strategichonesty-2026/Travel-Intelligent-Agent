@@ -90,11 +90,16 @@ button { font: inherit; cursor: pointer; }
 .example-list { display: grid; gap: 10px; }
 .example { text-align: left; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 14px; color: var(--ink-soft); }
 .example:hover { border-color: var(--coral); color: var(--ink); }
-.trip-tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-.trip-tile { display: grid; background: var(--paper); border-radius: 14px; overflow: hidden; text-decoration: none; color: var(--ink); box-shadow: var(--shadow); }
-.trip-tile img, .tile-ph { height: 120px; width: 100%; object-fit: cover; background: linear-gradient(135deg, var(--ocean), #2a8aa0); }
-.trip-tile span { display: grid; padding: 10px 12px; gap: 2px; }
-.trip-tile small { color: var(--muted); }
+.trip-tiles { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.trip-tile { display: grid; grid-template-rows: auto 1fr; background: #fff; border-radius: 20px; overflow: hidden; text-decoration: none; color: var(--ink); box-shadow: var(--shadow); transition: box-shadow .15s, transform .15s; }
+.trip-tile:hover { transform: translateY(-2px); }
+.trip-tile img, .tile-ph { height: 150px; width: 100%; object-fit: cover; background: linear-gradient(160deg, #1B5666, #123F4B 55%, #0C2A33); }
+.trip-tile span { display: grid; align-content: start; padding: 14px 16px 16px; gap: 4px; }
+.trip-tile strong { font-family: var(--serif); font-size: 1.12rem; line-height: 1.25; }
+.trip-tile small { color: var(--muted); overflow-wrap: anywhere; }
+.trip-tile .tile-open { font-style: normal; font-weight: 700; font-size: .85rem; color: #123F4B; margin-top: 6px; }
+.history-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.history-list li { background: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); overflow-wrap: anywhere; }
 
 /* dashboard */
 .dash-hero { position: relative; min-height: 340px; display: grid; align-items: end; color: #fff; overflow: hidden; }
@@ -136,7 +141,7 @@ button { font: inherit; cursor: pointer; }
 .two-col { display: grid; gap: 8px 22px; }
 .two-col ul { margin: 0; padding-left: 18px; }
 .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
-details summary { cursor: pointer; color: var(--ink-soft); font-weight: 600; margin-top: 6px; }
+main details summary { cursor: pointer; color: var(--ink-soft); font-weight: 600; margin-top: 6px; }
 
 .badge { display: inline-block; font-size: .7rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; text-transform: uppercase; letter-spacing: .04em; vertical-align: middle; white-space: nowrap; }
 .st-verified_live { background: #dcf3e6; color: var(--green); }
