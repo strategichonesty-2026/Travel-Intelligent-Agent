@@ -8,6 +8,8 @@ const { ingestReport, recordDeployment, IngestError } = require('./ingest');
 const { buildSummary, SCOPES } = require('./summary');
 const { renderPage, FILTERS } = require('./render');
 const { isAdmin, requireAdmin, requireIngest } = require('./access');
+const { requireSameOrigin } = require('../middleware/adminAuth');
+const { renderAcceptanceSection, createAcceptanceRunner, STATUS_FILTERS, MODE_FILTERS } = require('./acceptance');
 
 const CLIENT_JS = fs.readFileSync(path.join(__dirname, 'assets', 'testCenter.client.js'), 'utf8');
 const REPORT_CONTENT_TYPES = ['application/json', 'application/vnd.tia-test-report+json'];
@@ -68,6 +70,8 @@ function createTestCenterRouter(options = {}) {
   }
 
   const router = express.Router();
+  const acceptance = createAcceptanceRunner({ store, env });
+  const runLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 6, standardHeaders: 'draft-8', legacyHeaders: false });
   const ingestLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
   const readLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false });
 
@@ -82,9 +86,21 @@ function createTestCenterRouter(options = {}) {
       const filter = FILTERS.some((f) => f.id === req.query.filter) ? req.query.filter : 'all';
       const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 80) : '';
       const summary = buildSummary(store, { scope, env });
+      const basePath = adminView ? '/test-center/admin' : '/test-center';
+      const pick = (v, allowed) => (allowed.includes(v) ? v : 'all');
+      const acceptanceHtml = renderAcceptanceSection(summary, {
+        admin: adminView,
+        basePath,
+        q,
+        tstatus: pick(req.query.tstatus, STATUS_FILTERS.map((f) => f[0])),
+        tmode: pick(req.query.tmode, MODE_FILTERS.map((f) => f[0])),
+        tcat: typeof req.query.tcat === 'string' ? req.query.tcat.slice(0, 60) : 'all',
+        running: acceptance.state.running,
+        runAction: adminView ? '/test-center/admin/acceptance/run' : null,
+      });
       res.set('Cache-Control', 'no-store');
       return res.send(renderPage(summary, {
-        admin: adminView, filter, q, storage, pollMs, basePath: adminView ? '/test-center/admin' : '/test-center',
+        admin: adminView, filter, q, storage, pollMs, basePath, acceptanceHtml,
       }));
     };
   }
@@ -110,6 +126,20 @@ function createTestCenterRouter(options = {}) {
     if (ev.text) return res.type('text/plain').send(ev.text);
     if (ev.url) return res.redirect(ev.url);
     return res.status(404).type('text/plain').send('Evidence has no content.');
+  });
+
+  // Admin: run the traveler acceptance tests (all, or one) against this app with live providers.
+  router.post('/test-center/admin/acceptance/run', runLimiter, requireAdmin, requireSameOrigin, async (req, res) => {
+    if (storage.error) return unavailable(res);
+    const id = typeof req.body?.case === 'string' && /^TIA-\d{3}$/.test(req.body.case) ? req.body.case : null;
+    const out = await acceptance.start({
+      baseUrl: `http://127.0.0.1:${req.socket.localPort}`,
+      token: req.app.locals.acceptanceToken,
+      ids: id ? [id] : null,
+      trigger: id ? `admin re-run of ${id}` : 'admin re-run of all 12',
+    });
+    if (!out.started) return res.status(409).type('text/plain').send(out.reason);
+    return res.redirect(303, `/test-center/admin${id ? `#acc-${id}` : '#acceptance'}`);
   });
 
   router.get('/api/test-center/status', readLimiter, (req, res) => {
@@ -149,7 +179,7 @@ function createTestCenterRouter(options = {}) {
     },
   );
 
-  router.testCenter = { store, storage };
+  router.testCenter = { store, storage, acceptance };
   return router;
 }
 

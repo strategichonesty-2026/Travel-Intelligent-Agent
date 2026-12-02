@@ -18,7 +18,7 @@ async function getShortRangeForecast(lat, lon) {
  * Historical daily data for the same calendar dates in prior years, used as a proxy for
  * "typical" seasonal conditions when the travel date is too far out for a forecast.
  */
-async function getHistoricalAverage(lat, lon, { startDate, endDate, yearsBack = 5 }) {
+async function getHistoricalAverage(lat, lon, { startDate, endDate, yearsBack = 5, fetchImpl = fetch }) {
   const target = new Date(startDate);
   const years = Array.from({ length: yearsBack }, (_, i) => target.getUTCFullYear() - (i + 1));
   const mmdd = (d) => `${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
@@ -28,7 +28,7 @@ async function getHistoricalAverage(lat, lon, { startDate, endDate, yearsBack = 
       const start = new Date(Date.UTC(year, target.getUTCMonth(), target.getUTCDate()));
       const end = endDate ? new Date(Date.UTC(year, new Date(endDate).getUTCMonth(), new Date(endDate).getUTCDate())) : start;
       const url = `${ARCHIVE_BASE}?latitude=${lat}&longitude=${lon}&start_date=${year}-${mmdd(start)}&end_date=${year}-${mmdd(end)}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto`;
-      const res = await fetch(url);
+      const res = await fetchImpl(url);
       if (!res.ok) return null;
       return res.json();
     }),

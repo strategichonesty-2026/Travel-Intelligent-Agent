@@ -19,6 +19,9 @@ const DASHBOARD_TABS = [
 ];
 
 const EXAMPLES = [
+  'Find a quiet waterfront cabin within 90 minutes of Minneapolis for two adults, under $200 per night, in July.',
+  'Compare Cancun, Florida and a Caribbean cruise for two adults in January, with a total budget of $2,000.',
+  'Plan a five-day Colorado road trip for two adults with scenic drives, mountain views and hiking.',
   'We are two adults from Minneapolis. Find a warm beach vacation in January. Our total budget is $2,000. We enjoy spicy food, beautiful beaches and relaxation. We prefer ocean-view or balcony accommodation. We are open to cruises and all-inclusive resorts.',
   'Family of four from Chicago, 5 nights in March, about $1,000 per person, beach hotel with a pool.',
   'Couple from Minneapolis, first cruise, January 2027 weeks 2 or 3, around $1,500 total, Bahamas or Mexico.',
@@ -63,11 +66,13 @@ function layout({ title, body, user, active = '', bodyClass = '' }) {
 </head>
 <body class="${esc(bodyClass)}">
 <header class="topbar">
-  <a class="brand" href="/advisor"><span class="brand-mark" aria-hidden="true">✦</span> <span class="brand-text">Travel Intelligence Agent</span></a>
-  <nav class="topnav" aria-label="Account">
-    ${user ? `<a href="/advisor/account" class="${active === 'account' ? 'on' : ''}">My trips</a>
-    <form method="post" action="/advisor/signout" class="inline"><button class="linkish" type="submit">Sign out</button></form>`
-    : `<a href="/advisor/signin">Sign in</a><a class="btn-small" href="/advisor/signup">Create account</a>`}
+  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">✦</span> <span class="brand-text">Travel Intelligence Agent</span></a>
+  <nav class="topnav" aria-label="Main">
+    <a href="/" class="${active === 'home' ? 'on' : ''}">Home</a>
+    <a href="/advisor/trips" class="${active === 'trips' || active === 'account' ? 'on' : ''}">My trips</a>
+    <a href="/test-center" class="nav-qtc">Quality &amp; Test Center</a>
+    ${user ? `<a href="/advisor/account" class="nav-signin">Account</a><form method="post" action="/advisor/signout" class="inline"><button class="linkish" type="submit">Sign out</button></form>`
+    : '<a href="/advisor/signin" class="nav-signin">Sign in</a>'}
   </nav>
 </header>
 ${body}
@@ -112,7 +117,7 @@ function gallery(option, { max = 6 } = {}) {
 
 /* ---------------- landing ---------------- */
 
-function landingPage({ user, heroImage, recent = [], saved = [], questions = [], draft = '', error = null, usage = null }) {
+function landingPage({ user, heroImage, recent = [], saved = [], questions = [], draft = '', error = null, usage = null, categories = null, action = '/plan', notice = null }) {
   const hero = heroImage
     ? `<div class="hero-photo">${imageFigure(heroImage, { size: 'hero', eager: true })}</div>`
     : '<div class="hero-photo hero-gradient" aria-hidden="true"></div>';
@@ -122,17 +127,23 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
     ${hero}
     <div class="hero-copy">
       <p class="eyebrow">Your personal AI travel advisor</p>
-      <h1>Tell us the vacation you want.<br>We'll research it, price it and recommend the best one.</h1>
-      <p class="lede">Destinations, flights, cruises, resorts and hotels — compared side by side with the complete cost for your whole group, and every price clearly marked as verified, advertised or estimated.</p>
-      <form class="ask" method="post" action="/advisor/plan">
+      <h1>Where would you like to go?<br>Tell us in your own words.</h1>
+      <p class="lede">Beach weeks, cruises, cabins, camping weekends or road trips. We read your request, pick the right kind of trip, research it and show the complete cost, with every price marked as verified, advertised or estimated.</p>
+      <form class="ask" method="post" action="${esc(action)}">
         <label for="request" class="sr-only">Describe your trip</label>
         <textarea id="request" name="request" rows="4" maxlength="2000" required placeholder="e.g. Two adults from Minneapolis, warm beach trip in January, $2,000 total, love spicy food, ocean-view or balcony room, open to cruises and all-inclusive resorts.">${esc(draft)}</textarea>
+        ${notice ? `<p class="clarify" role="status">${esc(notice)}</p>` : ''}
         ${questions.length ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul><p>Add it to your request above and press the button again.</p></div>` : ''}
         ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
-        <div class="ask-row"><button type="submit" class="btn-primary">Plan my trip</button>${usage ? `<span class="muted small">${esc(usage)}</span>` : ''}</div>
+        <div class="ask-row"><button type="submit" class="btn-primary">Plan My Trip</button>${usage ? `<span class="muted small">${esc(usage)}</span>` : ''}</div>
       </form>
     </div>
   </section>
+  ${categories ? `<section class="categories" aria-labelledby="cat-h">
+    <h2 id="cat-h">Or browse a kind of trip</h2>
+    <div class="cat-grid">${categories.map((c) => `<a class="cat-card" href="/?tab=${esc(c.id)}"><strong>${esc(c.label)}</strong><span>${esc(c.blurb)}</span></a>`).join('')}</div>
+    <p class="muted small">Looking for the deal desk table? It is under <a href="/?tab=discover">Discover deals</a>.</p>
+  </section>` : ''}
   <section class="how">
     <div><h3>1 · Ask in your own words</h3><p>No long forms. We pick out where you leave from, dates, travelers, budget and what you love.</p></div>
     <div><h3>2 · We do the research</h3><p>Cruises, all-inclusive resorts and beach hotels, with real photos, weather, travel documents and sources.</p></div>
@@ -144,9 +155,13 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
   </section>
   ${saved.length ? `<section class="trips-row"><h2>Your saved trips</h2><div class="trip-tiles">${saved.map(tripTile).join('')}</div></section>` : ''}
   ${recent.length ? `<section class="recent"><h2>Recent searches</h2><ul>${recent.map((r) => `<li><a href="/advisor/trips/${esc(r.tripId)}">${esc(r.text)}</a> <span class="muted small">${esc(r.at.slice(0, 10))}</span></li>`).join('')}</ul></section>` : ''}
+  <section class="home-links">
+    <a class="home-link" href="/advisor/trips"><strong>My trips</strong><span>Trips you planned and saved</span></a>
+    <a class="home-link" href="/test-center"><strong>Quality &amp; Test Center</strong><span>See every acceptance test, its data and its evidence</span></a>
+  </section>
   ${!user ? '<p class="center muted">Create a free account to save trips, share them and see your search history.</p>' : ''}
 </main>`;
-  return layout({ title: 'Plan your vacation', body, user, bodyClass: 'page-landing' });
+  return layout({ title: 'Plan your vacation', body, user, bodyClass: 'page-landing', active: 'home' });
 }
 
 function tripTile(t) {
@@ -296,6 +311,71 @@ function sourcesPanel(report) {
   <ul class="sources">${report.sources.map((s) => safeHref(s.url) ? `<li><span class="pill soft">${esc(s.kind)}</span> <a href="${safeHref(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a></li>` : '').join('')}</ul></section>`;
 }
 
+
+/* ---------------- unified engine: category results inside the shared trip report ---------------- */
+
+const LABEL_CLASS = { VERIFIED: 'st-verified_live', ADVERTISED: 'st-advertised', ESTIMATED: 'st-estimated', UNVERIFIED: 'st-unverified' };
+
+function priceLabel(label) {
+  return `<span class="badge ${LABEL_CLASS[label] || 'st-unverified'}" title="Price status">${esc(label || 'UNVERIFIED')}</span>`;
+}
+
+function categoryResultsOf(report) {
+  return report.categoryResults || report.unified?.categoryResults || [];
+}
+
+function categoryItemCard(it) {
+  const amount = it.price?.amount != null ? `${it.price.totalLabel === 'at least' ? '<small>at least</small> ' : ''}${money(it.price.amount)} <small>${esc(it.price.basis || '')}</small>` : '<small>No price</small>';
+  return `<article class="panel-block cat-item">
+    <h3>${esc(it.name)}</h3>
+    ${it.location ? `<p class="muted small">${esc(it.location)}</p>` : ''}
+    <p class="price">${amount} ${priceLabel(it.price?.label)}</p>
+    ${it.price?.note ? `<p class="muted small">${esc(it.price.note)}</p>` : ''}
+    ${it.tripCost?.amount != null ? `<p class="small">Trip estimate: ${it.tripCost.totalLabel === 'at least' ? 'at least ' : ''}${money(it.tripCost.amount)} ${priceLabel(it.tripCost.label)} <span class="muted">${esc(it.tripCost.note || '')}</span></p>` : ''}
+    ${(it.why || []).length ? `<ul class="small">${it.why.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+    ${(it.limitations || []).length ? `<ul class="small warn-list">${it.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
+    <div class="card-actions">${(it.links || []).map((l) => (safeHref(l.url) ? `<a class="btn-outline" href="${safeHref(l.url)}" target="_blank" rel="noopener">${esc(l.label)} ↗</a>` : '')).join('')}</div>
+    ${it.checkedAt ? `<p class="muted small">Checked ${esc(String(it.checkedAt).slice(0, 10))}</p>` : ''}
+  </article>`;
+}
+
+function categoryOverview(report) {
+  return categoryResultsOf(report).map((r) => `<section class="cat-result"><h2 class="section-title">${esc(r.label)}</h2><p>${esc(r.summary)}</p>
+    ${(r.followUps || []).length ? `<p class="warn small">To make this exact: ${esc(r.followUps.join(' '))}</p>` : ''}
+    <div class="card-grid">${r.items.slice(0, 6).map(categoryItemCard).join('')}</div>
+    ${r.items.length > 6 ? `<p class="muted small">${r.items.length - 6} more on the <a href="/?tab=${esc(r.categoryId)}">${esc(r.label)} page</a>.</p>` : ''}</section>`).join('');
+}
+
+function categoryItinerary(report) {
+  return categoryResultsOf(report).filter((r) => (r.itinerary || []).length).map((r) => `<section class="panel-block"><h3>${esc(r.label)}: ${esc(r.items[0]?.name || '')}</h3>
+    <ol class="timeline">${r.itinerary.map((d) => `<li><div class="t-date">Day ${esc(d.day)}</div><div class="t-body"><strong>${esc(d.title)}</strong><p class="small">${esc(d.detail)}</p></div></li>`).join('')}</ol>
+    <p class="muted small">${esc(r.itinerary[0].label)}</p></section>`).join('');
+}
+
+function categoryBudget(report) {
+  return categoryResultsOf(report).filter((r) => (r.costs || []).length).map((r) => `<section class="panel-block"><h3>${esc(r.label)}: ${esc(r.items[0]?.name || '')}</h3>
+    <div class="table-wrap"><table class="simple lines"><thead><tr><th>Item</th><th>Status</th><th class="num">Amount</th></tr></thead><tbody>
+    ${r.costs.map((l) => `<tr><td>${esc(l.item)}${l.note ? `<br><span class="muted small">${esc(l.note)}</span>` : ''}</td><td>${priceLabel(l.label)}</td><td class="num">${l.amount == null ? '<span class="warn">not priced</span>' : money(l.amount)}</td></tr>`).join('')}
+    </tbody></table></div></section>`).join('');
+}
+
+function categoryHighlights(report) {
+  return categoryResultsOf(report).filter((r) => (r.highlights || []).length).map((r) => `<section class="panel-block"><h3>Things to see: ${esc(r.items[0]?.name || r.label)}</h3>
+    <ul>${r.highlights.map((h) => `<li><b>${esc(h.name)}</b> ${esc(h.note || '')}${safeHref(h.url) ? ` <a class="small" href="${safeHref(h.url)}" target="_blank" rel="noopener">official site ↗</a>` : ''} <span class="muted small">checked ${esc(h.researchedAt || '')}</span></li>`).join('')}</ul></section>`).join('');
+}
+
+function categorySources(report) {
+  const rows = categoryResultsOf(report).flatMap((r) => (r.sources || []).map((s) => ({ ...s, category: r.label })));
+  const unified = report.unified;
+  return `${unified ? `<section class="panel-block"><h3>How your request was routed</h3><p>${esc(unified.explanation || '')}</p>${unified.request ? `<p class="muted small">Request: “${esc(unified.request)}”</p>` : ''}</section>` : ''}
+  ${rows.length ? `<section class="panel-block"><h3>Category research sources</h3><ul class="sources">${rows.map((s) => (safeHref(s.url) ? `<li><span class="pill soft">${esc(s.category)}</span> <a href="${safeHref(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>${s.checkedAt ? ` <span class="muted small">checked ${esc(String(s.checkedAt).slice(0, 10))}</span>` : ''}</li>` : '')).join('')}</ul></section>` : ''}`;
+}
+
+function unifiedComparison(report) {
+  if (!report.unified || !report.options.length) return '';
+  return `<section class="recommend"><h2>Compared with the same assumptions</h2><p>${esc(report.summary)}. Every option below uses these same travelers, dates and budget.</p></section>`;
+}
+
 function chatPanel(trip, { readOnly }) {
   if (readOnly) return '';
   const history = (trip.history || []).slice(-12);
@@ -317,20 +397,25 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
   const report = trip.report;
   const rec = report.options.find((o) => o.id === report.recommendation?.optionId) || report.options[0];
   const others = report.options.filter((o) => o !== rec);
-  const activeTab = DASHBOARD_TABS.some((t) => t.id === tab) ? tab : 'overview';
   const heroImg = rec?.images?.images?.[0];
+  const hasOptions = report.options.length > 0;
+  const cats = categoryResultsOf(report);
   const panels = {
-    overview: `${report.recommendation ? `<section class="recommend"><h2>My recommendation</h2><p>${esc(report.recommendation.text)}</p></section>` : ''}
-      ${rec ? optionCard(rec, report, { featured: true }) : '<p>No options found for this request.</p>'}
-      ${others.length ? `<h2 class="section-title">Other options</h2><div class="card-grid">${others.map((o) => optionCard(o, report)).join('')}</div>` : ''}`,
-    compare: compareTable(report),
-    flights: flightsPanel(report),
-    stays: staysPanel(report),
-    itinerary: itineraryPanel(report),
-    budget: budgetPanel(report),
-    food: foodPanel(report),
-    sources: sourcesPanel(report),
+    overview: `${unifiedComparison(report)}${report.recommendation ? `<section class="recommend"><h2>My recommendation</h2><p>${esc(report.recommendation.text)}</p></section>` : ''}
+      ${rec ? optionCard(rec, report, { featured: true }) : (cats.length ? '' : '<p>No options found for this request.</p>')}
+      ${others.length ? `<h2 class="section-title">Other options</h2><div class="card-grid">${others.map((o) => optionCard(o, report)).join('')}</div>` : ''}
+      ${cats.length ? `${hasOptions ? '<h2 class="section-title">Other kinds of trips</h2>' : ''}${categoryOverview(report)}` : ''}`,
+    compare: hasOptions ? compareTable(report) : '',
+    flights: hasOptions ? flightsPanel(report) : '',
+    stays: hasOptions ? staysPanel(report) : '',
+    itinerary: `${hasOptions ? itineraryPanel(report) : ''}${categoryItinerary(report)}`,
+    budget: `${hasOptions ? budgetPanel(report) : ''}${categoryBudget(report)}`,
+    food: `${hasOptions ? foodPanel(report) : ''}${categoryHighlights(report)}`,
+    sources: `${hasOptions ? sourcesPanel(report) : ''}${categorySources(report)}`,
   };
+  // Only show the sections that have real content for this trip (prompt section 6).
+  const tabs = DASHBOARD_TABS.filter((t) => t.id === 'overview' || String(panels[t.id]).trim());
+  const activeTab = tabs.some((t) => t.id === tab) ? tab : 'overview';
   const body = `
 <main class="dash" data-trip="${esc(trip.id)}">
   <section class="dash-hero">
@@ -339,7 +424,7 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
       <p class="eyebrow">${readOnly ? 'Shared trip report' : 'Your trip report'}</p>
       <h1>${esc(trip.title)}</h1>
       <p>${esc(report.summary)}</p>
-      ${report.questions.length ? `<p class="warn">Missing: ${esc(report.questions.map((q) => q.question).join(' '))}</p>` : ''}
+      ${(report.questions || []).length ? `<p class="warn">Missing: ${esc(report.questions.map((q) => q.question).join(' '))}</p>` : ''}
       ${readOnly ? '' : `<div class="dash-actions">
         <form method="post" action="/advisor/trips/${esc(trip.id)}/save" class="inline"><button class="btn-light" type="submit">${trip.saved ? '✓ Saved' : 'Save trip'}</button></form>
         <form method="post" action="/advisor/trips/${esc(trip.id)}/share" class="inline"><button class="btn-light" type="submit">Share</button></form>
@@ -350,12 +435,12 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
     </div>
   </section>
   <nav class="tabs" role="tablist" aria-label="Trip report sections">
-    ${DASHBOARD_TABS.map((t) => `<a role="tab" id="tab-${t.id}" href="?tab=${t.id}" data-tab="${t.id}" aria-controls="panel-${t.id}" aria-selected="${t.id === activeTab}" class="${t.id === activeTab ? 'on' : ''}">${esc(t.label)}</a>`).join('')}
+    ${tabs.map((t) => `<a role="tab" id="tab-${t.id}" href="?tab=${t.id}" data-tab="${t.id}" aria-controls="panel-${t.id}" aria-selected="${t.id === activeTab}" class="${t.id === activeTab ? 'on' : ''}">${esc(t.label)}</a>`).join('')}
   </nav>
   <div class="panels">
-    ${DASHBOARD_TABS.map((t) => `<section role="tabpanel" id="panel-${t.id}" aria-labelledby="tab-${t.id}" class="panel ${t.id === activeTab ? 'on' : ''}" data-panel="${t.id}"><h2 class="print-only">${esc(t.label)}</h2>${panels[t.id]}</section>`).join('')}
+    ${tabs.map((t) => `<section role="tabpanel" id="panel-${t.id}" aria-labelledby="tab-${t.id}" class="panel ${t.id === activeTab ? 'on' : ''}" data-panel="${t.id}"><h2 class="print-only">${esc(t.label)}</h2>${panels[t.id]}</section>`).join('')}
   </div>
-  ${chatPanel(trip, { readOnly })}
+  ${hasOptions ? chatPanel(trip, { readOnly }) : ''}
   ${readOnly ? '' : `<section class="feedback"><details><summary>Was this helpful? Send feedback</summary><form method="post" action="/advisor/trips/${esc(trip.id)}/feedback"><label>Rating <select name="rating"><option value="">—</option>${[5, 4, 3, 2, 1].map((n) => `<option>${n}</option>`).join('')}</select></label><label for="fb">Comments</label><textarea id="fb" name="message" maxlength="2000" rows="3"></textarea><button class="btn-outline" type="submit">Send feedback</button></form></details></section>`}
 </main>`;
   return layout({ title: trip.title, body, user, bodyClass: 'page-dash' });
@@ -414,8 +499,17 @@ function adminPage({ month, ai, errors, counts, feedback, observations, options,
   return layout({ title: 'Admin', body, user: null });
 }
 
-function errorPage({ status, message, user }) {
-  return layout({ title: `Error ${status}`, body: `<main class="narrow"><h1>${esc(message)}</h1><p><a href="/advisor">Back to the advisor</a></p></main>`, user });
+function tripsPage({ user, trips, history }) {
+  const body = `<main class="narrow wide"><h1>My trips</h1>
+  ${!user ? '<p class="muted">These are the trips planned in this browser. <a href="/advisor/signup">Create a free account</a> to keep them on any device and to save and share them.</p>' : ''}
+  <section>${trips.length ? `<div class="trip-tiles">${trips.map(tripTile).join('')}</div>` : '<p>No trips yet. <a href="/">Plan one</a>.</p>'}</section>
+  ${history.length ? `<section><h2>Recent searches</h2><ul>${history.map((h) => `<li><a href="/advisor/trips/${esc(h.tripId)}">${esc(h.text)}</a> <span class="muted small">${esc(h.at.slice(0, 10))}</span></li>`).join('')}</ul></section>` : ''}
+  </main>`;
+  return layout({ title: 'My trips', body, user, active: 'trips' });
 }
 
-module.exports = { landingPage, dashboardPage, authPage, accountPage, adminPage, errorPage, esc, money, DASHBOARD_TABS, EXAMPLES, __test: { gallery, imageFigure } };
+function errorPage({ status, message, user }) {
+  return layout({ title: `Error ${status}`, body: `<main class="narrow"><h1>${esc(message)}</h1><p><a href="/">Back to the Advisor</a></p></main>`, user });
+}
+
+module.exports = { landingPage, dashboardPage, authPage, accountPage, adminPage, errorPage, tripsPage, layout, tripTile, esc, money, DASHBOARD_TABS, EXAMPLES, __test: { gallery, imageFigure } };

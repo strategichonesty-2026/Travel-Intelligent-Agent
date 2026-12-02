@@ -54,7 +54,7 @@ async function getClimate(point, window, { fetchImpl = fetch, now = Date.now() }
   let result;
   try {
     usageMeter.recordProviderCall('Open-Meteo');
-    const hist = await openMeteo.getHistoricalAverage(point.lat, point.lon, { startDate: window.start, endDate: window.end, yearsBack: 5 });
+    const hist = await openMeteo.getHistoricalAverage(point.lat, point.lon, { startDate: window.start, endDate: window.end, yearsBack: 5, fetchImpl });
     const sea = await seaSurfaceAverage(point.lat, point.lon, window.start, window.end, { fetchImpl });
     result = hist.available
       ? {

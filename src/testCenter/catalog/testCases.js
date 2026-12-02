@@ -190,9 +190,21 @@ const TEST_CASES = [
     'Every untagged existing test passes.',
     { automated: true, match: { untagged: true } }),
 
+  // REQ-13 unified homepage and shared intelligence
+  c('TC-REQ13-001', ['REQ-13'], 'Homepage, routing, carried context and shared trip reports', 'integration',
+    'Proves the unified homepage and engine work through the real app (providers replaced by labelled test fixtures).',
+    'Every test in test/intelligence.test.js passes.',
+    { automated: true, match: { files: ['test/intelligence.test.js'] } }),
+
+  // REQ-14 mandatory acceptance suite (definitions with input, checks and expected output live in src/acceptance/cases.js)
+  ...require('../../acceptance/cases').CASES.map((tc) => c(tc.id, ['REQ-14'], tc.name, 'e2e',
+    `Acceptance scenario: expected routing ${tc.expectedRouting.text}.`,
+    tc.expectedOutput.join(' '),
+    { automated: true, input: tc.request })),
+
   // TQC-01 — section 19J, the Test Center's own acceptance checks
   ...[
-    ['All 12 acceptance requirements appear', 'The page lists REQ-01 to REQ-12, each once.', 'api'],
+    ['All 14 acceptance requirements appear', 'The page lists REQ-01 to REQ-14, each once.', 'api'],
     ['All rows are collapsed on initial page load', 'No requirement row is expanded when the page loads.', 'e2e'],
     ['Clicking a row expands its details', 'After one click the clicked row shows its details underneath it.', 'e2e'],
     ['Clicking again collapses it', 'A second click hides the details again.', 'e2e'],

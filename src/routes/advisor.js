@@ -18,6 +18,9 @@ const { planFor, PLANS } = require('../data/subscriptionPlans');
 const catalog = require('../data/advisorCatalog');
 const { requireSameOrigin, requireAdmin, isAdmin } = require('../middleware/adminAuth');
 const { STATUS } = require('../advisor/evidence');
+const engine = require('../intelligence/engine');
+const { getCategory } = require('../intelligence/categories');
+const profileService = require('../services/profileService');
 
 const pages = express.Router();
 const api = express.Router();
@@ -97,28 +100,33 @@ function titleFor(profile) {
  * Core flow shared by the page and the API: parse → (ask) → limits → de-duplicate → research → save.
  * Returns { status, trip?, questions?, error?, profile? }.
  */
-async function planTrip(req, text) {
+async function planTrip(req, text, { adjustProfile = null, allowMissingDates = false, unified = null } = {}) {
   const request = String(text || '').trim();
   if (request.length < 10) return { status: 400, error: 'Please describe your trip in a sentence or two.' };
   if (request.length > 2000) return { status: 400, error: 'Please keep the request under 2,000 characters.' };
+  // Acceptance test runs (Quality & Test Center) are not a customer: no usage limit, no
+  // de-duplication, no search history, and the trip is marked as test data.
+  const testRun = Boolean(req.isAcceptanceRun);
 
-  const dup = accounts.recentDuplicate(req.ownerKey, request);
+  const dup = testRun ? null : accounts.recentDuplicate(req.ownerKey, request);
   if (dup && accounts.getTrip(dup.tripId)) return { status: 200, trip: accounts.getTrip(dup.tripId), duplicate: true };
 
   const usage = usageLine(req);
-  if (usage.remaining <= 0) return { status: 429, error: `You have used all ${usage.plan.tripPlansPerMonth} trip plans for this month on the ${usage.plan.name} plan.` };
+  if (!testRun && usage.remaining <= 0) return { status: 429, error: `You have used all ${usage.plan.tripPlansPerMonth} trip plans for this month on the ${usage.plan.name} plan.` };
 
-  const parsed = await parseTravelRequest(request, { today: req.app?.locals?.advisorToday, allowAi: Boolean(req.user) || process.env.ADVISOR_AI_FOR_GUESTS === 'true' });
+  const parsed = await parseTravelRequest(request, { today: req.app?.locals?.advisorToday, allowAi: !testRun && (Boolean(req.user) || process.env.ADVISOR_AI_FOR_GUESTS === 'true') });
+  if (adjustProfile) adjustProfile(parsed.profile);
   if (parsed.errors.length) return { status: 400, error: `I could not use that request: ${parsed.errors.join('; ')}.` };
-  const essentialMissing = parsed.questions.filter((q) => q.field === 'origin' || q.field === 'dates');
+  const essentialMissing = parsed.questions.filter((q) => (q.field === 'origin' && !parsed.profile.origin) || (q.field === 'dates' && !allowMissingDates));
   if (essentialMissing.length) return { status: 200, questions: parsed.questions, profile: parsed.profile };
   if (!parsed.profile.travelers.adults) {
     parsed.profile.travelers.adults = 2;
     parsed.profile.assumptions.push('Number of travelers not given, so 2 adults were assumed — tell the advisor if that is wrong.');
   }
 
-  usageMeter.recordSearch(req.ownerKey);
+  if (!testRun) usageMeter.recordSearch(req.ownerKey);
   const { report, research } = await buildReport(parsed.profile, { fetchImpl: providerFetch(req) });
+  if (unified) report.unified = unified;
   const trip = {
     id: store.newId(16),
     ownerKey: req.ownerKey,
@@ -130,9 +138,11 @@ async function planTrip(req, text) {
     history: [],
     saved: false,
     ai: parsed.ai,
+    kind: unified ? 'unified' : 'advisor',
+    test: testRun || undefined,
   };
   accounts.saveTrip(trip);
-  accounts.recordSearchHistory(req.ownerKey, request, trip.id);
+  if (!testRun) accounts.recordSearchHistory(req.ownerKey, request, trip.id);
   return { status: 201, trip };
 }
 
@@ -172,6 +182,45 @@ pages.post('/plan', requireSameOrigin, async (req, res, next) => {
   } catch (err) {
     return next(err);
   }
+});
+
+pages.post('/trips/from-category', requireSameOrigin, async (req, res, next) => {
+  try {
+    const request = String(req.body?.request || '').trim().slice(0, 2000);
+    const category = String(req.body?.category || '');
+    if (!getCategory(category) || request.length < 3) return res.status(400).send(views.errorPage({ status: 400, message: 'Nothing to save', user: req.user }));
+    const injected = req.app?.locals?.advisorFetch;
+    const run = await engine.run(request, {
+      categoryOverride: category, today: req.app?.locals?.advisorToday || new Date(), homeProfile: profileService.getProfile(),
+      fetchImpl: providerFetch(req), dataMode: injected ? 'MOCKED' : 'LIVE',
+    });
+    const result = run.results[0];
+    if (!result) return res.status(502).send(views.errorPage({ status: 502, message: 'Research for this category failed; please try again', user: req.user }));
+    const trip = {
+      id: store.newId(16),
+      ownerKey: req.ownerKey,
+      createdAt: new Date().toISOString(),
+      title: `${result.label}: ${request.length > 70 ? `${request.slice(0, 67)}...` : request}`,
+      profile: run.understanding.profile,
+      report: engine.categoryTripReport(run, result),
+      research: null,
+      history: [],
+      saved: false,
+      kind: 'category',
+      category,
+      test: req.isAcceptanceRun || undefined,
+    };
+    accounts.saveTrip(trip);
+    if (!req.isAcceptanceRun) accounts.recordSearchHistory(req.ownerKey, request, trip.id);
+    return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Added to My trips. Create a free account to keep it on any device.')}`);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+pages.get('/trips', (req, res) => {
+  const trips = accounts.listTrips(req.ownerKey).filter((t) => !t.test);
+  res.send(views.tripsPage({ user: req.user, trips, history: accounts.searchHistory(req.ownerKey, 10) }));
 });
 
 pages.get('/trips/:id', (req, res) => {
@@ -382,4 +431,4 @@ api.post('/images/broken', requireSameOrigin, (req, res) => {
   return res.json({ ok: true });
 });
 
-module.exports = { pages, api, planTrip, parseCookies };
+module.exports = { pages, api, planTrip, parseCookies, identify, landingHero, usageLine, providerFetch, loadTripFor };

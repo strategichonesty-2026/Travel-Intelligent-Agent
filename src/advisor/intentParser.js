@@ -45,7 +45,38 @@ const DESTINATIONS = [
   ['bahamas', /\bbahamas|nassau\b/i], ['caribbean', /\bcaribbean\b/i], ['jamaica', /\bjamaica|montego\b/i],
   ['punta_cana', /\bpunta cana|dominican\b/i], ['puerto_rico', /\bpuerto rico|san juan\b/i], ['florida', /\bflorida|miami|key west|fort lauderdale\b/i],
   ['hawaii', /\bhawai/i], ['aruba', /\baruba\b/i], ['puerto_vallarta', /\bpuerto vallarta|vallarta\b/i], ['cozumel', /\bcozumel\b/i],
+  // Driving and domestic regions used by the category tabs (unified homepage).
+  ['colorado', /\bcolorado|rocky mountains?|rockies|estes park\b/i], ['niagara', /\bniagara\b/i], ['great_lakes', /\bgreat lakes|lake superior|lake michigan\b/i],
+  ['san_diego', /\bsan diego\b/i], ['southern_california', /\bsouthern california|socal|los angeles|palm springs\b/i],
+  ['arizona', /\barizona|sedona|grand canyon|scottsdale|phoenix|tucson\b/i], ['nevada', /\bnevada|las vegas|vegas\b/i],
+  ['minnesota', /\bminnesota\b/i], ['wisconsin', /\bwisconsin\b/i],
 ];
+
+// "departing from Florida", "sailing out of Miami": where the trip starts, never the destination.
+const DEPARTURE_PHRASE = /\b(?:departing|departs|leaving|sailing|sails|flying|fly(?:ing)? out|out|from)\s+(?:from\s+|of\s+)?(?:the\s+)?([A-Za-z][A-Za-z .'-]{1,30}?)(?=[,.;!?]|\s+(?:for|to|in|on|with|and|under|around|this|next|during|by|or)\b|$)/gi;
+const WITHIN_PHRASE = /\bwithin\s+[\w .-]{1,25}?\s+(?:of|from)\s+[A-Za-z .'-]{2,40}?(?=[,.;!?]|\s+(?:for|to|in|on|with|and|under)\b|$)/gi;
+const DEPARTURE_REGIONS = [
+  ['florida', /\b(florida|miami|fort lauderdale|port canaveral|port everglades|tampa|jacksonville)\b/i],
+  ['texas', /\b(texas|galveston|houston)\b/i],
+];
+
+/** The request with "from <place>" and "within N minutes of <place>" removed. */
+function withoutDeparturePhrases(text) {
+  return String(text).replace(WITHIN_PHRASE, ' ').replace(DEPARTURE_PHRASE, ' ');
+}
+
+const STAY_TYPES = [
+  ['cabin', /\b(cabins?|cottages?|lake ?house|lake ?home)\b/i], ['campground', /\b(camp(ground|grounds|site|sites|ing)|tent)\b/i],
+  ['rv', /\b(rv|camper van|motorhome)\b/i], ['vacation_rental', /\b(vacation rental|airbnb|vrbo|rental home)\b/i],
+  ['farm_stay', /\bfarm ?stay\b/i], ['hotel', /\b(hotels?|motels?)\b/i], ['resort', /\b(resorts?|all[- ]inclusive)\b/i],
+];
+
+const FEATURES = [
+  ['quiet', /\b(quiet|peaceful|secluded|private)\b/i], ['waterfront', /\b(waterfront|lakefront|on the (lake|water)|lakeside)\b/i],
+  ['near_lake', /\blakes?\b/i], ['comfortable_stay', /\bcomfortable (accommodation|stay|hotel|lodging)\b/i],
+  ['reasonable_stay', /\b(reasonable|affordable) (accommodation|stay|hotel|lodging)\b/i],
+];
+
 
 const FOOD = [
   ['spicy', /\bspic(y|e)|hot food|heat\b/i], ['indian', /\bindian\b/i], ['nepali', /\bnepal/i], ['asian', /\basian\b/i],
@@ -57,7 +88,11 @@ const ACTIVITIES = [
   ['beach', /\bbeach(es)?\b/i], ['relaxation', /\brelax|unwind|chill|rest\b/i], ['snorkeling', /\bsnorkel/i], ['diving', /\bdiv(e|ing)\b/i],
   ['nightlife', /\bnightlife|party|clubs?\b/i], ['culture', /\bculture|cultural|ruins|museums?|history|historic\b/i], ['spa', /\bspa\b/i],
   ['swimming', /\bswim/i], ['shopping', /\bshopping\b/i], ['adventure', /\badventure|zip ?line|excursions?\b/i], ['family', /\bkids? club|family\b/i],
+  ['hiking', /\bhik(e|es|ing)\b/i], ['scenic_drives', /\b(scenic (drives?|routes?|byways?)|road ?trip)\b/i], ['mountain_views', /\bmountain(s| views?)\b/i],
+  ['sightseeing', /\b(sightseeing|sights|attractions)\b/i], ['desert_scenery', /\bdesert\b/i], ['family_activities', /\b(family activities|kids'? activities|theme parks?)\b/i],
+  ['fishing', /\bfishing\b/i],
 ];
+
 
 function toNumber(word) {
   if (word == null) return null;
@@ -81,9 +116,16 @@ function lastDayOfMonth(y, m) {
 
 function parseOrigin(text, profile) {
   const from = /\b(?:from|leaving|departing|out of|fly(?:ing)? out of|based in|live in|we're in|we are in)\s+([A-Za-z .'-]{2,40})/i.exec(text);
-  const candidates = from ? [from[1], text] : [text];
-  for (const chunk of candidates) {
-    const hit = ORIGINS.find((o) => o.re.test(chunk));
+  const within = /\bwithin\s+[\w .-]{1,25}?\s+(?:of|from)\s+([A-Za-z .'-]{2,40})/i.exec(text);
+  const candidates = [from && from[1], within && within[1], text].filter(Boolean);
+  for (const [i, chunk] of candidates.entries()) {
+    const isWholeText = i === candidates.length - 1 && chunk === text;
+    // In the whole sentence a bare state name ("a Minnesota campground") describes the place
+    // being visited, not where the traveler leaves from, so only cities and airports count there.
+    const hit = ORIGINS.find((o) => {
+      const m = o.re.exec(chunk);
+      return m && !(isWholeText && /^minnesota$/i.test(m[1]));
+    });
     if (hit) {
       profile.origin = { airport: hit.airport, city: hit.city, source: 'request' };
       return;
@@ -132,6 +174,11 @@ function parseBudget(text, profile) {
   else if (/€|eur/.test(symbol)) currency = 'EUR';
   else if (/£|gbp|pound/.test(symbol)) currency = 'GBP';
   const after = text.slice(m.index, m.index + m[0].length + 40).toLowerCase();
+  if (/^[^,.;]*?(per|a|an|each|\/)\s?night\b/.test(text.slice(m.index + m[0].length, m.index + m[0].length + 20).toLowerCase())) {
+    // "$200 per night" is a nightly limit, not a trip total.
+    profile.nightlyBudget = { amount, currency };
+    return;
+  }
   const perPerson = /\b(per person|each|pp|per traveler|a head|per head|apiece)\b/.test(after);
   profile.budget = { amount, currency, scope: perPerson ? 'per_person' : 'total_for_all_travelers' };
   if (!perPerson && !/\b(total|for (both|all|the two|us)|altogether|combined|in all|maximum|max)\b/i.test(text)) {
@@ -194,15 +241,28 @@ function parseDates(text, profile, today) {
 }
 
 function parseNights(text, profile) {
+  const W = '(\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen)';
+  const range = new RegExp(`\\b${W}\\s*(?:to|-|–|or)\\s*${W}\\s*(?:-|\\s)?nights?\\b`, 'i').exec(text);
+  if (range && toNumber(range[1]) && toNumber(range[2]) > toNumber(range[1])) {
+    profile.dates.nights = toNumber(range[1]);
+    profile.dates.nightsRange = { min: toNumber(range[1]), max: toNumber(range[2]) };
+    return;
+  }
   const n = /\b(\d+|three|four|five|six|seven|eight|nine|ten)\s*(?:-|\s)?nights?\b/i.exec(text);
   if (n) {
     profile.dates.nights = toNumber(n[1]);
     return;
   }
   const d = /\b(\d+|three|four|five|six|seven|eight|nine|ten)\s*(?:-|\s)?days?\b/i.exec(text);
-  if (d) profile.dates.nights = Math.max(1, toNumber(d[1]) - 1);
-  else if (/\b(a|one) week\b/i.test(text)) profile.dates.nights = 7;
+  if (d) {
+    profile.dates.nights = Math.max(1, toNumber(d[1]) - 1);
+    profile.dates.days = toNumber(d[1]);
+  } else if (/\b(a|one) week\b/i.test(text)) profile.dates.nights = 7;
   else if (/\blong weekend\b/i.test(text)) profile.dates.nights = 3;
+  else if (/\bweekend\b/i.test(text)) {
+    profile.dates.nights = 2;
+    profile.dates.weekend = true;
+  }
 }
 
 function parsePreferences(text, profile) {
@@ -221,7 +281,19 @@ function parsePreferences(text, profile) {
   if (/\boceanfront|beachfront\b/i.test(text)) acc.add('oceanfront');
   if (/\badults[- ]only\b/i.test(text)) acc.add('adults_only');
   p.accommodation = [...acc].filter((a) => ACCOMMODATION_PREFS.includes(a));
-  p.destinations = DESTINATIONS.filter(([, re]) => re.test(text)).map(([id]) => id);
+  const placeText = withoutDeparturePhrases(text);
+  p.destinations = DESTINATIONS.filter(([, re]) => re.test(placeText)).map(([id]) => id);
+  p.stayTypes = STAY_TYPES.filter(([, re]) => re.test(text)).map(([id]) => id);
+  p.features = FEATURES.filter(([, re]) => re.test(text)).map(([id]) => id);
+  const departure = [...String(text).matchAll(DEPARTURE_PHRASE)].map((x) => x[1]).join(' ');
+  const region = DEPARTURE_REGIONS.find(([, re]) => re.test(departure));
+  if (region) profile.departureRegion = region[0];
+  const drive = /\bwithin\s+(\d+(?:\.\d+)?|an?|one|two|three|four|five|ninety)\s*(minutes?|mins?|hours?|hrs?)\b/i.exec(text);
+  if (drive) {
+    const n = drive[1].toLowerCase() === 'ninety' ? 90 : (/^\d/.test(drive[1]) ? Number(drive[1]) : toNumber(drive[1]));
+    if (n) profile.constraints.maxDriveMinutes = /^h/i.test(drive[2]) ? Math.round(n * 60) : Math.round(n);
+  }
+
   p.food = FOOD.filter(([, re]) => re.test(text)).map(([id]) => id);
   p.activities = ACTIVITIES.filter(([, re]) => re.test(text)).map(([id]) => id);
 }
@@ -304,4 +376,4 @@ async function parseTravelRequest(text, { today = new Date(), allowAi = true } =
   return { profile, questions: clarificationQuestions(profile), errors, ai };
 }
 
-module.exports = { parseTravelRequest, parseWithRules, mergeProfiles, ORIGINS };
+module.exports = { parseTravelRequest, parseWithRules, mergeProfiles, withoutDeparturePhrases, ORIGINS };

@@ -68,7 +68,9 @@ function windowFor(profile) {
 /** Fits an option into the window. Returns { dateFit, start, end, nights, alternatives, note }. */
 function fitDates(option, profile) {
   const { start, end } = windowFor(profile);
-  if (!start) return { dateFit: null, start: null, end: null, nights: option.nights || option.defaultNights, note: 'Travel dates not given yet.' };
+  // A cruise has a fixed length; a hotel stay uses the nights the traveler asked for, with or
+  // without dates, so every option in one comparison is priced for the same trip length.
+  if (!start) return { dateFit: null, start: null, end: null, nights: option.type === 'cruise' ? option.nights : (profile.dates?.nights || option.defaultNights || 4), note: 'Travel dates not given yet.' };
   if (option.type === 'cruise') {
     const fits = option.sailings.filter((s) => s >= start && addDays(s, option.nights) <= end);
     if (!fits.length) {
