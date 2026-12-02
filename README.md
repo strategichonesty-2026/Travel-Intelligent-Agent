@@ -57,6 +57,13 @@ own. Those adapters (`src/adapters/flights`, `src/adapters/hotels`,
 and TECH_DECISION.md's "Follow-up needed" section. Until then, every automatic
 recommendation is intentionally capped at `RESEARCH_ONLY`.
 
+## Unified Advisor homepage (`/`)
+
+The home page is the Advisor: describe a trip in your own words and it is sent to the right category,
+compared across categories, researched as a discovery, or answered with one clarifying question. All
+nine category tabs keep their addresses. See `docs/UNIFIED_ADVISOR.md`. The 12 traveler acceptance
+tests (TIA-001 to TIA-012) and their evidence are at the top of `/test-center`.
+
 ## AI Travel Advisor (`/advisor`)
 
 Describe a trip in one sentence and get a photo-rich, researched report. It compares cruises,

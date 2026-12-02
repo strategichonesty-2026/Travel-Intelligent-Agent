@@ -168,7 +168,7 @@ function renderEvidence(row) {
 function renderRow(row, { admin, runAction }) {
   const h = row.latest;
   return `
-  <details class="req tia" id="${esc(row.id)}" data-status="${esc(row.status)}">
+  <details class="req tia" id="acc-${esc(row.id)}" data-status="${esc(row.status)}">
     <summary>
       ${pill(row.status)}
       <span class="title"><span class="mono">${esc(row.id)}</span> ${esc(row.name)} <span class="small muted">· ${esc(row.category)}</span></span>

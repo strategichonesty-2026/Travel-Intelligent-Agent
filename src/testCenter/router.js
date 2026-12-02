@@ -139,7 +139,7 @@ function createTestCenterRouter(options = {}) {
       trigger: id ? `admin re-run of ${id}` : 'admin re-run of all 12',
     });
     if (!out.started) return res.status(409).type('text/plain').send(out.reason);
-    return res.redirect(303, `/test-center/admin${id ? `#${id}` : '#acceptance'}`);
+    return res.redirect(303, `/test-center/admin${id ? `#acc-${id}` : '#acceptance'}`);
   });
 
   router.get('/api/test-center/status', readLimiter, (req, res) => {

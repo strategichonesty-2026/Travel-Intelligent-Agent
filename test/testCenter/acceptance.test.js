@@ -27,7 +27,7 @@ let base;
 const admin = () => ({ Authorization: `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString('base64')}` });
 const page = async (url = '/test-center', headers = {}) => (await fetch(`${base}${url}`, { headers })).text();
 const rowOf = (html, id) => {
-  const start = html.indexOf(`<details class="req tia" id="${id}"`);
+  const start = html.indexOf(`<details class="req tia" id="acc-${id}"`);
   return start === -1 ? '' : html.slice(start, html.indexOf('</details>', start));
 };
 
@@ -57,7 +57,7 @@ after(() => server.close());
 
 test('[TQC-01] Traveler tests: with nothing run, all 12 traveler tests show NOT RUN and 0% complete', async (t) => {
   const html = await page();
-  const rows = [...html.matchAll(/<details class="req tia" id="(TIA-\d{3})" data-status="([a-z_]+)"/g)].map((m) => [m[1], m[2]]);
+  const rows = [...html.matchAll(/<details class="req tia" id="acc-(TIA-\d{3})" data-status="([a-z_]+)"/g)].map((m) => [m[1], m[2]]);
   recordActual(t, { rows: rows.length, statuses: [...new Set(rows.map((r) => r[1]))] });
   assert.deepEqual(rows.map((r) => r[0]), CASES.map((c) => c.id));
   assert.ok(rows.every((r) => r[1] === 'not_run'));
@@ -94,10 +94,10 @@ test('[TQC-01] Traveler tests: a provider that fails makes the test BLOCKED, nev
 
 test('[TQC-01] Traveler tests: search and category filter narrow the list', async () => {
   const html = await page('/test-center?q=cruise');
-  const ids = [...html.matchAll(/<details class="req tia" id="(TIA-\d{3})"/g)].map((m) => m[1]);
+  const ids = [...html.matchAll(/<details class="req tia" id="acc-(TIA-\d{3})"/g)].map((m) => m[1]);
   assert.deepEqual(ids, ['TIA-009', 'TIA-010']);
   const cat = await page(`/test-center?tcat=${encodeURIComponent('Camping')}`);
-  assert.deepEqual([...cat.matchAll(/<details class="req tia" id="(TIA-\d{3})"/g)].map((m) => m[1]), ['TIA-002']);
+  assert.deepEqual([...cat.matchAll(/<details class="req tia" id="acc-(TIA-\d{3})"/g)].map((m) => m[1]), ['TIA-002']);
 });
 
 test('[TQC-01] Traveler tests: only a signed-in admin on this site can start a run; the result is stored as a new run', async (t) => {
