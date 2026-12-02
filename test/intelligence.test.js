@@ -174,3 +174,17 @@ test('[REQ-13] Cruise tab shows the Advisor\'s researched cruises instead of an 
   assert.match(text, /MSC Seaside/);
   assert.match(text, /ADVERTISED/);
 });
+
+test('[REQ-13] a connected flight provider that was not asked is listed as NOT_CALLED, so estimated flights are explained', () => {
+  const trace = engine.createTrace(async () => ({ ok: true }), 'LIVE');
+  process.env.DUFFEL_ACCESS_TOKEN = 'duffel_test_only_placeholder_value';
+  try {
+    const rows = engine.summarizeProviders(trace, []);
+    const duffel = rows.find((r) => /Duffel/.test(r.name));
+    assert.equal(duffel.mode, 'NOT_CALLED');
+    assert.match(duffel.note, /exact travel dates/);
+  } finally {
+    delete process.env.DUFFEL_ACCESS_TOKEN;
+  }
+  assert.equal(engine.summarizeProviders(engine.createTrace(async () => ({ ok: true }), 'LIVE'), []).find((r) => /Duffel/.test(r.name)).mode, 'NOT_CONFIGURED');
+});

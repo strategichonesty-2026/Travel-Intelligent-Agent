@@ -11,12 +11,12 @@ const PRICE_STYLE = {
 
 const MODE_STYLE = {
   LIVE: 'lbl-verified', MOCKED: 'lbl-estimated', STORED_RESEARCH: 'lbl-advertised', LINKS_ONLY: 'lbl-unverified',
-  NOT_CONFIGURED: 'lbl-unverified', ERROR: 'lbl-error', LOCAL: 'lbl-advertised', CACHED: 'lbl-advertised',
+  NOT_CONFIGURED: 'lbl-unverified', NOT_CALLED: 'lbl-unverified', ERROR: 'lbl-error', LOCAL: 'lbl-advertised', CACHED: 'lbl-advertised',
 };
 
 const MODE_TEXT = {
   LIVE: 'LIVE', MOCKED: 'MOCKED (test data)', STORED_RESEARCH: 'STORED RESEARCH', LINKS_ONLY: 'SEARCH LINKS ONLY',
-  NOT_CONFIGURED: 'NOT CONNECTED', ERROR: 'ERROR', LOCAL: 'IN APP', CACHED: 'STORED COPY',
+  NOT_CONFIGURED: 'NOT CONNECTED', NOT_CALLED: 'NOT ASKED', ERROR: 'ERROR', LOCAL: 'IN APP', CACHED: 'STORED COPY',
 };
 
 const FEATURE_TEXT = { quiet: 'quiet', waterfront: 'waterfront', near_lake: 'near a lake', comfortable_stay: 'comfortable place to stay', reasonable_stay: 'reasonably priced place to stay' };

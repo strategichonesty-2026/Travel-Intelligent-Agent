@@ -105,6 +105,11 @@ function summarizeProviders(trace, reports = []) {
   if (!flightsAdapter.isConfigured() && !out.some((r) => /Duffel/.test(r.name))) {
     out.push({ name: 'Duffel (flights)', mode: 'NOT_CONFIGURED', calls: 0, failed: 0, errors: [], lastAt: null, note: 'No live Duffel token, so no live flight prices. Flight costs are planning estimates or unverified.' });
   }
+  // Connected but not asked (live flight prices are only checked for exact dates): say so, so an
+  // estimated flight cost is never mistaken for a live price.
+  if (flightsAdapter.isConfigured() && !out.some((r) => /Duffel/.test(r.name))) {
+    out.push({ name: 'Duffel (flights)', mode: 'NOT_CALLED', calls: 0, failed: 0, errors: [], lastAt: null, note: 'Connected, but not asked for this request: live flight prices are only checked for exact travel dates. Flight costs shown are planning estimates or unverified.' });
+  }
   return out;
 }
 
