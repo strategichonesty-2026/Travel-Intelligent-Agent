@@ -368,10 +368,10 @@ ${shell.headAssets()}
   .chip-f { white-space:nowrap; text-decoration:none; color:var(--ink); border:1px solid var(--border); background:var(--card); border-radius:999px; padding:4px 11px; font-size:.85rem; }
   .chip-f { min-height:36px; display:inline-flex; align-items:center; font-weight:600; }
   .chip-f.on { background:#123F4B; color:#fff; border-color:#123F4B; }
-  form.search { display:flex; gap:6px; flex:1 1 220px; min-width:0; }
-  form.search input[type=search] { flex:1; min-width:0; padding:6px 12px; min-height:38px; border:1.5px solid var(--border); border-radius:999px; background:#fff; font:inherit; }
+  form.search { display:flex; flex-wrap:wrap; gap:6px; flex:1 1 220px; min-width:0; }
+  form.search input[type=search] { flex:1 1 180px; min-width:0; padding:6px 12px; min-height:38px; border:1.5px solid var(--border); border-radius:999px; background:#fff; font:inherit; }
   form.search button, form.search select { padding:6px 12px; min-height:38px; border:1px solid #123F4B; border-radius:999px; background:#123F4B; color:#fff; font:inherit; font-weight:600; }
-  form.search select { background:#fff; color:var(--ink); border-color:var(--border); }
+  form.search select { background:#fff; color:var(--ink); border-color:var(--border); flex:0 1 auto; min-width:0; max-width:100%; }
   h3.group { font-family: var(--sans, sans-serif); font-size:.8rem; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); margin:22px 0 8px; }
   details.req { background:var(--card); border:1px solid var(--border); border-radius:14px; margin-bottom:8px; box-shadow:0 2px 8px rgba(18,63,75,.04); }
   details.req[open] { box-shadow:0 10px 30px rgba(18,63,75,.09); }
