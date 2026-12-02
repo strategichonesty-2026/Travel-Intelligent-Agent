@@ -13,6 +13,7 @@ const engine = require('../intelligence/engine');
 const { getCategory } = require('../intelligence/categories');
 const { requestPanel, PANEL_CSS } = require('../views/intelligenceViews');
 const advisorCatalog = require('../data/advisorCatalog');
+const shell = require('../views/shell');
 
 // Advisor catalog options shown on the matching tab, so the same researched data is not kept twice.
 const ADVISOR_TYPES_BY_TAB = { cruise: ['cruise'], mexico: ['all_inclusive_resort'], florida: ['beach_hotel'] };
@@ -728,6 +729,7 @@ router.get('/', async (req, res, next) => {
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Travel Intelligence Agent</title>
+${shell.headAssets()}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" />
 <style>
   :root { color-scheme: light; }
@@ -821,8 +823,9 @@ router.get('/', async (req, res, next) => {
   ${PANEL_CSS}
 </style>
 </head>
-<body>
-  <main>
+<body class="ui">
+  ${shell.siteHeader({ active: activeTab, hrefFor: tabHref })}
+  <main id="main">
     <header class="masthead">
       <div class="masthead-top">
         <div class="eyebrow"><span class="eyebrow-dot"></span>TRAIL REPORT</div>
@@ -833,17 +836,7 @@ router.get('/', async (req, res, next) => {
           <a href="?tab=profile">Edit profile →</a>
         </div>
       </div>
-      <nav class="home-nav" aria-label="Main">
-        <a href="/">&larr; Home (Advisor)</a>
-        <a href="/advisor/trips">My trips</a>
-        <a href="/test-center">Quality &amp; Test Center</a>
-      </nav>
-      <h1>Travel Intelligence Agent</h1>
     </header>
-
-    <nav class="tabs">
-      ${TABS.map((t) => `<a class="tab${t.id === activeTab ? ' active' : ''}" href="${tabHref(t.id)}">${esc(t.label)}</a>`).join('')}
-    </nav>
 
     ${requestSection}
     <h2>${esc(TABS.find((t) => t.id === activeTab).label)}</h2>

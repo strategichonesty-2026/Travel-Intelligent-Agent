@@ -202,9 +202,36 @@ const TEST_CASES = [
     tc.expectedOutput.join(' '),
     { automated: true, input: tc.request })),
 
+  // REQ-15 UI redesign and admin-only Test Center (2026-12). Tests live in test/uiRedesign.test.js
+  // (HTTP checks) and test/uiRedesign.browser.test.js (real browser, screenshots as evidence).
+  c('TC-REQ15-001', ['REQ-15'], 'One shared header and navigation on every page', 'integration',
+    'Proves every page, including the Test Center, has the same main header, so the traveler can always go back.',
+    'Each page returns the shared header with all main links; the current page is marked; deal-desk links keep the chosen date and preferences.',
+    { automated: true }),
+  c('TC-REQ15-002', ['REQ-15'], 'Quality & Test Center is for the site owner only', 'security',
+    'Proves visitors cannot open the Test Center while the owner and the GitHub upload still can.',
+    'Visitors get 401 (403 with no admin password); the admin password and an Advisor admin account open it; a customer account is refused; the ingest token still uploads; the menu link shows only for the admin; the homepage has no public link.',
+    { automated: true }),
+  c('TC-REQ15-003', ['REQ-15'], 'Redesigned pages keep every control, address and result', 'regression',
+    'Proves the redesign changed only the look: same form fields, query parameters, sort and page links, booking and source links, price and evidence labels.',
+    'Every original form field name, link URL and label is still present on the redesigned pages and the forms still save.',
+    { automated: false }),
+  c('TC-REQ15-004', ['REQ-15'], 'Pages fit phone, tablet and desktop screens', 'responsive',
+    'Proves every page works at 390 px, 768 px and 1280 px wide.',
+    'No page scrolls sideways at any of the three widths; screenshots are kept as evidence.',
+    { automated: false }),
+  c('TC-REQ15-005', ['REQ-15'], 'Photos are honest, attributed and have a fallback', 'integration',
+    'Proves destination photos come from the free Commons service with author and license, are labeled as destination photos, and fall back to a designed panel.',
+    'Cached photos show with label and credit; with no photo the page shows the fallback; a broken photo is swapped in the browser.',
+    { automated: false }),
+  c('TC-REQ15-006', ['REQ-15'], 'Menus, filters and expandable details work by mouse and keyboard', 'e2e',
+    'Proves the interactive parts of the redesign work in a real browser.',
+    'The phone menu opens and closes, the destinations menu opens, the camping filter narrows the cards, details expand and collapse.',
+    { automated: false }),
+
   // TQC-01 — section 19J, the Test Center's own acceptance checks
   ...[
-    ['All 14 acceptance requirements appear', 'The page lists REQ-01 to REQ-14, each once.', 'api'],
+    ['All 15 acceptance requirements appear', 'The page lists REQ-01 to REQ-15, each once.', 'api'],
     ['All rows are collapsed on initial page load', 'No requirement row is expanded when the page loads.', 'e2e'],
     ['Clicking a row expands its details', 'After one click the clicked row shows its details underneath it.', 'e2e'],
     ['Clicking again collapses it', 'A second click hides the details again.', 'e2e'],

@@ -121,7 +121,7 @@ hookup data, is the model for `HIGH` confidence; campground-level-only claims ar
 
 ## Product Quality & Test Center
 
-`/test-center` shows every Definition of Done requirement as a one-line row with its status
+`/test-center` (site owner only: admin password or an Advisor admin account) shows every Definition of Done requirement as a one-line row with its status
 (PASS, FAIL, BLOCKED, PENDING, NOT RUN) computed from real recorded test runs, with test cases,
 test data, expected vs actual results, evidence and history underneath. `npm run test:report`
 runs the suite and writes the report; CI sends it to the site. Setup and the report format are in

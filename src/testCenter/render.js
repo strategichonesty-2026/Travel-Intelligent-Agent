@@ -1,4 +1,5 @@
 const { REQUIREMENT_STATUS: RS, REQUIREMENT_GROUP } = require('./statuses');
+const shell = require('../views/shell');
 
 /**
  * Server-rendered Product Quality & Test Center page. Uses native <details>/<summary> so every
@@ -7,16 +8,17 @@ const { REQUIREMENT_STATUS: RS, REQUIREMENT_GROUP } = require('./statuses');
  * runs and keeps open rows open across the automatic refresh.
  */
 
-const BG = '#f7f3ea';
-const CARD = '#fffdf8';
-const INK = '#241f1a';
-const MUTED = '#7a705f';
-const BORDER = '#e3dac8';
-const CLAY = '#b5583a';
-const OLIVE = '#5f6e45';
-const RED = '#a13f3f';
-const TEAL = '#3f6e7a';
-const AMBER = '#9a6a14';
+// 2026-12 redesign: the shared palette (src/public/ui/site.css).
+const BG = '#F5F1E7';
+const CARD = '#FFFFFF';
+const INK = '#25231E';
+const MUTED = '#6B6A63';
+const BORDER = '#E8E2D3';
+const CLAY = '#B05535';
+const OLIVE = '#2F6B45';
+const RED = '#A23B2E';
+const TEAL = '#1B5666';
+const AMBER = '#8A5A0B';
 
 const STATUS_STYLE = {
   [RS.PASS]: { cls: 'st-pass', label: 'PASS' },
@@ -286,6 +288,29 @@ function renderRuns(summary, admin) {
     <p class="small muted">${summary.totalRunsStored} run(s) stored in total. Runs are append-only and are never overwritten.</p>`;
 }
 
+/** Test-case level counts, from the latest stored execution of each test case on the page. */
+function testCounts(summary) {
+  const seen = new Map();
+  for (const r of summary.requirements) for (const tc of r.testCases) if (!seen.has(tc.id)) seen.set(tc.id, tc.latest ? tc.latest.status : 'not_run');
+  const all = [...seen.values()];
+  const n = (st) => all.filter((x) => x === st).length;
+  return { total: all.length, pass: n('pass'), fail: n('fail'), blocked: n('blocked'), notRun: all.length - n('pass') - n('fail') - n('blocked') };
+}
+
+/** "Site owner only" page for visitors (2026-12): same shared header, no test data at all. */
+function renderDenied({ passwordSet }) {
+  const body = `${shell.pageHero({ eyebrow: 'Site owner only', title: 'Quality & Test Center', lede: 'This area shows the app\'s test results and evidence. It is only for the site owner.', theme: 'theme-ocean', size: 'compact', iconName: 'lock' })}
+  <div class="ui-page">
+    <div class="ui-empty">
+      ${shell.icon('lock')}
+      <strong>Sign in as the site owner to continue</strong>
+      <p>${passwordSet ? 'Use the admin password in the sign-in box your browser shows, or sign in with an Advisor account that has admin access.' : 'Admin access is turned off on this server because no admin password is set.'}</p>
+      <a class="ui-btn ui-btn-ocean" href="/">${shell.icon('arrowLeft')} Back to the Advisor</a>
+    </div>
+  </div>`;
+  return shell.pageDocument({ title: 'Site owner only', body, header: { active: 'test-center', admin: false } });
+}
+
 function renderPage(summary, { admin = false, filter = 'all', q = '', storage, pollMs = 30000, basePath = '/test-center', acceptanceHtml = '' } = {}) {
   const c = summary.counts;
   const visible = summary.requirements.filter((r) => matchesFilter(r, filter) && matchesSearch(r, q));
@@ -300,39 +325,38 @@ function renderPage(summary, { admin = false, filter = 'all', q = '', storage, p
   };
   const tile = (label, value, cls = '') => `<div class="tile ${cls}"><div class="tv">${value}</div><div class="tl">${esc(label)}</div></div>`;
   const last = summary.lastExecution;
+  const tcount = testCounts(summary);
   const storageNote = storage && !storage.persistent
     ? `<div class="notice">Results are stored on this server's local disk${summary.env.onRailway ? ', which Railway wipes on every deploy. Attach a volume and set TEST_CENTER_DATA_DIR to keep history across releases' : ''}.</div>`
     : '';
 
   return `<!doctype html>
-<html lang="en">
+<html lang="en" class="no-js">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Product Quality &amp; Test Center · Travel Intelligence Agent</title>
+${shell.headAssets()}
 <style>
   :root { --bg:${BG}; --card:${CARD}; --ink:${INK}; --muted:${MUTED}; --border:${BORDER}; --clay:${CLAY}; --olive:${OLIVE}; --red:${RED}; --teal:${TEAL}; --amber:${AMBER}; }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font: 15px/1.5 "Inter","Helvetica Neue",Arial,sans-serif; }
-  a { color: var(--teal); }
+  body { margin:0; background:var(--bg); color:var(--ink); }
+  .wrap a { color: var(--teal); }
   .mono { font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; font-size: .86em; }
   .muted { color: var(--muted); } .small { font-size: .82rem; } .warn { color: var(--amber); }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
-  header.top { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:8px; padding:22px 0 14px; border-bottom:2px solid var(--ink); margin-bottom:18px; }
-  .brand { font-size:.78rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
-  h1 { margin:2px 0 0; font-size:1.65rem; letter-spacing:-.01em; }
-  .who { font-size:.85rem; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 22px 16px 56px; }
   .notice { background:#fbecd9; border:1px solid #ecc99a; color:#6a4a12; padding:8px 12px; border-radius:8px; margin-bottom:14px; font-size:.88rem; }
   .update { display:none; background:var(--teal); color:#fff; padding:8px 12px; border-radius:8px; margin-bottom:14px; }
   .update.show { display:block; }
   .tiles { display:grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap:10px; margin-bottom:14px; }
-  .tile { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:10px 12px; min-width:0; }
-  .tv { font-size:1.45rem; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tiles.tests .tile { border-top:4px solid var(--teal); }
+  .tile { background:var(--card); border:0; border-radius:14px; padding:12px 14px; min-width:0; box-shadow:0 6px 18px rgba(18,63,75,.07); }
+  .tv { font-family: var(--serif, Georgia, serif); font-size:1.6rem; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color: #123F4B; }
   .tl { font-size:.75rem; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
   .tile.pass .tv { color:var(--olive); } .tile.fail .tv { color:var(--red); } .tile.pending .tv { color:var(--amber); } .tile.blocked .tv { color:var(--clay); }
   .tile.meta .tv { font-size:.95rem; font-weight:600; padding-top:2px; white-space:normal; line-height:1.25; }
-  .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin-bottom:16px; }
-  .panel h2 { margin:0 0 8px; font-size:1.05rem; }
+  .panel { background:var(--card); border:0; border-radius:18px; padding:16px 18px; margin-bottom:16px; box-shadow:0 10px 30px rgba(18,63,75,.08); }
+  .panel h2 { margin:0 0 8px; font-size:1.35rem; }
   .verdict { padding:8px 12px; border-radius:8px; font-weight:600; margin-bottom:10px; }
   .verdict.ok { background:rgba(95,110,69,.14); color:var(--olive); } .verdict.no { background:rgba(161,63,63,.1); color:var(--red); }
   .rgrid { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:8px 16px; }
@@ -342,16 +366,18 @@ function renderPage(summary, { admin = false, filter = 'all', q = '', storage, p
   .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:4px 0 12px; }
   .chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; max-width:100%; }
   .chip-f { white-space:nowrap; text-decoration:none; color:var(--ink); border:1px solid var(--border); background:var(--card); border-radius:999px; padding:4px 11px; font-size:.85rem; }
-  .chip-f.on { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+  .chip-f { min-height:36px; display:inline-flex; align-items:center; font-weight:600; }
+  .chip-f.on { background:#123F4B; color:#fff; border-color:#123F4B; }
   form.search { display:flex; gap:6px; flex:1 1 220px; min-width:0; }
-  form.search input[type=search] { flex:1; min-width:0; padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:#fff; font:inherit; }
-  form.search button, form.search select { padding:6px 10px; border:1px solid var(--ink); border-radius:8px; background:var(--ink); color:var(--bg); font:inherit; }
+  form.search input[type=search] { flex:1; min-width:0; padding:6px 12px; min-height:38px; border:1.5px solid var(--border); border-radius:999px; background:#fff; font:inherit; }
+  form.search button, form.search select { padding:6px 12px; min-height:38px; border:1px solid #123F4B; border-radius:999px; background:#123F4B; color:#fff; font:inherit; font-weight:600; }
   form.search select { background:#fff; color:var(--ink); border-color:var(--border); }
-  h3.group { font-size:.8rem; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); margin:18px 0 8px; }
-  details.req { background:var(--card); border:1px solid var(--border); border-radius:10px; margin-bottom:6px; }
+  h3.group { font-family: var(--sans, sans-serif); font-size:.8rem; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); margin:22px 0 8px; }
+  details.req { background:var(--card); border:1px solid var(--border); border-radius:14px; margin-bottom:8px; box-shadow:0 2px 8px rgba(18,63,75,.04); }
+  details.req[open] { box-shadow:0 10px 30px rgba(18,63,75,.09); }
   details.req > summary { list-style:none; display:flex; align-items:center; gap:10px; padding:10px 12px; cursor:pointer; min-height:44px; }
   details > summary::-webkit-details-marker { display:none; }
-  .num { flex:0 0 26px; height:26px; border-radius:50%; background:var(--ink); color:var(--bg); display:flex; align-items:center; justify-content:center; font-size:.78rem; font-weight:700; }
+  .num { flex:0 0 26px; height:26px; border-radius:50%; background:#123F4B; color:#fff; display:flex; align-items:center; justify-content:center; font-size:.78rem; font-weight:700; }
   .title { flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
   .when { flex:0 0 auto; color:var(--muted); font-size:.82rem; min-width:46px; text-align:right; }
   .chev { flex:0 0 auto; width:8px; height:8px; border-right:2px solid var(--muted); border-bottom:2px solid var(--muted); transform:rotate(45deg); margin:0 4px 4px; transition:transform .15s; }
@@ -383,10 +409,12 @@ function renderPage(summary, { admin = false, filter = 'all', q = '', storage, p
   .fixture-label { font-weight:700; color:var(--clay); font-size:.85rem; letter-spacing:.04em; }
   ul.evidence { padding-left:0; list-style:none; margin:0; } ul.evidence li { padding:3px 0; }
   .tag { font-size:.7rem; text-transform:uppercase; letter-spacing:.05em; background:#f1ebde; padding:1px 6px; border-radius:5px; color:var(--muted); }
-  footer { margin-top:28px; font-size:.82rem; color:var(--muted); }
+  .wrap > footer { margin-top:28px; font-size:.82rem; color:var(--muted); }
   @media (max-width: 640px) {
-    h1 { font-size:1.3rem; }
     .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    form.search { flex-wrap: wrap; }
+    form.search input[type=search] { flex: 1 1 100%; }
+    form.search select { flex: 1 1 auto; min-width: 0; }
     .tv { font-size:1.15rem; }
     dl.kv { grid-template-columns: 1fr; } dl.kv dt { margin-top:6px; }
     details.req > summary { gap:7px; padding:9px 10px; }
@@ -395,17 +423,24 @@ function renderPage(summary, { admin = false, filter = 'all', q = '', storage, p
   }
 </style>
 </head>
-<body data-latest-run="${esc(summary.latestRunId || '')}" data-poll-ms="${Number(pollMs) || 30000}" data-status-url="/api/test-center/status">
+<body class="ui page-test-center" data-latest-run="${esc(summary.latestRunId || '')}" data-poll-ms="${Number(pollMs) || 30000}" data-status-url="/api/test-center/status">
+${shell.siteHeader({ active: 'test-center', admin: true })}
+<main id="main">
+${shell.pageHero({ eyebrow: admin ? 'Site owner only · signed in as admin' : 'Site owner only', title: 'Quality & Test Center', lede: 'Every result here comes from a real, stored test run. Open any row to see the test data, the expected and actual results, the checks and the evidence.', theme: 'theme-ocean', size: 'compact', iconName: 'clipboard' })}
 <div class="wrap">
-  <header class="top">
-    <div>
-      <div class="brand"><a href="/" style="color:inherit;text-decoration:none">Travel Intelligence Agent</a></div>
-      <h1>Product Quality &amp; Test Center</h1>
-    </div>
-    <div class="who">${admin ? 'Signed in as admin: evidence and test data visible' : '<a href="/test-center/admin">Admin sign-in</a> for evidence and test data'}</div>
-  </header>
   <div class="update" id="update-banner" role="status">New test results were recorded. Refreshing…</div>
   ${storageNote}
+  <h3 class="group">Tests (latest stored result of each test case)</h3>
+  <section class="tiles tests" aria-label="Test summary">
+    ${tile('Total tests', tcount.total)}
+    ${tile('Passed', tcount.pass, 'pass')}
+    ${tile('Failed', tcount.fail, 'fail')}
+    ${tile('Blocked', tcount.blocked, 'blocked')}
+    ${tile('Not run', tcount.notRun)}
+    ${tile('Last execution', last ? fmtDate(last.finishedAt, { compact: true }) : 'Never', 'meta')}
+    ${tile('App version', last ? `<span class="mono">${esc(shortCommit(last.commit))}</span>${summary.runningVersion.commit ? ` <span class="small muted">deployed ${esc(shortCommit(summary.runningVersion.commit))}</span>` : ''}` : (summary.runningVersion.commit ? `<span class="small muted">deployed</span> <span class="mono">${esc(shortCommit(summary.runningVersion.commit))}</span>` : '—'), 'meta')}
+  </section>
+  <h3 class="group">Acceptance requirements</h3>
   <section class="tiles" aria-label="Acceptance summary">
     ${tile('Requirements', c.total)}
     ${tile('Passed', c.passed, 'pass')}
@@ -414,8 +449,6 @@ function renderPage(summary, { admin = false, filter = 'all', q = '', storage, p
     ${tile('Blocked', c.blocked, 'blocked')}
     ${tile('Not run', c.notRun)}
     ${tile('Complete', `${c.completionPercent}%`)}
-    ${tile('Last test run', last ? fmtDate(last.finishedAt, { compact: true }) : 'Never', 'meta')}
-    ${tile('Version', last ? `<span class="mono">${esc(shortCommit(last.commit))}</span>${summary.runningVersion.commit ? ` <span class="small muted">deployed ${esc(shortCommit(summary.runningVersion.commit))}</span>` : ''}` : (summary.runningVersion.commit ? `<span class="small muted">deployed</span> <span class="mono">${esc(shortCommit(summary.runningVersion.commit))}</span>` : '—'), 'meta')}
   </section>
   ${renderReadiness(summary)}
   ${acceptanceHtml}
@@ -444,9 +477,11 @@ function renderPage(summary, { admin = false, filter = 'all', q = '', storage, p
     Every status on this page is computed from stored test executions. Nothing is entered by hand: results come from the automated suite (<span class="mono">npm run test:report</span>, locally or in GitHub Actions) or from a documented manual verification with a reviewer and evidence. With no recorded execution a requirement shows NOT RUN.
   </footer>
 </div>
+</main>
+${shell.siteFooter()}
 <script src="/test-center/assets/test-center.js" defer></script>
 </body>
 </html>`;
 }
 
-module.exports = { renderPage, FILTERS, esc };
+module.exports = { renderPage, renderDenied, testCounts, FILTERS, esc };

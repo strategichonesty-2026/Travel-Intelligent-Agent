@@ -9,16 +9,25 @@ executions at request time. With no recorded execution a requirement shows **NOT
 
 | Path | Who | What |
 |---|---|---|
-| `/test-center` | anyone | Requirements (collapsed one-line rows), statuses, test case names, expected results, counts, release readiness, run history |
-| `/test-center/admin` | admin | Same page plus test data (fixtures), actual outputs, error details, evidence files and CI links |
+| `/test-center` | admin | Requirements (collapsed one-line rows), statuses, test cases, test data (fixtures), expected and actual results, errors, evidence, CI links, counts, release readiness, run history |
+| `/test-center/admin` | admin | The same page (older address, kept so existing links work) |
 | `/test-center/admin/evidence/:id` | admin | One evidence item (log, screenshot, scan, report) |
-| `GET /api/test-center/summary` | anyone | Public JSON summary (no evidence, fixtures data, actual output or errors) |
+| `GET /api/test-center/summary` | admin | Short JSON summary (no evidence, fixtures data, actual output or errors) |
 | `GET /api/test-center/admin/summary` | admin | Full JSON summary |
-| `GET /api/test-center/status` | anyone | Latest run id; the open page polls this and refreshes itself when a new run arrives |
+| `GET /api/test-center/status` | admin | Latest run id; the open page polls this and refreshes itself when a new run arrives |
 | `POST /api/test-center/ingest` | CI token or admin | Store one test report |
 
-Admin = HTTP Basic sign-in with the `ADMIN_PASSWORD` environment variable (any username).
-CI = `Authorization: Bearer <TEST_CENTER_INGEST_TOKEN>`. Both fail closed when unset.
+Admin = HTTP Basic sign-in with the `ADMIN_PASSWORD` environment variable (any username), or a
+signed-in Advisor account with role admin (an email listed in `ADMIN_EMAILS` when the account was
+created; the same rule `/advisor/admin` uses). CI = `Authorization: Bearer <TEST_CENTER_INGEST_TOKEN>`.
+Both fail closed when unset.
+
+**Since 2026-12-02 the whole Test Center is for the site owner only** (Gopu's request). Before,
+anyone could read the page and the summary and status APIs, with evidence restricted. Now visitors
+get a "site owner only" page (401 with the browser sign-in box, or 403 when no admin password is
+set) and there is no public link to it; the main menu shows "Quality & Test Center" only to the
+signed-in admin. The GitHub upload (`POST /api/test-center/ingest` with the token), the automatic
+acceptance run after a deploy and all stored history are unchanged.
 
 ## Setup on Railway (one time)
 

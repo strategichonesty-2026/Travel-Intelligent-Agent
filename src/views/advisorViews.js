@@ -52,6 +52,9 @@ function statusBadge(status, { stale = false } = {}) {
 }
 
 function layout({ title, body, user, active = '', bodyClass = '' }) {
+  const shell = require('./shell');
+  const headerActive = { home: 'advisor', trips: 'trips', account: 'trips' }[active] ?? undefined;
+  const main = /<main\b[^>]*\bid=/.test(body) ? body : body.replace('<main ', '<main id="main" ');
   return `<!doctype html>
 <html lang="en" class="no-js">
 <head>
@@ -59,27 +62,16 @@ function layout({ title, body, user, active = '', bodyClass = '' }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · Travel Intelligence Agent</title>
 <meta name="description" content="Your personal AI travel advisor. Tell us what vacation you want, and we research destinations, flights, cruises, resorts and hotels, calculate the complete cost, and recommend the best option.">
+${shell.headAssets()}
 <link rel="stylesheet" href="/advisor/assets/advisor.css">
 <link rel="stylesheet" href="/advisor/vendor/leaflet/leaflet.css">
 <script src="/advisor/vendor/leaflet/leaflet.js" defer></script>
 <script src="/advisor/assets/advisor.js" defer></script>
 </head>
-<body class="${esc(bodyClass)}">
-<header class="topbar">
-  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">✦</span> <span class="brand-text">Travel Intelligence Agent</span></a>
-  <nav class="topnav" aria-label="Main">
-    <a href="/" class="${active === 'home' ? 'on' : ''}">Home</a>
-    <a href="/advisor/trips" class="${active === 'trips' || active === 'account' ? 'on' : ''}">My trips</a>
-    <a href="/test-center" class="nav-qtc">Quality &amp; Test Center</a>
-    ${user ? `<a href="/advisor/account" class="nav-signin">Account</a><form method="post" action="/advisor/signout" class="inline"><button class="linkish" type="submit">Sign out</button></form>`
-    : '<a href="/advisor/signin" class="nav-signin">Sign in</a>'}
-  </nav>
-</header>
-${body}
-<footer class="foot">
-  <p>Travel Intelligence Agent is an independent advisor. We do not take bookings or payments — booking links go to the provider. Rankings are based only on your preferences and the evidence shown; no commissions or paid placement affect them.</p>
-  <p>Photos: Wikimedia Commons contributors and other credited photographers, under the licenses shown. Map data © OpenStreetMap contributors. Weather: Open-Meteo.</p>
-</footer>
+<body class="ui ${esc(bodyClass)}">
+${shell.siteHeader({ user: user || null, active: headerActive })}
+${main}
+${shell.siteFooter()}
 </body>
 </html>`;
 }
@@ -157,7 +149,7 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
   ${recent.length ? `<section class="recent"><h2>Recent searches</h2><ul>${recent.map((r) => `<li><a href="/advisor/trips/${esc(r.tripId)}">${esc(r.text)}</a> <span class="muted small">${esc(r.at.slice(0, 10))}</span></li>`).join('')}</ul></section>` : ''}
   <section class="home-links">
     <a class="home-link" href="/advisor/trips"><strong>My trips</strong><span>Trips you planned and saved</span></a>
-    <a class="home-link" href="/test-center"><strong>Quality &amp; Test Center</strong><span>See every acceptance test, its data and its evidence</span></a>
+    <a class="home-link" href="/?tab=discover"><strong>Discover deals</strong><span>Ranked trip ideas for your dates and preferences</span></a>
   </section>
   ${!user ? '<p class="center muted">Create a free account to save trips, share them and see your search history.</p>' : ''}
 </main>`;

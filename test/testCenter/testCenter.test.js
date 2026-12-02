@@ -18,22 +18,25 @@ const { FIXTURES } = require('../../src/testCenter/catalog/fixtures');
 const { createStore } = require('../../src/testCenter/store');
 const { migrate, MIGRATIONS } = require('../../src/testCenter/migrations');
 
-const DOD_IDS = Array.from({ length: 14 }, (_, i) => `REQ-${String(i + 1).padStart(2, '0')}`);
+const DOD_IDS = Array.from({ length: 15 }, (_, i) => `REQ-${String(i + 1).padStart(2, '0')}`);
 const casesFor = (reqId) => TEST_CASES.filter((tc) => tc.requirementIds.includes(reqId));
+// 2026-12: the Test Center is for the site owner only, so page and API reads sign in as admin;
+// VISITOR marks the reads that check what a visitor (no sign-in) gets.
+const VISITOR = {};
 const pass = (tcId, extra = {}) => ({ name: `[${tcId}] TEST DATA result`, file: 'test/sample.test.js', status: 'pass', durationMs: 3, ...extra });
 
 before(() => useTestSecrets());
 
-test('[TQC-01][TC-TQC-001] All 14 acceptance requirements appear', async (t) => {
+test('[TQC-01][TC-TQC-001] All 15 acceptance requirements appear', async (t) => {
   const app = await startApp();
   try {
-    const page = await getText(app.base, '/test-center');
+    const page = await getText(app.base, '/test-center', adminHeader());
     const ids = requirementIdsInPage(page.text).filter((id) => id.startsWith('REQ-'));
-    const api = await getJson(app.base, '/api/test-center/summary');
+    const api = await getJson(app.base, '/api/test-center/summary', adminHeader());
     recordActual(t, { pageRequirementIds: ids, apiTotal: api.body.counts.total });
     assert.equal(page.status, 200);
     assert.deepEqual(ids, DOD_IDS);
-    assert.equal(api.body.counts.total, 14);
+    assert.equal(api.body.counts.total, 15);
     for (const r of REQUIREMENTS.filter((x) => x.id.startsWith('REQ-'))) assert.ok(page.text.includes(r.title.replace(/&/g, '&amp;')), r.id);
   } finally {
     await app.close();
@@ -58,8 +61,8 @@ test('[TQC-01][TC-TQC-002] Server renders every row collapsed', async (t) => {
 test('[TQC-01][TC-TQC-005] Each requirement shows its associated test cases', async (t) => {
   const app = await startApp();
   try {
-    const { body } = await getJson(app.base, '/api/test-center/summary');
-    const { text } = await getText(app.base, '/test-center');
+    const { body } = await getJson(app.base, '/api/test-center/summary', adminHeader());
+    const { text } = await getText(app.base, '/test-center', adminHeader());
     const missing = [];
     for (const req of body.requirements) {
       const shown = new Set(req.testCases.map((tc) => tc.id));
@@ -79,14 +82,14 @@ test('[TQC-01][TC-TQC-005] Each requirement shows its associated test cases', as
 test('[TQC-01][TC-TQC-006] Test input and expected output are visible', async (t) => {
   const app = await startApp();
   try {
-    const pub = await getText(app.base, '/test-center');
+    const pub = await getText(app.base, '/test-center', adminHeader());
     const admin = await getText(app.base, '/test-center/admin', adminHeader());
     const tc = TEST_CASES.find((x) => x.id === 'TC-REQ01-001');
     const fixture = FIXTURES[0];
     const esc = (s) => s.replace(/&/g, '&amp;').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
     const checks = {
-      expectedShownPublic: pub.text.includes(esc(tc.expected)),
-      fixtureIdShownPublic: pub.text.includes(fixture.id),
+      expectedShown: pub.text.includes(esc(tc.expected)),
+      fixtureIdShown: pub.text.includes(fixture.id),
       fixtureRequestShownAdmin: admin.text.includes(esc(fixture.data.customerRequest)),
       fixtureLabelledAsTestData: admin.text.includes('TEST FIXTURE'),
       originShownAdmin: admin.text.includes('MSP (Minneapolis-Saint Paul International)'),
@@ -104,12 +107,13 @@ test('[TQC-01][TC-TQC-007] Actual test output is visible where available', async
     const actual = { label: 'TEST DATA', perPersonTimesTwo: 1000 };
     await ingest(app.base, makeReport({ results: [pass('TC-REQ06-001', { actual })] }));
     const admin = await getText(app.base, '/test-center/admin', adminHeader());
-    const pub = await getText(app.base, '/test-center');
+    const pub = await getText(app.base, '/test-center', VISITOR);
     const shownToAdmin = admin.text.includes('&quot;perPersonTimesTwo&quot;: 1000');
     const hiddenFromPublic = !pub.text.includes('perPersonTimesTwo');
-    recordActual(t, { shownToAdmin, hiddenFromPublic });
+    recordActual(t, { shownToAdmin, hiddenFromPublic, visitorStatus: pub.status });
     assert.ok(shownToAdmin);
     assert.ok(hiddenFromPublic);
+    assert.equal(pub.status, 401, 'visitors are asked to sign in');
   } finally {
     await app.close();
   }
@@ -120,10 +124,10 @@ test('[TQC-01][TC-TQC-008] Execution status and timestamp are accurate', async (
   try {
     const finishedAt = '2026-11-20T08:15:00.000Z';
     await ingest(app.base, makeReport({ finishedAt, results: [{ ...pass('TC-REQ06-002'), status: 'fail', error: { message: 'TEST DATA failure' } }] }));
-    const { body } = await getJson(app.base, '/api/test-center/summary');
+    const { body } = await getJson(app.base, '/api/test-center/summary', adminHeader());
     const req = body.requirements.find((r) => r.id === 'REQ-06');
     const tc = req.testCases.find((x) => x.id === 'TC-REQ06-002');
-    const { text } = await getText(app.base, '/test-center');
+    const { text } = await getText(app.base, '/test-center', adminHeader());
     recordActual(t, { requirementStatus: req.status, caseStatus: tc.latest.status, executedAt: tc.latest.executedAt });
     assert.equal(tc.latest.status, 'fail');
     assert.equal(tc.latest.executedAt, finishedAt);
@@ -146,7 +150,7 @@ test('[TQC-01][TC-TQC-009] Historical test runs are preserved', async (t) => {
     assert.equal((await ingest(app.base, second)).status, 201);
     const duplicate = await ingest(app.base, first);
     const afterSecond = fs.readFileSync(runsFile, 'utf8');
-    const { body } = await getJson(app.base, '/api/test-center/summary');
+    const { body } = await getJson(app.base, '/api/test-center/summary', adminHeader());
     const history = body.requirements.find((r) => r.id === 'REQ-06').testCases.find((x) => x.id === 'TC-REQ06-001').history;
     recordActual(t, { runsStored: body.totalRunsStored, historyStatuses: history.map((h) => h.status), duplicateStatus: duplicate.status });
     assert.equal(body.totalRunsStored, 2);
@@ -168,10 +172,10 @@ test('[TQC-01][TC-TQC-010] Failed tests remain visible after new deployments', a
   const v2 = await startApp({ dataDir, env: { ...process.env, RAILWAY_GIT_COMMIT_SHA: '2222222222222222222222222222222222222222' } });
   try {
     await ingest(v2.base, makeReport({ commit: '2222222222222222222222222222222222222222', results: [pass('TC-REQ07-001')] }));
-    const { body } = await getJson(v2.base, '/api/test-center/summary');
+    const { body } = await getJson(v2.base, '/api/test-center/summary', adminHeader());
     const tc = body.requirements.find((r) => r.id === 'REQ-07').testCases.find((x) => x.id === 'TC-REQ07-001');
     const failedRun = body.recentRuns.find((r) => r.commit === '1111111111111111111111111111111111111111');
-    const { text } = await getText(v2.base, '/test-center');
+    const { text } = await getText(v2.base, '/test-center', adminHeader());
     recordActual(t, { history: tc.history.map((h) => `${h.status}@${h.commit.slice(0, 7)}`), deployed: body.runningVersion.commit, failedRunStillListed: Boolean(failedRun) });
     assert.deepEqual(tc.history.map((h) => h.status), ['pass', 'fail']);
     assert.ok(failedRun && failedRun.totals.fail === 1);
@@ -198,7 +202,7 @@ test('[TQC-01][TC-TQC-011] Filters and search work correctly', async (t) => {
       kind: 'manual', reviewer: 'Test reviewer', results: casesFor('REQ-02').map((tc) => pass(tc.id)),
       evidence: [{ type: 'manual_review', title: 'TEST DATA manual review notes', text: 'Checked by hand (TEST DATA).' }],
     }));
-    const { body } = await getJson(app.base, '/api/test-center/summary');
+    const { body } = await getJson(app.base, '/api/test-center/summary', adminHeader());
     const dod = body.requirements.filter((r) => r.id.startsWith('REQ-'));
     const expectFor = {
       pass: dod.filter((r) => r.status === 'PASS'),
@@ -212,12 +216,12 @@ test('[TQC-01][TC-TQC-011] Filters and search work correctly', async (t) => {
     };
     const observed = {};
     for (const [filter, reqs] of Object.entries(expectFor)) {
-      const { text } = await getText(app.base, `/test-center?filter=${filter}`);
+      const { text } = await getText(app.base, `/test-center?filter=${filter}`, adminHeader());
       observed[filter] = requirementIdsInPage(text).filter((id) => id.startsWith('REQ-'));
       assert.deepEqual(observed[filter], reqs.map((r) => r.id), `filter ${filter}`);
     }
-    const byId = await getText(app.base, '/test-center?q=REQ-06');
-    const byName = await getText(app.base, `/test-center?q=${encodeURIComponent('Stale prices are flagged')}`);
+    const byId = await getText(app.base, '/test-center?q=REQ-06', adminHeader());
+    const byName = await getText(app.base, `/test-center?q=${encodeURIComponent('Stale prices are flagged')}`, adminHeader());
     observed.searchId = requirementIdsInPage(byId.text);
     observed.searchTestName = requirementIdsInPage(byName.text);
     recordActual(t, observed);
@@ -252,8 +256,9 @@ test('[TQC-01][TC-TQC-013] Unauthorized users cannot view restricted evidence', 
       ingestAnonymous: (await ingest(app.base, makeReport({ results: [pass('TC-REQ06-001')] }), {})).status,
       ingestWrongToken: (await ingest(app.base, makeReport({ results: [pass('TC-REQ06-001')] }), { Authorization: 'Bearer wrong-token-wrong-token' })).status,
     };
-    const pub = await getText(app.base, '/test-center');
-    const pubApi = await getText(app.base, '/api/test-center/summary');
+    const pub = await getText(app.base, '/test-center', VISITOR);
+    const pubApi = await getText(app.base, '/api/test-center/summary', VISITOR);
+    const pubStatus = await getText(app.base, '/api/test-center/status', VISITOR);
     const evidenceText = (await getText(app.base, `/test-center/admin/evidence/${ev.id}`, adminHeader())).text;
     const rawStore = fs.readFileSync(path.join(app.dataDir, 'test_results.jsonl'), 'utf8') + fs.readFileSync(path.join(app.dataDir, 'evidence.jsonl'), 'utf8');
     const leaks = {
@@ -265,7 +270,13 @@ test('[TQC-01][TC-TQC-013] Unauthorized users cannot view restricted evidence', 
       storeHasEmail: rawStore.includes('someone@example.com'),
       evidenceRedacted: evidenceText.includes('[REDACTED'),
     };
+    statuses.visitorPage = pub.status;
+    statuses.visitorSummaryApi = pubApi.status;
+    statuses.visitorStatusApi = pubStatus.status;
     recordActual(t, { ingestStatus: up.status, statuses, leaks });
+    assert.equal(statuses.visitorPage, 401);
+    assert.equal(statuses.visitorSummaryApi, 401);
+    assert.equal(statuses.visitorStatusApi, 401);
     assert.equal(statuses.adminPageAnonymous, 401);
     assert.equal(statuses.adminPageWrongPassword, 401);
     assert.equal(statuses.adminApiAnonymous, 401);
@@ -294,17 +305,17 @@ test('[TQC-01][TC-TQC-013] Unauthorized users cannot view restricted evidence', 
 test('[TQC-01][TC-TQC-014] Counts and completion percentages are derived from actual records', async (t) => {
   const app = await startApp();
   try {
-    const empty = (await getJson(app.base, '/api/test-center/summary')).body.counts;
-    assert.deepEqual(empty, { total: 14, passed: 0, failed: 0, pending: 0, blocked: 0, notRun: 14, completionPercent: 0 });
+    const empty = (await getJson(app.base, '/api/test-center/summary', adminHeader())).body.counts;
+    assert.deepEqual(empty, { total: 15, passed: 0, failed: 0, pending: 0, blocked: 0, notRun: 15, completionPercent: 0 });
 
     await ingest(app.base, makeReport({ results: [...casesFor('REQ-03').map((tc) => pass(tc.id)), { ...pass('TC-REQ06-001'), status: 'fail' }, pass('TC-REQ07-001')] }));
-    const after = (await getJson(app.base, '/api/test-center/summary')).body.counts;
-    const { text } = await getText(app.base, '/test-center');
+    const after = (await getJson(app.base, '/api/test-center/summary', adminHeader())).body.counts;
+    const { text } = await getText(app.base, '/test-center', adminHeader());
     const storedFiles = fs.readdirSync(app.dataDir).filter((f) => f.endsWith('.json') || f.endsWith('.jsonl'));
     const countsPersisted = storedFiles.some((f) => /completionPercent|"passed"/.test(fs.readFileSync(path.join(app.dataDir, f), 'utf8')));
     recordActual(t, { empty, after, countsPersisted });
-    // REQ-03 all passed; REQ-06 failed; REQ-07 one of four executed -> pending; 11 never run.
-    assert.deepEqual(after, { total: 14, passed: 1, failed: 1, pending: 1, blocked: 0, notRun: 11, completionPercent: 7 });
+    // REQ-03 all passed; REQ-06 failed; REQ-07 one of four executed -> pending; 12 never run.
+    assert.deepEqual(after, { total: 15, passed: 1, failed: 1, pending: 1, blocked: 0, notRun: 12, completionPercent: 7 });
     assert.ok(text.includes('<div class="tv">7%</div>'));
     assert.equal(countsPersisted, false, 'counts are computed, never stored');
   } finally {
@@ -315,10 +326,10 @@ test('[TQC-01][TC-TQC-014] Counts and completion percentages are derived from ac
 test('[TQC-01][TC-TQC-015] Status endpoint reports a new execution immediately', async (t) => {
   const app = await startApp();
   try {
-    const before = (await getJson(app.base, '/api/test-center/status')).body;
+    const before = (await getJson(app.base, '/api/test-center/status', adminHeader())).body;
     const up = await ingest(app.base, makeReport({ results: [pass('TC-REQ06-001')] }));
-    const after = (await getJson(app.base, '/api/test-center/status')).body;
-    const page = await getText(app.base, '/test-center');
+    const after = (await getJson(app.base, '/api/test-center/status', adminHeader())).body;
+    const page = await getText(app.base, '/test-center', adminHeader());
     recordActual(t, { before, after });
     assert.equal(before.latestRunId, null);
     assert.equal(after.latestRunId, up.body.runId);

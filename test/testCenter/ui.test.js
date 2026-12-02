@@ -7,7 +7,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
 const { recordActual, blocked } = require('../helpers/testCenter');
-const { useTestSecrets, startApp, makeReport, ingest } = require('../helpers/testCenterApp');
+const { useTestSecrets, startApp, makeReport, ingest, ADMIN_PASSWORD } = require('../helpers/testCenterApp');
 
 let browser = null;
 let launchError = null;
@@ -31,7 +31,8 @@ after(async () => {
 });
 
 async function openPage(viewport = { width: 1280, height: 900 }) {
-  const context = await browser.newContext({ viewport });
+  // 2026-12: the Test Center is for the site owner only; the browser signs in with the admin password.
+  const context = await browser.newContext({ viewport, httpCredentials: { username: 'admin', password: ADMIN_PASSWORD } });
   const page = await context.newPage();
   await page.goto(`${app.base}/test-center`);
   return { page, context };

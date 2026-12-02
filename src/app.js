@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const path = require('path');
 const { Buffer } = require('buffer');
 const express = require('express');
 const helmet = require('helmet');
@@ -12,6 +13,7 @@ const getawaysRouter = require('./routes/getaways');
 const { createRateLimiters } = require('./middleware/rateLimits');
 const advisor = require('./routes/advisor');
 const { createTestCenterRouter } = require('./testCenter/router');
+const requestContext = require('./views/requestContext');
 
 function createApp(options = {}) {
   const app = express();
@@ -55,6 +57,11 @@ function createApp(options = {}) {
 
   app.use(express.json({ limit: '20kb' }));
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));
+
+  // Shared design (2026-12 redesign): one stylesheet and one small script for every page, and the
+  // request made available to the shared header. Presentation only.
+  app.use('/ui', express.static(path.join(__dirname, 'public', 'ui'), { maxAge: '1h' }));
+  app.use(requestContext.middleware);
 
   app.get('/health', (req, res) => {
     res.json({ status: 'ok' });
