@@ -409,7 +409,7 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
   const tabs = DASHBOARD_TABS.filter((t) => t.id === 'overview' || String(panels[t.id]).trim());
   const activeTab = tabs.some((t) => t.id === tab) ? tab : 'overview';
   const body = `
-<main class="dash" data-trip="${esc(trip.id)}">
+<main class="dash"${readOnly ? '' : ` data-trip="${esc(trip.id)}"`}>
   <section class="dash-hero">
     ${heroImg ? imageFigure(heroImg, { size: 'hero', eager: true }) : '<div class="hero-gradient" aria-hidden="true"></div>'}
     <div class="dash-hero-copy">
