@@ -100,12 +100,38 @@ const DESTINATION_IDS = DESTINATIONS.map((d) => d.id);
 
 const TAB_IDS = ['discover', 'camping', 'getaways', ...DESTINATION_IDS, 'cruise', 'profile'];
 
-/** Which header item is the current page, worked out from the address. */
+/* Two experiences, one app (Let's Go Somewhere UI, 2026-12-03, from the owner's prototype):
+   the customer menu (4 main items + "More ways to explore") and the owner's Planning Desk menu. */
+const CUSTOMER_NAV = [
+  { id: 'advisor', label: 'Discover', href: '/', icon: 'compass' },
+  { id: 'trips', label: 'My Trips', href: '/advisor/trips', icon: 'heart' },
+  { id: 'tasks', label: 'My Tasks', href: '/my-tasks', icon: 'clipboard' },
+  { id: 'companion', label: 'Travel Companion', href: '/companion', icon: 'pin' },
+];
+const DESK_NAV = [
+  { id: 'desk-overview', label: 'Overview', href: '/planning-desk', icon: 'list' },
+  { id: 'desk-insights', label: 'Customer Insights', href: '/planning-desk/insights', icon: 'users' },
+  { id: 'desk-evidence', label: 'Research & Evidence', href: '/planning-desk/evidence', icon: 'search' },
+  { id: 'desk-providers', label: 'Provider Monitoring', href: '/planning-desk/providers', icon: 'bolt' },
+  { id: 'test-center', label: 'Test Center', href: '/test-center', icon: 'check' },
+  { id: 'desk-backlog', label: 'Improvement Backlog', href: '/planning-desk/backlog', icon: 'sparkle' },
+];
+const DESK_IDS = [...DESK_NAV.map((n) => n.id), 'desk-admin'];
+
+/** Which menu item is the current page, worked out from the address. */
 function activeFromRequest(req) {
   if (!req) return '';
   const p = req.path || '';
   if (p.startsWith('/test-center')) return 'test-center';
-  if (p === '/advisor/trips' || p === '/advisor/account') return 'trips';
+  if (p.startsWith('/planning-desk')) {
+    const sub = p.split('/')[2] || '';
+    return ({ '': 'desk-overview', insights: 'desk-insights', evidence: 'desk-evidence', providers: 'desk-providers', backlog: 'desk-backlog' })[sub] || 'desk-overview';
+  }
+  if (p.startsWith('/advisor/admin')) return 'desk-admin';
+  if (p.startsWith('/my-tasks')) return 'tasks';
+  if (p.startsWith('/companion')) return 'companion';
+  if (p.startsWith('/advisor/trips') || p === '/advisor/account') return 'trips';
+  if (p === '/advisor/privacy') return 'privacy';
   if (p === '/' || p === '') {
     const tab = typeof req.query?.tab === 'string' ? req.query.tab : '';
     if (TAB_IDS.includes(tab)) return tab;
@@ -209,25 +235,17 @@ function siteHeader(opts = {}) {
     return h.startsWith('?') ? `/${h}` : h;
   };
   const profile = opts.profile !== undefined ? opts.profile : profileSummary();
+  // The Planning Desk menu is shown only to the site owner, and only on owner pages.
+  const desk = Boolean(admin) && DESK_IDS.includes(active);
   const cur = (id) => (active === id ? ' aria-current="page"' : '');
   const link = (id, label, href, iconName, extra = '', labelHtml = null) => `<a class="sh-link${extra}" href="${esc(href)}"${cur(id)}>${icon(iconName)}<span>${labelHtml || esc(label)}</span></a>`;
   const destCurrent = DESTINATION_IDS.includes(active);
+  const navItem = (n) => link(n.id, n.label, n.href, n.icon, n.id === 'test-center' ? ' sh-admin' : '');
 
-  return `<a class="skip-link" href="#main">Skip to content</a>
-<header class="site-header" data-active="${esc(active)}">
-  <div class="sh-inner">
-    <a class="sh-brand" href="/" aria-label="Let's Go Somewhere, home"><span class="sh-mark" aria-hidden="true">${icon('compass')}</span><span class="sh-brand-text">Let's Go Somewhere</span></a>
-    <div class="sh-tools">
-      ${whoBox({ profile, user, passwordAdmin, profileHref: hrefFor('profile') })}
-      <span class="sh-desktop-only">${user
-    ? `<form class="sh-account-form" method="post" action="/advisor/signout"><button type="submit">Sign out</button></form>`
-    : '<a class="sh-account" href="/advisor/signin">Sign in</a>'}</span>
-      <button class="sh-toggle" type="button" aria-expanded="false" aria-controls="site-nav"><span class="sh-burger" aria-hidden="true"></span>Menu</button>
-    </div>
-  </div>
-  <nav class="sh-nav" id="site-nav" aria-label="Main">
-      ${link('advisor', 'Home', '/', 'sparkle')}
-      ${link('discover', 'Discover', hrefFor('discover'), 'compass')}
+  const customerMenu = `<p class="sh-side-label">Your travel</p>
+      ${CUSTOMER_NAV.map(navItem).join('\n      ')}
+      <p class="sh-side-label">More ways to explore</p>
+      ${link('discover', 'Deal board', hrefFor('discover'), 'search')}
       ${link('camping', 'Camping', hrefFor('camping'), 'tent')}
       ${link('getaways', 'Getaways', hrefFor('getaways'), 'cabin')}
       <details class="sh-dd${destCurrent ? ' is-current' : ''}">
@@ -237,14 +255,46 @@ function siteHeader(opts = {}) {
         </div>
       </details>
       ${link('cruise', 'Cruise', hrefFor('cruise'), 'ship')}
-      ${link('trips', 'My Trips', '/advisor/trips', 'heart')}
-      ${admin ? link('test-center', 'Quality & Test Center', '/test-center', 'clipboard', ' sh-admin', '<span class="sh-long">Quality &amp; </span>Test Center') : ''}
+      <p class="sh-side-label">You</p>
       ${link('profile', 'Profile', hrefFor('profile'), 'user')}
+      ${link('privacy', 'Privacy and your data', '/privacy', 'shield')}
+      ${admin ? link('test-center', 'Quality & Test Center', '/test-center', 'clipboard', ' sh-admin', '<span class="sh-long">Quality &amp; </span>Test Center') : ''}
+      <div class="sh-side-note"><strong>Your plans stay yours.</strong> Explore at your pace. No pressure to book.</div>`;
+  const deskMenu = `<p class="sh-side-label">Planning Desk</p>
+      ${DESK_NAV.map(navItem).join('\n      ')}
+      <p class="sh-side-label">Owner tools</p>
+      ${link('desk-admin', 'Usage, prices and backups', '/advisor/admin', 'lock')}
+      ${link('advisor', 'Back to the customer site', '/', 'arrowLeft')}
+      <div class="sh-side-note"><strong>Site owner only.</strong> Customers never see this menu.</div>`;
+  const modeSwitch = admin
+    ? `<nav class="sh-mode" aria-label="Choose experience"><a href="/"${desk ? '' : ' aria-current="true"'}>Customer</a><a href="/planning-desk"${desk ? ' aria-current="true"' : ''}>Planning Desk</a></nav>`
+    : '';
+  const bottomItems = desk ? DESK_NAV.filter((n) => ['desk-overview', 'desk-insights', 'test-center', 'desk-backlog'].includes(n.id)) : CUSTOMER_NAV;
+
+  return `<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header" data-active="${esc(active)}" data-mode="${desk ? 'desk' : 'customer'}">
+  <div class="sh-inner">
+    <a class="sh-brand" href="/" aria-label="Let's Go Somewhere, home"><span class="sh-mark" aria-hidden="true">${icon('compass')}</span><span class="sh-brand-text">Let's Go Somewhere<small>${desk ? 'Planning Desk' : 'Your travel sidekick'}</small></span></a>
+    <div class="sh-tools">
+      ${modeSwitch}
+      ${whoBox({ profile, user, passwordAdmin, profileHref: hrefFor('profile') })}
+      <span class="sh-desktop-only">${user
+    ? `<form class="sh-account-form" method="post" action="/advisor/signout"><button type="submit">Sign out</button></form>`
+    : '<a class="sh-account" href="/advisor/signin">Sign in</a>'}</span>
+      <button class="sh-toggle" type="button" aria-expanded="false" aria-controls="site-nav"><span class="sh-burger" aria-hidden="true"></span><span class="sh-toggle-text">Menu</span></button>
+    </div>
+  </div>
+  <nav class="sh-nav" id="site-nav" aria-label="Main">
+      ${desk ? deskMenu : customerMenu}
       <div class="sh-mobile-only">
+        ${admin ? (desk ? `<a class="sh-link" href="/">${icon('compass')}<span>Customer view</span></a>` : `<a class="sh-link sh-admin" href="/planning-desk">${icon('lock')}<span>Planning Desk</span></a>`) : ''}
         ${user ? `<a class="sh-link" href="/advisor/account">${icon('user')}<span>Account (${esc(user.email || '')})</span></a><form class="sh-account-form sh-link-form" method="post" action="/advisor/signout"><button type="submit" class="sh-link">${icon('arrowLeft')}<span>Sign out</span></button></form>` : `<a class="sh-link" href="/advisor/signin">${icon('lock')}<span>Sign in</span></a>`}
       </div>
   </nav>
-</header>`;
+</header>
+<nav class="sh-bottom" aria-label="Quick menu">
+  ${bottomItems.map((n) => `<a href="${esc(n.href)}"${cur(n.id)}>${icon(n.icon)}<span>${esc(n.label.replace('Travel Companion', 'Companion').replace('Customer Insights', 'Insights').replace('Improvement Backlog', 'Backlog'))}</span></a>`).join('')}
+</nav>`;
 }
 
 /* ---------------- collapsible page sections ---------------- */
@@ -349,5 +399,5 @@ ${siteFooter()}
 }
 
 module.exports = {
-  esc, safeHttps, icon, ICONS, DESTINATIONS, siteHeader, section, sectionsBar, displayName, siteFooter, headAssets, pageHero, mediaFigure, creditLine, pageDocument, activeFromRequest,
+  esc, safeHttps, icon, ICONS, DESTINATIONS, CUSTOMER_NAV, DESK_NAV, siteHeader, section, sectionsBar, displayName, siteFooter, headAssets, pageHero, mediaFigure, creditLine, pageDocument, activeFromRequest,
 };

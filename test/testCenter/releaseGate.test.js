@@ -22,10 +22,12 @@ test('[TQC-01][TC-TQC-017] One combined beta release gate covers both workstream
   const missing = buildReleaseGate(summary({ ids: ALL_IDS.filter((id) => id !== 'REQ-16' && id !== 'REQ-17') }));
   const privacyFail = buildReleaseGate(summary({ override: { 'REQ-47': 'FAIL', 'REQ-40': 'WARNING' } }));
   const noLive = buildReleaseGate(summary({ live: false }));
+  const limitsOn = buildReleaseGate(summary(), { TRIP_LIMITS: 'on' });
+  const limitsOff = buildReleaseGate(summary(), {});
   recordActual(t, { full: byId(full), fullVerdict: full.verdict, missing: byId(missing), privacyFail: byId(privacyFail) });
 
   const ids = full.items.map((i) => i.id);
-  for (const id of ['core', 'requests', 'resilience', 'security', 'usability', 'privacy', 'backup', 'vacation-phase1', 'vacation-phase2', 'customer-test-1', 'live', 'analytics', 'insights', 'privacy-review', 'owner-signoff']) assert.ok(ids.includes(id), id);
+  for (const id of ['core', 'requests', 'resilience', 'security', 'usability', 'privacy', 'backup', 'vacation-phase1', 'vacation-phase2', 'customer-test-1', 'live', 'analytics', 'insights', 'privacy-review', 'owner-signoff', 'photos', 'plan-limits']) assert.ok(ids.includes(id), id);
   // All tests pass, but analytics/insights are not built and people have not signed off: not ready.
   assert.equal(full.ready, false);
   for (const i of full.items.filter((x) => x.kind === 'automated' || x.kind === 'live')) assert.equal(i.status, GATE_STATUS.PASS, i.id);
@@ -38,4 +40,8 @@ test('[TQC-01][TC-TQC-017] One combined beta release gate covers both workstream
   assert.equal(byId(privacyFail).requests, GATE_STATUS.PASS, 'WARNING counts as passing with a known limitation');
   assert.equal(privacyFail.analyticsMayStart, false);
   assert.equal(byId(noLive).live, GATE_STATUS.OPEN);
+  // Release checklist kept visible during the UI build: photos (person check) and plan limits (setting).
+  assert.equal(byId(full).photos, GATE_STATUS.OPEN);
+  assert.equal(byId(limitsOn)['plan-limits'], GATE_STATUS.PASS);
+  assert.equal(byId(limitsOff)['plan-limits'], GATE_STATUS.OPEN);
 });

@@ -347,10 +347,10 @@ test('[REQ-15][TC-REQ15-006] menus, filters and expandable details work in a bro
   assert.equal(got.scriptErrors, 0);
 });
 
-test('[REQ-15][TC-REQ15-007] horizontal menu except on phones, name and research base top right, every main section starts closed (browser)', async (t) => {
+test('[REQ-15][TC-REQ15-007] left menu except on phones, bottom bar on phones, name and research base top right, every main section starts closed (browser)', async (t) => {
   if (!browser) return blocked(t, `Chromium could not start: ${launchError}`);
   const got = { menu: {}, sections: {} };
-  // Menu: horizontal on tablet and desktop, folded behind the Menu button only on phones.
+  // Menu: a left column on tablet and desktop; on phones folded behind the Menu button, plus a 4-item bottom bar.
   for (const width of [390, 768, 1280]) {
     const s = await newPage({ width, height: 900 });
     try {
@@ -360,7 +360,9 @@ test('[REQ-15][TC-REQ15-007] horizontal menu except on phones, name and research
         const toggle = document.querySelector('.sh-toggle');
         return {
           visibleLinks: links.length,
-          menuRows: new Set(links.map((l) => Math.round(l.getBoundingClientRect().top))).size,
+          menuColumns: new Set(links.map((l) => Math.round(l.getBoundingClientRect().left))).size,
+          menuRight: Math.max(0, ...links.map((l) => Math.round(l.getBoundingClientRect().right))),
+          bottomBar: [...document.querySelectorAll('.sh-bottom a')].filter((a) => a.getBoundingClientRect().height > 0).map((a) => a.textContent.trim()),
           menuButtonShown: toggle.getBoundingClientRect().width > 0,
           name: document.querySelector('.sh-who-name')?.textContent.trim() || '',
           nameShown: (document.querySelector('.sh-who-name')?.getBoundingClientRect().width || 0) > 0,
@@ -408,10 +410,13 @@ test('[REQ-15][TC-REQ15-007] horizontal menu except on phones, name and research
   recordActual(t, got);
   assert.equal(got.menu[390].menuButtonShown, true, 'phones use the Menu button');
   assert.equal(got.menu[390].visibleLinks, 0, 'phone menu is folded at start');
+  assert.deepEqual(got.menu[390].bottomBar, ['Discover', 'My Trips', 'My Tasks', 'Companion'], 'phone bottom bar with the 4 main items');
   for (const w of [768, 1280]) {
     assert.equal(got.menu[w].menuButtonShown, false, `${w}px: no Menu button`);
-    assert.ok(got.menu[w].visibleLinks >= 8, `${w}px: the menu links are shown in the header`);
-    assert.ok(got.menu[w].menuRows <= 2, `${w}px: horizontal menu`);
+    assert.ok(got.menu[w].visibleLinks >= 8, `${w}px: the menu links are shown`);
+    assert.equal(got.menu[w].menuColumns, 1, `${w}px: one left menu column`);
+    assert.ok(got.menu[w].menuRight <= 260, `${w}px: the menu is on the left`);
+    assert.deepEqual(got.menu[w].bottomBar, [], `${w}px: no phone bottom bar`);
     assert.ok(got.menu[w].name && got.menu[w].nameShown, `${w}px: a name is shown top right`);
     assert.match(got.menu[w].base, /^Base: \d+ travelers? · from [A-Z]{3}$/);
   }
