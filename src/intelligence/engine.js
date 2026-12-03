@@ -138,13 +138,53 @@ function understand(text, { today = new Date(), homeProfile = null } = {}) {
   return { request, profile, routing, questions, assumptions: profile.assumptions, conflicts: profile.conflicts || [], summary: describeProfile(profile) };
 }
 
-// Categories a DISCOVERY request also looks at beyond the Advisor's priced warm-weather options.
-const DISCOVERY_EXTRA = ['camping', 'colorado', 'socal', 'southwest', 'niagara'];
+const { classifySeason } = require('../domain/seasonalEngine');
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
+function travelMonth(profile) {
+  const named = MONTHS.indexOf(String(profile?.dates?.month || '').toLowerCase());
+  if (named >= 0) return named + 1;
+  const d = profile?.dates?.earliestDeparture;
+  return d ? Number(d.slice(5, 7)) : null;
+}
+
+/** True when the traveler asked for camping or a drive-to stay (cabin, RV, rental, farm stay). */
+function wantsNearHomeStay(profile) {
+  const stays = profile?.preferences?.stayTypes || [];
+  return stays.some((t) => ['campground', 'cabin', 'rv', 'vacation_rental', 'farm_stay'].includes(t)) || Boolean(profile?.constraints?.maxDriveMinutes);
+}
+
+/**
+ * Which extra categories a DISCOVERY request (no destination or trip type named) looks at, beyond
+ * the Advisor's own priced options, and why the others are left out. Customer Test 1 (2026-12-03):
+ * a warm, relaxing request used to get Minnesota camping, Colorado and Niagara as well, because
+ * every category was always added. Now:
+ *   - camping and drive-to stays only when the traveler asks for that kind of stay
+ *   - a warm request (or a trip in the Minnesota winter) only gets warm-weather categories
+ *   - otherwise cool places (mountains, Great Lakes) are included as well
+ * Returns { ids: [...], excluded: [{ id, label, reason }] }.
+ */
+function discoveryCategories(profile) {
+  const month = travelMonth(profile);
+  const season = month ? classifySeason(month) : null;
+  const warm = profile?.preferences?.weather === 'warm' || season === 'WARM_ESCAPE';
+  const ids = [];
+  const excluded = [];
+  for (const c of CATEGORIES.filter((x) => !x.advisorTypes.length)) {
+    let reason = null;
+    if (c.climate === 'near_home' && !wantsNearHomeStay(profile)) reason = `You did not ask for ${c.id === 'camping' ? 'camping' : 'a drive-to cabin or rental'}.`;
+    else if (c.climate !== 'warm' && warm) reason = profile?.preferences?.weather === 'warm' ? 'You asked for somewhere warm.' : 'Too cold for your travel month.';
+    if (reason) excluded.push({ id: c.id, label: c.label, reason });
+    else ids.push(c.id);
+  }
+  return { ids, excluded };
+}
 
 /** Categories of a MULTI/DISCOVERY request that the Advisor report does not cover itself. */
-function nonAdvisorCategories(routing) {
+function nonAdvisorCategories(routing, profile = null) {
   if (routing.mode === MODE.MULTI) return routing.categories.filter((c) => !getCategory(c.id).advisorTypes.length).map((c) => c.id);
-  if (routing.mode === MODE.DISCOVERY) return DISCOVERY_EXTRA;
+  if (routing.mode === MODE.DISCOVERY) return discoveryCategories(profile).ids;
   return [];
 }
 
@@ -209,6 +249,8 @@ function optionSummary(o) {
     score: o.score,
     total: o.cost?.total ?? null,
     totalLabel: o.cost?.totalLabel || null,
+    totalKnown: o.cost?.headline ? o.cost.headline.state !== 'unknown' : null,
+    totalText: o.cost?.headline?.text || null,
     priceLabel: PRICE_LABEL[o.cost?.status] || 'UNVERIFIED',
     budget: o.cost?.budget ?? null,
     withinBudget: o.cost?.withinBudget ?? null,
@@ -267,7 +309,7 @@ async function run(text, { today = new Date(), homeProfile = null, fetchImpl = f
         trace.service({ name: 'Advisor research planner + cost calculator + ranking', kind: 'existing service', mode: 'STORED_RESEARCH', detail: `Researched and ranked ${report.options.length} option(s) with one shared set of assumptions: ${describeProfile(advisorProfile) || 'no details yet'}.` });
       }
     }
-    for (const id of nonAdvisorCategories(routing)) {
+    for (const id of nonAdvisorCategories(routing, profile)) {
       const r = await safely(`${id} research`, () => researchCategory(id, profile, ctx));
       if (r) results.push(r);
     }
@@ -297,4 +339,4 @@ async function run(text, { today = new Date(), homeProfile = null, fetchImpl = f
   };
 }
 
-module.exports = { understand, run, createTrace, summarizeProviders, advisorTypesFor, categoryOfOption, optionSummary, nonAdvisorCategories, plainResult, categoryTripReport };
+module.exports = { understand, run, createTrace, summarizeProviders, advisorTypesFor, categoryOfOption, optionSummary, nonAdvisorCategories, discoveryCategories, plainResult, categoryTripReport };

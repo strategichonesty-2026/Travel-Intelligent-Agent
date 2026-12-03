@@ -3,7 +3,7 @@
  *
  * Brings both workstreams into a single yes/no answer: the original acceptance requirements, the
  * pre-launch QA, privacy and backup requirements, the vacation-assistant phases built in the other
- * thread (REQ-16, REQ-17), customer analytics and insights (not built yet), a live run on the
+ * thread (REQ-16, REQ-17, REQ-18), customer analytics and insights (not built yet), a live run on the
  * deployed version, and the owner's own sign-off.
  *
  * Nothing is assumed: an item passes only from recorded test results (computed by summary.js), and
@@ -25,6 +25,7 @@ const AUTOMATED = [
   { id: 'backup', title: 'Backups and recovery from a damaged or lost file', requirementIds: ['REQ-48'] },
   { id: 'vacation-phase1', title: 'Vacation assistant phase 1: wider research, quotes, full cost', requirementIds: ['REQ-16'] },
   { id: 'vacation-phase2', title: 'Vacation assistant phase 2: My Trips (shortlist, compare, export)', requirementIds: ['REQ-17'] },
+  { id: 'customer-test-1', title: 'Customer Test 1 fixes (warm options, cruises, honest totals, pasted quotes)', requirementIds: ['REQ-18'] },
 ];
 
 // Built in later phases; listed so the gate cannot read READY before they exist and are tested.

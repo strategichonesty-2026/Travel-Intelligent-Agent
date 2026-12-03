@@ -25,7 +25,7 @@ test('[TQC-01][TC-TQC-017] One combined beta release gate covers both workstream
   recordActual(t, { full: byId(full), fullVerdict: full.verdict, missing: byId(missing), privacyFail: byId(privacyFail) });
 
   const ids = full.items.map((i) => i.id);
-  for (const id of ['core', 'requests', 'resilience', 'security', 'usability', 'privacy', 'backup', 'vacation-phase1', 'vacation-phase2', 'live', 'analytics', 'insights', 'privacy-review', 'owner-signoff']) assert.ok(ids.includes(id), id);
+  for (const id of ['core', 'requests', 'resilience', 'security', 'usability', 'privacy', 'backup', 'vacation-phase1', 'vacation-phase2', 'customer-test-1', 'live', 'analytics', 'insights', 'privacy-review', 'owner-signoff']) assert.ok(ids.includes(id), id);
   // All tests pass, but analytics/insights are not built and people have not signed off: not ready.
   assert.equal(full.ready, false);
   for (const i of full.items.filter((x) => x.kind === 'automated' || x.kind === 'live')) assert.equal(i.status, GATE_STATUS.PASS, i.id);

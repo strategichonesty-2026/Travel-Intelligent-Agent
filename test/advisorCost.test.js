@@ -60,7 +60,9 @@ test('[REQ-06][TC-REQ06-003] items included in a package are not double counted'
   const keys = c.lines.map((l) => l.key);
   recordActual(t, c.lines.map((l) => ({ key: l.key, total: l.total })));
   assert.equal(keys.filter((k) => k === 'resort_fee').length, 1, 'duplicate fee charged once');
-  assert.equal(c.lines.find((l) => l.key === 'transfers').total, 0, 'transfers included in package cost nothing extra');
+  const transferLines = c.lines.filter((l) => l.key.startsWith('transfer_'));
+  assert.ok(transferLines.length >= 2, 'one line per transfer leg');
+  assert.ok(transferLines.every((l) => l.total === 0), 'transfers included in package cost nothing extra');
   assert.ok(!keys.includes('meals'), 'meals not added for an all-inclusive');
 });
 

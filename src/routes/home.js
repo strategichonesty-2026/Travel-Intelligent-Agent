@@ -82,7 +82,7 @@ router.post('/plan', identify, requireSameOrigin, async (req, res, next) => {
     // Categories the Advisor report does not cover (e.g. Colorado in a Colorado-vs-Mexico request,
     // or camping and road trips in a discovery) are researched by their own existing services.
     const categoryResults = [];
-    for (const id of engine.nonAdvisorCategories(routing)) {
+    for (const id of engine.nonAdvisorCategories(routing, understanding.profile)) {
       try {
         const r = await researchCategory(id, understanding.profile, { today: today(req), fetchImpl: providerFetch(req), homeProfile: profileService.getProfile() });
         categoryResults.push(engine.plainResult(r));
@@ -93,7 +93,7 @@ router.post('/plan', identify, requireSameOrigin, async (req, res, next) => {
     const result = await planTrip(req, text, {
       allowMissingDates: true,
       adjustProfile: adjustFor(understanding),
-      unified: { mode: routing.mode, categories: routing.categories, explanation: routing.explanation, request: understanding.request, categoryResults },
+      unified: { mode: routing.mode, categories: routing.categories, explanation: routing.explanation, request: understanding.request, categoryResults, leftOut: routing.mode === 'DISCOVERY' ? engine.discoveryCategories(understanding.profile).excluded : [] },
     });
     if (result.trip) return res.redirect(303, `/advisor/trips/${result.trip.id}`);
     return res.status(result.status === 201 ? 200 : result.status).send(views.landingPage(homeData(req, {
