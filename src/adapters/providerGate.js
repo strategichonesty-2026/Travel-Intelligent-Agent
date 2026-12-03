@@ -13,6 +13,7 @@
  *   CACHED            a fresh-enough stored answer was reused
  *   STALE_CACHE       weekly cap reached; an older stored answer was used
  *   BUDGET_EXHAUSTED  weekly cap reached and nothing stored
+ *   RATE_LIMITED      the provider answered HTTP 429 (its rate or billing limit was reached)
  *   ERROR             the provider failed or timed out (never thrown to the caller)
  */
 
@@ -48,8 +49,11 @@ async function gatedCall({ provider, cacheKey, ttlMs, weeklyCap, call, timeoutMs
   } catch (err) {
     const message = String(err?.message || err).slice(0, 300);
     usageMeter.recordProviderError(provider, message);
-    if (cached) return { status: 'STALE_CACHE', data: cached.data, cachedAt: cached.cachedAt, note: `${provider} failed (${message}); showing a stored result from ${cached.cachedAt}.` };
-    return { status: 'ERROR', data: null, cachedAt: null, note: `${provider} failed: ${message}` };
+    // HTTP 429 means the provider's own rate or billing limit was reached: say so plainly.
+    const limited = err?.status === 429;
+    const what = limited ? `${provider} says its usage limit was reached (HTTP 429)` : `${provider} failed (${message})`;
+    if (cached) return { status: 'STALE_CACHE', data: cached.data, cachedAt: cached.cachedAt, note: `${what}; showing a stored result from ${cached.cachedAt}.` };
+    return { status: limited ? 'RATE_LIMITED' : 'ERROR', data: null, cachedAt: null, note: limited ? `${what}. No price was taken from it.` : `${provider} failed: ${message}` };
   }
 }
 
@@ -63,7 +67,9 @@ async function readJson(res, provider) {
   }
   if (!res.ok) {
     const detail = body?.error?.message || body?.message || body?.error || '';
-    throw new Error(`${provider} HTTP ${res.status}${detail ? `: ${String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 200)}` : ''}`);
+    const err = new Error(`${provider} HTTP ${res.status}${detail ? `: ${String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 200)}` : ''}`);
+    err.status = res.status;
+    throw err;
   }
   return body;
 }

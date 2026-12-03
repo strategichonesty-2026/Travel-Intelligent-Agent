@@ -209,6 +209,7 @@ function tripForShare(token) {
   trip.history = [];
   // Quote notes and the quote list are the owner's own records; cost lines still show the price.
   trip.quotes = [];
+  trip.proposals = [];
   if (trip.report) trip.report.quotes = [];
   return trip;
 }

@@ -14,6 +14,7 @@ const DASHBOARD_TABS = [
   { id: 'stays', label: 'Hotels & Cruises' },
   { id: 'itinerary', label: 'Itinerary' },
   { id: 'budget', label: 'Budget' },
+  { id: 'quotes', label: 'Advisor Quotes' },
   { id: 'food', label: 'Food & Experiences' },
   { id: 'sources', label: 'Research & Sources' },
 ];
@@ -249,7 +250,8 @@ function staysPanel(report) {
 
 function activitiesList(o) {
   if (!(o.activities || []).length) return '';
-  return `<h4>Tours and activities found</h4><ul class="small">${o.activities.slice(0, 5).map((a) => `<li>${a.url && safeHref(a.url) ? `<a href="${safeHref(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a>` : esc(a.title)}${Number.isFinite(a.fromPrice) ? ` · from ${money(a.fromPrice, a.currency)} per person ${statusBadge('ADVERTISED')}` : ''}${a.rating ? ` · ${esc(a.rating)}★${a.reviews ? ` (${esc(a.reviews)} reviews)` : ''}` : ''} <span class="muted">(${esc(a.provider)}, checked ${esc(String(a.observedAt || '').slice(0, 10))}; book on their site)</span></li>`).join('')}</ul>`;
+  const credit = o.activities.find((a) => a.ratingCredit)?.ratingCredit;
+  return `<h4>Tours and activities found</h4><p class="small muted">Ordered by traveler rating, never by commission. ${credit ? `${esc(credit)}. ` : ''}Links are partner links (<a href="#affiliate-disclosure">affiliate disclosure</a>).</p><ul class="small">${o.activities.slice(0, 5).map((a) => `<li>${a.url && safeHref(a.url) ? `<a href="${safeHref(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a>` : esc(a.title)}${Number.isFinite(a.fromPrice) ? ` · from ${money(a.fromPrice, a.currency)} per person ${statusBadge('ADVERTISED')}` : ''}${a.rating ? ` · ${esc(a.rating)}★${a.reviews ? ` (${esc(a.reviews)} reviews)` : ''}` : ''} <span class="muted">(${esc(a.provider)}, checked ${esc(String(a.observedAt || '').slice(0, 10))}; book on their site)</span></li>`).join('')}</ul>`;
 }
 
 const QUOTE_BASIS = { total: 'Total for everyone', per_person: 'Per person', per_room_per_night: 'Per room, per night', per_person_per_night: 'Per person, per night' };
@@ -277,14 +279,14 @@ function quotesSection(report, tripId) {
   </form></details></section>`;
 }
 
-function budgetPanel(report, { tripId = null, readOnly = true } = {}) {
+function budgetPanel(report) {
   return report.options.map((o) => {
     const c = o.cost;
     return `<section class="panel-block" id="budget-${esc(o.id)}"><h3>${esc(o.shortName)} · ${esc(c.accommodationLabel)}</h3>
     <div class="budget-summary"><div><span class="muted small">Total for ${esc(c.party.adults + c.party.children)}</span><strong>${c.totalLabel === 'at least' ? 'at least ' : ''}${money(c.total)}</strong></div><div><span class="muted small">Per traveler</span><strong>${money(c.perPerson)}</strong></div><div><span class="muted small">Budget</span><strong>${money(c.budget)}</strong></div><div><span class="muted small">Remaining</span><strong class="${c.remaining < 0 ? 'neg' : 'pos'}">${c.remaining == null ? '—' : `${c.remainingLabel === 'at most' && c.remaining >= 0 ? 'at most ' : ''}${money(c.remaining)}`}</strong></div></div>
     <div class="status-split">${Object.entries(c.byStatus).map(([s, v]) => `<span>${statusBadge(s)} ${money(v)}</span>`).join(' ')}</div>
     <div class="table-wrap"><table class="simple lines"><thead><tr><th>Item</th><th>How it's counted</th><th>Status</th><th class="num">Amount</th></tr></thead><tbody>
-    ${c.lines.map((l) => `<tr><td>${esc(l.label)}${l.discrepancy ? `<br><span class="warn small">${esc(l.discrepancy.note)}</span>` : ''}${l.note ? `<br><span class="muted small">${esc(l.note)}</span>` : ''}${l.evidence?.sourceUrl && safeHref(l.evidence.sourceUrl) ? ` <a class="small" href="${safeHref(l.evidence.sourceUrl)}" target="_blank" rel="noopener">source</a>` : ''}</td><td class="small">${l.unitAmount != null ? `${money(l.unitAmount)} ${esc((l.basis || '').replace(/_/g, ' '))} × ${esc(l.multiplier)}` : esc(l.quantityNote || '')}</td><td>${statusBadge(l.status, { stale: l.evidence?.stale })}</td><td class="num">${l.total == null ? '<span class="warn">not priced</span>' : money(l.total)}</td></tr>`).join('')}
+    ${c.lines.map((l) => `<tr><td>${esc(l.label)}${l.discrepancy ? `<br><span class="warn small">${esc(l.discrepancy.note)}</span>` : ''}${l.note ? `<br><span class="muted small">${esc(l.note)}</span>` : ''}${l.evidence?.sourceUrl && safeHref(l.evidence.sourceUrl) ? ` <a class="small" href="${safeHref(l.evidence.sourceUrl)}" target="_blank" rel="noopener">source</a>${l.evidence.partnerLink ? ' <a class="small muted" href="#affiliate-disclosure">(partner link)</a>' : ''}` : ''}</td><td class="small">${l.unitAmount != null ? `${money(l.unitAmount)} ${esc((l.basis || '').replace(/_/g, ' '))} × ${esc(l.multiplier)}` : esc(l.quantityNote || '')}</td><td>${statusBadge(l.status, { stale: l.evidence?.stale })}</td><td class="num">${l.total == null ? '<span class="warn">not priced</span>' : money(l.total)}</td></tr>`).join('')}
     </tbody></table></div>
     ${c.range ? `<p class="small"><b>Potential total:</b> ${c.range.high == null ? `at least ${money(c.range.low)}; the top of the range is unknown until every item has a price` : `${money(c.range.low)} to ${money(c.range.high)} (the higher figure adds every optional extra below)`}.</p>` : ''}
     <h4>Optional</h4><ul class="small">${c.optionalLines.map((l) => `<li>${esc(l.label)}: ${l.total == null ? 'not priced' : money(l.total)} ${statusBadge(l.status, { stale: l.evidence?.stale })} — <span class="muted">${esc(l.note || '')}</span>${l.evidence?.sourceUrl && safeHref(l.evidence.sourceUrl) ? ` <a href="${safeHref(l.evidence.sourceUrl)}" target="_blank" rel="noopener">source</a>` : ''}</li>`).join('')}</ul>
@@ -292,7 +294,93 @@ function budgetPanel(report, { tripId = null, readOnly = true } = {}) {
     <p class="muted small">Included in the price: ${esc(c.includedItems.join(', '))}. These are not charged again.</p>
     ${activitiesList(o)}
     </section>`;
-  }).join('') + (readOnly || !tripId ? '' : quotesSection(report, tripId));
+  }).join('');
+}
+
+const INCLUDE_LABELS = {
+  flights: 'Flights', bags: 'Checked bags', transfers: 'Airport and port transfers', port_taxes: 'Taxes and port fees',
+  service_charge: 'Gratuities / service charges', pre_cruise_hotel: 'Hotel the night before sailing', drinks: 'Drinks package',
+  wifi: 'Wi-Fi', excursions: 'Excursions', insurance: 'Travel insurance',
+};
+
+function totalText(sm) {
+  return `${sm.totalLabel === 'at least' ? 'at least ' : ''}${money(sm.total)}`;
+}
+
+function rangeText(sm) {
+  if (!sm.range) return '—';
+  return sm.range.high == null ? `${money(sm.range.low)} to unknown` : `${money(sm.range.low)} to ${money(sm.range.high)}`;
+}
+
+function remainingText(sm) {
+  if (sm.remaining == null) return '<span class="muted">unknown</span>';
+  return `<span class="${sm.remaining < 0 ? 'neg' : 'pos'}">${sm.remainingLabel === 'at most' && sm.remaining >= 0 ? 'at most ' : ''}${money(sm.remaining)}</span>`;
+}
+
+function addedList(sm) {
+  return sm.addedByTia.length ? `<ul class="small">${sm.addedByTia.map((a) => `<li>${esc(a.label)}: ${money(a.total)} ${statusBadge(a.status)}</li>`).join('')}</ul>` : '<span class="muted">none</span>';
+}
+
+/** Travel advisor proposals next to TIA's own research (Phase 1). */
+function proposalComparison(view) {
+  if (!view || !view.rows.length) return '<p class="small">No travel advisor proposals yet. Add one below to compare it with TIA\'s research.</p>';
+  const cols = [];
+  for (const r of view.rows) {
+    cols.push({ head: `${esc(r.proposal.title)}<br><span class="small muted">Proposal from ${esc(r.proposal.provider)}, quoted ${esc(r.proposal.quotedOn)}</span>`, r, sm: r.summary, kind: 'proposal' });
+    if (r.sameTrip) cols.push({ head: `TIA research: ${esc(r.sameTrip.name)}`, sm: r.sameTrip.summary, kind: 'tia' });
+  }
+  if (view.recommended && !cols.some((c) => c.kind === 'tia' && c.head.includes(esc(view.recommended.name)))) cols.push({ head: `TIA recommended: ${esc(view.recommended.name)}`, sm: view.recommended.summary, kind: 'tia' });
+  const row = (label, fn) => `<tr><th scope="row">${label}</th>${cols.map((c) => `<td>${fn(c)}</td>`).join('')}</tr>`;
+  return `<div class="table-wrap"><table class="simple compare-quotes"><thead><tr><th></th>${cols.map((c) => `<th scope="col">${c.head}</th>`).join('')}</tr></thead><tbody>
+  ${row('Main price', (c) => (c.kind === 'proposal' ? `${money(c.r.proposal.amount, c.r.proposal.currency)} ${c.r.proposal.basis === 'per_person' ? 'per person' : 'total'} ${statusBadge('ADVERTISED')}` : '<span class="muted">see Budget tab</span>'))}
+  ${row('Included in the package', (c) => (c.kind === 'proposal' ? (c.r.proposal.includes.length ? esc(c.r.proposal.includes.map((k) => INCLUDE_LABELS[k] || k).join(', ')) : '<span class="muted">nothing extra stated</span>') : esc(c.sm.includedByPackage.join(', ') || '—')))}
+  ${row('Costs TIA adds', (c) => addedList(c.sm))}
+  ${row('Still needs a price', (c) => (c.sm.missing.length ? `<span class="warn">${esc(c.sm.missing.map((m) => m.label).join(', '))}</span>` : 'nothing'))}
+  ${row('Price status of the total', (c) => statusBadge(c.sm.status))}
+  ${row('Cancellation', (c) => (c.kind === 'proposal' ? (c.r.proposal.cancellation ? esc(c.r.proposal.cancellation) : '<span class="warn">Not stated</span>') : '<span class="muted">check the provider\'s terms</span>'))}
+  ${row('Deposit and final payment', (c) => (c.kind === 'proposal' ? `${esc(c.r.proposal.deposit || 'Deposit not stated')}${c.r.proposal.finalPaymentDue ? `; final payment due ${esc(c.r.proposal.finalPaymentDue)}` : ''}` : '—'))}
+  ${row('Total for the group', (c) => `<strong>${totalText(c.sm)}</strong>`)}
+  ${row('Potential range', (c) => rangeText(c.sm))}
+  ${row('Budget left', (c) => remainingText(c.sm))}
+  ${row('Things to ask', (c) => (c.kind === 'proposal' && c.r.warnings.length ? `<ul class="small warn">${c.r.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '—'))}
+  </tbody></table></div>
+  <p class="small muted">Every column uses the same cost rules. The advisor's price counts as ADVERTISED (a quote, not a live price). Items the proposal includes cost nothing extra; everything else is added with its own label.</p>`;
+}
+
+function proposalForm(report, tripId) {
+  const today = new Date().toISOString().slice(0, 10);
+  return `<details><summary>Add a travel advisor proposal</summary>
+  <form method="post" action="/advisor/trips/${esc(tripId)}/proposals" class="stack quote-form">
+    <label>Short name <input name="title" required maxlength="120" placeholder="Carnival Breeze balcony, Jan 11"></label>
+    <label>Who made it <input name="provider" required maxlength="80" placeholder="Linda (travel agent)"></label>
+    <label>Matches this TIA option <select name="basedOn">${report.options.map((o) => `<option value="${esc(o.id)}">${esc(o.shortName)}</option>`).join('')}<option value="other">Something else</option></select></label>
+    <label>If something else: kind of trip <select name="type"><option value="cruise">Cruise</option><option value="all_inclusive_resort">All-inclusive resort</option><option value="beach_hotel">Hotel stay</option></select></label>
+    <label>If something else: airport you fly to <input name="arrivalAirport" maxlength="3" placeholder="MIA"></label>
+    <label>Nights <input name="nights" inputmode="numeric" maxlength="2" placeholder="5"></label>
+    <label>Start date (optional) <input type="date" name="startDate"></label>
+    <label>Price <input name="amount" inputmode="decimal" required maxlength="12" placeholder="2300"></label>
+    <label>Currency <select name="currency">${['USD', 'CAD', 'EUR', 'MXN'].map((c) => `<option>${c}</option>`).join('')}</select></label>
+    <label>The price is <select name="basis"><option value="total">Total for everyone</option><option value="per_person">Per person</option></select></label>
+    <fieldset><legend>The price includes</legend>${Object.entries(INCLUDE_LABELS).map(([k, v]) => `<label class="check"><input type="checkbox" name="includes" value="${k}"> ${esc(v)}</label>`).join('')}</fieldset>
+    <label>Cancellation terms <textarea name="cancellation" maxlength="400" rows="2" placeholder="Refundable until Oct 12, then deposit lost"></textarea></label>
+    <label>Deposit <input name="deposit" maxlength="200" placeholder="$250 per person, non-refundable"></label>
+    <label>Final payment due (optional) <input type="date" name="finalPaymentDue"></label>
+    <label>Date of the proposal <input type="date" name="quotedOn" value="${today}" max="${today}"></label>
+    <label>Link (optional) <input name="sourceUrl" type="url" maxlength="500" placeholder="https://"></label>
+    <label>Note for yourself (optional) <input name="note" maxlength="300"></label>
+    <button type="submit" class="btn-primary">Compare this proposal</button>
+  </form></details>`;
+}
+
+function advisorQuotesPanel(report, trip, view) {
+  const list = trip.proposals || [];
+  return `<section class="panel-block" id="proposals"><h3>Travel advisor proposals vs TIA research</h3>
+  <p class="small muted">Enter a whole package a travel advisor offered you. TIA adds what it leaves out (flights, transfers, gratuities, taxes and more), shows what still has no price, and compares the total with its own research. Only you can see this.</p>
+  ${proposalComparison(view)}
+  ${list.length ? `<ul class="small">${list.map((p, i) => `<li>${esc(p.title)} from ${esc(p.provider)}${p.note ? ` <span class="muted">— ${esc(p.note)}</span>` : ''}${p.sourceUrl && safeHref(p.sourceUrl) ? ` <a href="${safeHref(p.sourceUrl)}" target="_blank" rel="noopener">link</a>` : ''} <form method="post" action="/advisor/trips/${esc(trip.id)}/proposals/${i}/delete" class="inline"><button type="submit" class="btn-outline">Remove</button></form></li>`).join('')}</ul>` : ''}
+  ${proposalForm(report, trip.id)}
+  </section>
+  ${quotesSection(report, trip.id)}`;
 }
 
 function itineraryPanel(report) {
@@ -419,7 +507,7 @@ function chatPanel(trip, { readOnly }) {
 </aside>`;
 }
 
-function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUrl = null, flash = null }) {
+function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUrl = null, flash = null, proposalView = null }) {
   const report = trip.report;
   const rec = report.options.find((o) => o.id === report.recommendation?.optionId) || report.options[0];
   const others = report.options.filter((o) => o !== rec);
@@ -435,7 +523,9 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
     flights: hasOptions ? flightsPanel(report) : '',
     stays: hasOptions ? staysPanel(report) : '',
     itinerary: `${hasOptions ? itineraryPanel(report) : ''}${categoryItinerary(report)}`,
-    budget: `${hasOptions ? budgetPanel(report, { tripId: trip.id, readOnly }) : ''}${categoryBudget(report)}`,
+    budget: `${hasOptions ? budgetPanel(report) : ''}${categoryBudget(report)}`,
+    // Owner only, and only for researched Advisor trips (never on share links).
+    quotes: hasOptions && !readOnly && trip.research ? advisorQuotesPanel(report, trip, proposalView) : '',
     food: `${hasOptions ? foodPanel(report) : ''}${categoryHighlights(report)}`,
     sources: `${hasOptions ? sourcesPanel(report) : ''}${categorySources(report)}`,
   };

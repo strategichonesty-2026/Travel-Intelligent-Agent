@@ -26,10 +26,10 @@ const PROVIDERS = [
     termsUrl: 'https://duffel.com/pricing', termsCheckedAt: '2026-11-30',
   },
   {
-    id: 'travelpayouts', name: 'Aviasales via Travelpayouts', products: ['flights'], envKeys: ['TRAVELPAYOUTS_TOKEN'],
+    id: 'travelpayouts', name: 'Aviasales via Travelpayouts', products: ['flights'], envKeys: ['TRAVELPAYOUTS_TOKEN', 'TRAVELPAYOUTS_MARKER'], affiliate: true,
     state: () => (travelpayouts.isConfigured() ? 'CONNECTED' : 'OFF'),
     priceStatus: 'ADVERTISED (recent fares other travelers saw, up to 7 days old)',
-    access: 'Free account; token in Profile; Aviasales needs no brand approval.', cost: 'Free (no fee stated).',
+    access: 'Free account; token in Profile; Aviasales needs no brand approval. Partner ID must be in links.', cost: 'Free (no fee stated). Partner links may earn a commission; this never affects ranking.',
     termsUrl: 'https://support.travelpayouts.com/hc/en-us/articles/203956083-Requirements-for-Aviasales-data-API-access', termsCheckedAt: CHECKED,
   },
   {
@@ -46,11 +46,17 @@ const PROVIDERS = [
     termsUrl: 'https://developers.google.com/maps/documentation/places/web-service/usage-and-billing', termsCheckedAt: '2026-11-30',
   },
   {
-    id: 'viator', name: 'Viator', products: ['activities', 'excursions'], envKeys: ['VIATOR_API_KEY'],
+    id: 'viator', name: 'Viator', products: ['activities', 'excursions'], envKeys: ['VIATOR_API_KEY'], affiliate: true,
     state: () => (viator.isConfigured() ? 'CONNECTED' : 'OFF'),
     priceStatus: 'ADVERTISED ("from" prices per person)',
-    access: 'Free affiliate account gives Basic API access immediately. Travelers book on viator.com.', cost: 'Free ("no costs to sign up").',
+    access: 'Free affiliate account gives Basic API access immediately. Travelers book on viator.com. Content refreshed hourly; ratings credited to Viator and Tripadvisor.', cost: 'Free ("no costs to sign up"). Bookings may earn a commission; this never affects ranking.',
     termsUrl: 'https://partnerresources.viator.com/travel-commerce/affiliate/', termsCheckedAt: CHECKED,
+  },
+  {
+    id: 'open_meteo', name: 'Open-Meteo', products: ['weather'], envKeys: [],
+    state: () => 'ON (free, non-commercial terms)', priceStatus: 'No prices',
+    access: 'No key. Free tier for non-commercial sites, under 10,000 calls a day. Data CC BY 4.0 with attribution.', cost: 'Free for personal use and an invite-only beta. A paid plan is needed before subscriptions or advertising.',
+    termsUrl: 'https://open-meteo.com/en/terms', termsCheckedAt: CHECKED,
   },
   {
     id: 'catalog', name: 'Curated catalog (cruise and resort fares from cited pages)', products: ['cruises', 'resorts', 'hotels'], envKeys: [],
@@ -78,7 +84,7 @@ const PROVIDERS = [
 
 /** The registry with each provider's current state, safe to show (no keys). */
 function list() {
-  return PROVIDERS.map(({ state, envKeys, ...p }) => ({ ...p, envKeys: [...envKeys], state: state() }));
+  return PROVIDERS.map(({ state, envKeys, ...p }) => ({ affiliate: false, ...p, envKeys: [...envKeys], state: state() }));
 }
 
 /** Plain-English coverage lines for one product type, e.g. 'flights'. */

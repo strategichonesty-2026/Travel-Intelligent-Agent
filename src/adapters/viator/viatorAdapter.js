@@ -11,6 +11,10 @@
  * with headers exp-api-key, Accept: application/json;version=2.0, Accept-Language: en-US.
  *
  * Prices are Viator's "from" price per person, so they are ADVERTISED, never VERIFIED_LIVE.
+ * Product content is refreshed at least hourly and ratings are credited "collected by Viator and
+ * Tripadvisor", as Viator's partner guide asks. Product links come from the API for your key;
+ * Viator attaches partner tracking to them (confirm on the first live call). Tours are ordered by
+ * traveler rating, never by commission.
  * Off until VIATOR_API_KEY is set.
  */
 
@@ -73,7 +77,8 @@ async function searchActivities({ destination, currency = 'USD', count = 5, fetc
   const res = await gatedCall({
     provider: PROVIDER,
     cacheKey: `viator:products:${dest.id}:${currency}:${count}`,
-    ttlMs: 7 * 86400000,
+    // Viator's partner guide asks for product content to be refreshed at least hourly.
+    ttlMs: 3600000,
     weeklyCap: WEEKLY_CAP,
     call: async () => {
       const r = await fetchImpl(`${BASE}/products/search`, {
@@ -99,7 +104,7 @@ async function searchActivities({ destination, currency = 'USD', count = 5, fetc
     },
   });
   if (!res.data) return { status: res.status, activities: [], observation: null, note: res.note };
-  const activities = res.data.map((a) => ({ ...a, provider: 'Viator', observedAt: res.cachedAt, status: 'ADVERTISED' }));
+  const activities = res.data.map((a) => ({ ...a, provider: 'Viator', observedAt: res.cachedAt, status: 'ADVERTISED', partnerLink: true, ratingCredit: 'Ratings collected by Viator and Tripadvisor' }));
   const priced = activities.filter((a) => Number.isFinite(a.fromPrice) && a.currency === currency).map((a) => a.fromPrice).sort((a, b) => a - b);
   const middle = priced.length ? priced[Math.floor((priced.length - 1) / 2)] : null;
   return {

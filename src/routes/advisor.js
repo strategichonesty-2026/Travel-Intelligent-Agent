@@ -14,6 +14,7 @@ const store = require('../advisor/store');
 const { parseTravelRequest } = require('../advisor/intentParser');
 const { buildReport, assemble } = require('../advisor/planService');
 const quotes = require('../advisor/quotes');
+const proposals = require('../advisor/proposals');
 const { handleMessage } = require('../advisor/conversation');
 const { planFor, PLANS } = require('../data/subscriptionPlans');
 const catalog = require('../data/advisorCatalog');
@@ -227,7 +228,7 @@ pages.get('/trips', (req, res) => {
 pages.get('/trips/:id', (req, res) => {
   const trip = loadTripFor(req, res);
   if (!trip) return;
-  res.send(views.dashboardPage({ trip, user: req.user, tab: String(req.query.tab || 'overview'), flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null, shareUrl: req.query.share ? `${req.protocol}://${req.get('host')}/advisor/s/${encodeURIComponent(String(req.query.share))}` : null }));
+  res.send(views.dashboardPage({ trip, user: req.user, proposalView: proposals.compare(trip), tab: String(req.query.tab || 'overview'), flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null, shareUrl: req.query.share ? `${req.protocol}://${req.get('host')}/advisor/s/${encodeURIComponent(String(req.query.share))}` : null }));
 });
 
 pages.post('/trips/:id/messages', requireSameOrigin, async (req, res, next) => {
@@ -260,7 +261,7 @@ pages.post('/trips/:id/save', requireSameOrigin, (req, res) => {
 pages.post('/trips/:id/quotes', requireSameOrigin, (req, res) => {
   const trip = loadTripFor(req, res);
   if (!trip) return;
-  const back = (msg) => res.redirect(303, `/advisor/trips/${trip.id}?tab=budget&flash=${encodeURIComponent(msg)}#quotes`);
+  const back = (msg) => res.redirect(303, `/advisor/trips/${trip.id}?tab=quotes&flash=${encodeURIComponent(msg)}#quotes`);
   if (!trip.research) return back('Quotes can be added to Advisor trip reports only.');
   const existing = trip.quotes || [];
   if (existing.length >= quotes.MAX_QUOTES_PER_TRIP) return back(`A trip can hold up to ${quotes.MAX_QUOTES_PER_TRIP} quotes. Remove one first.`);
@@ -279,13 +280,43 @@ pages.post('/trips/:id/quotes/:index/delete', requireSameOrigin, (req, res) => {
   if (!trip) return;
   const i = Number(req.params.index);
   const list = trip.quotes || [];
-  if (!Number.isInteger(i) || i < 0 || i >= list.length || !trip.research) return res.redirect(303, `/advisor/trips/${trip.id}?tab=budget#quotes`);
+  if (!Number.isInteger(i) || i < 0 || i >= list.length || !trip.research) return res.redirect(303, `/advisor/trips/${trip.id}?tab=quotes#quotes`);
   const [removed] = list.splice(i, 1);
   trip.quotes = list;
   trip.report = assemble(trip.profile, trip.research, { priceSensitive: Boolean(trip.priceSensitive), quotes: trip.quotes });
   trip.history = [...(trip.history || []), { at: new Date().toISOString(), kind: 'quote_removed', message: `Removed the quote from ${removed.provider}.`, changes: [] }];
   accounts.saveTrip(trip);
-  return res.redirect(303, `/advisor/trips/${trip.id}?tab=budget&flash=${encodeURIComponent('Quote removed. Costs were recalculated.')}#quotes`);
+  return res.redirect(303, `/advisor/trips/${trip.id}?tab=quotes&flash=${encodeURIComponent('Quote removed. Costs were recalculated.')}#quotes`);
+});
+
+// Travel advisor proposals (Phase 1): compared with the same cost engine, no provider calls.
+pages.post('/trips/:id/proposals', requireSameOrigin, (req, res) => {
+  const trip = loadTripFor(req, res);
+  if (!trip) return;
+  const back = (msg) => res.redirect(303, `/advisor/trips/${trip.id}?tab=quotes&flash=${encodeURIComponent(msg)}#proposals`);
+  if (!trip.research) return back('Proposals can be compared on Advisor trip reports only.');
+  const existing = trip.proposals || [];
+  if (existing.length >= proposals.MAX_PROPOSALS_PER_TRIP) return back(`A trip can hold up to ${proposals.MAX_PROPOSALS_PER_TRIP} proposals. Remove one first.`);
+  const checked = proposals.validate(req.body, trip.research.results.map((r) => r.option));
+  if (!checked.ok) return back(`Proposal not saved: ${checked.error}`);
+  trip.proposals = [...existing, checked.proposal];
+  trip.history = [...(trip.history || []), { at: new Date().toISOString(), kind: 'proposal_added', message: `Added a proposal from ${checked.proposal.provider}: ${checked.proposal.title}.`, changes: [] }];
+  accounts.saveTrip(trip);
+  return back('Proposal saved and compared.');
+});
+
+pages.post('/trips/:id/proposals/:index/delete', requireSameOrigin, (req, res) => {
+  const trip = loadTripFor(req, res);
+  if (!trip) return;
+  const i = Number(req.params.index);
+  const list = trip.proposals || [];
+  if (Number.isInteger(i) && i >= 0 && i < list.length) {
+    const [removed] = list.splice(i, 1);
+    trip.proposals = list;
+    trip.history = [...(trip.history || []), { at: new Date().toISOString(), kind: 'proposal_removed', message: `Removed the proposal ${removed.title}.`, changes: [] }];
+    accounts.saveTrip(trip);
+  }
+  return res.redirect(303, `/advisor/trips/${trip.id}?tab=quotes#proposals`);
 });
 
 pages.post('/trips/:id/share', requireSameOrigin, (req, res) => {

@@ -12,7 +12,8 @@
  * Price basis: the docs do not say whether `price` is per passenger. Aviasales shows one-adult
  * fares, so we count it per traveler and say so in the note. Confirm on the first live call.
  *
- * Off until TRAVELPAYOUTS_TOKEN is set. No booking happens here; the link goes to Aviasales.
+ * Off until TRAVELPAYOUTS_TOKEN is set. TRAVELPAYOUTS_MARKER (partner ID) is added to Aviasales links
+ * when set. No booking happens here; the link goes to Aviasales.
  */
 
 const { gatedCall, readJson } = require('../providerGate');
@@ -38,6 +39,18 @@ function buildUrl({ origin, destination, departDate, returnDate, currency = 'usd
     one_way: 'false', currency: currency.toLowerCase(), market: 'us', sorting: 'price', limit: '30',
   });
   return `${BASE}?${q}`;
+}
+
+/**
+ * Travelpayouts requires the partner ID ("marker") in links to its brands. It only tracks a
+ * possible commission; it never changes which fare is shown or how trips are ranked.
+ */
+function withMarker(url) {
+  const marker = String(process.env.TRAVELPAYOUTS_MARKER || '').trim();
+  if (!/^[A-Za-z0-9_.-]{1,40}$/.test(marker)) return url;
+  const u = new URL(url);
+  u.searchParams.set('marker', marker);
+  return u.toString();
 }
 
 /**
@@ -80,7 +93,7 @@ async function typicalFare({ origin, destination, departDate, returnDate, curren
   if (!res.data) return { status: res.status, observation: null, note: res.note };
   const fare = pickFare(res.data.rows, { departDate, returnDate });
   if (!fare) return { status: 'NO_MATCH', observation: null, note: `No recent Aviasales fare ${origin}→${destination} within 3 days of ${departDate}.`, source: res.status };
-  const link = fare.link ? `https://www.aviasales.com${String(fare.link).startsWith('/') ? '' : '/'}${fare.link}` : `https://www.aviasales.com/search/${origin}${departDate.slice(8, 10)}${departDate.slice(5, 7)}${destination}1`;
+  const link = withMarker(fare.link ? `https://www.aviasales.com${String(fare.link).startsWith('/') ? '' : '/'}${fare.link}` : `https://www.aviasales.com/search/${origin}${departDate.slice(8, 10)}${departDate.slice(5, 7)}${destination}1`);
   return {
     status: res.status === 'LIVE' || res.status === 'CACHED' ? 'FOUND' : res.status,
     fare,
@@ -94,10 +107,11 @@ async function typicalFare({ origin, destination, departDate, returnDate, curren
       observedAt: res.cachedAt,
       maxAgeDays: 7,
       taxesIncluded: true,
-      note: `Fare other travelers found recently: ${fare.airline || 'airline'} ${String(fare.departure_at).slice(0, 10)} → ${String(fare.return_at || '').slice(0, 10)}, ${fare.transfers ?? '?'} stop(s). Counted per traveler. Bags usually extra. Check the live price on Aviasales before booking.`,
+      partnerLink: Boolean(process.env.TRAVELPAYOUTS_MARKER),
+      note: `Advertised fare, not live: other travelers saw it in Aviasales searches up to 7 days before we fetched it on ${String(res.cachedAt).slice(0, 10)}. ${fare.airline || 'Airline'} ${String(fare.departure_at).slice(0, 10)} → ${String(fare.return_at || '').slice(0, 10)}, ${fare.transfers ?? '?'} stop(s). Counted per traveler. Bags usually extra. Check the live price on Aviasales before booking.`,
     },
     note: res.note,
   };
 }
 
-module.exports = { isConfigured, typicalFare, buildUrl, pickFare, PROVIDER };
+module.exports = { isConfigured, typicalFare, buildUrl, pickFare, withMarker, PROVIDER };

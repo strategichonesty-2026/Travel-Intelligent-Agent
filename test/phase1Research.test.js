@@ -327,3 +327,147 @@ after(() => {
   clearCacheForTests();
   resetBudgetForTests();
 });
+
+/* ---------- Phase 1 completion (2026-12-03, after proposal approval) ---------- */
+
+test('[REQ-16][TC-REQ16-009] conflicting prices from several sources are all shown and the rule for the one used is stated', async (t) => {
+  await withKeys({ TRAVELPAYOUTS_TOKEN: KEYS.TRAVELPAYOUTS_TOKEN }, async () => {
+    const { report, research } = await buildReport(profile, { fetchImpl: phase1Fetch() });
+    const resort = report.options.find((o) => o.id === 'riu-cancun-ai');
+    const tpLine = resort.cost.lines.find((l) => l.key === 'flights');
+    // Add a customer quote for the same flights: three sources now disagree.
+    const quoted = assemble(profile, research, { quotes: [{ optionId: 'riu-cancun-ai', optionName: 'x', target: 'flights', targetLabel: 'Flights', amount: 999, currency: 'USD', basis: 'total', provider: 'Linda', quotedOn: '2026-12-02', sourceUrl: null, note: '', enteredAt: '2026-12-02T10:00:00Z' }] });
+    const qLine = quoted.options.find((o) => o.id === 'riu-cancun-ai').cost.lines.find((l) => l.key === 'flights');
+    const html = require('../src/views/advisorViews').dashboardPage({ trip: { id: 'fx', title: 'Fixture', report: quoted, saved: false }, user: null, tab: 'budget', readOnly: true });
+    recordActual(t, { withoutQuote: { status: tpLine.status, provider: tpLine.evidence.provider, discrepancy: tpLine.discrepancy }, withQuote: { status: qLine.status, total: qLine.total, discrepancy: qLine.discrepancy } });
+    assert.equal(tpLine.status, 'ADVERTISED', 'advertised fare outranks the planning estimate');
+    assert.ok(tpLine.discrepancy && tpLine.discrepancy.providers.length === 2, 'both sources listed');
+    assert.match(tpLine.discrepancy.note, /Budgeting with the higher figure|Providers disagree/);
+    assert.equal(qLine.total, 999, 'your own quote is used');
+    assert.equal(qLine.discrepancy.providers.length, 3);
+    assert.match(qLine.discrepancy.note, /Using your quote/);
+    assert.match(html, /Providers disagree/);
+  });
+});
+
+test('[REQ-16][TC-REQ16-010] a provider usage limit (HTTP 429) is reported as a limit and no price is taken', async (t) => {
+  let n = 0;
+  const res = await gatedCall({
+    provider: 'FixtureLimited', cacheKey: `fixture-429:${Date.now()}`, ttlMs: 1000, weeklyCap: 5,
+    call: async () => { n += 1; const { readJson } = require('../src/adapters/providerGate'); return readJson(jsonResponse({ message: 'TEST FIXTURE: too many requests' }, 429), 'FixtureLimited'); },
+  });
+  recordActual(t, res);
+  assert.equal(n, 1);
+  assert.equal(res.status, 'RATE_LIMITED');
+  assert.equal(res.data, null);
+  assert.match(res.note, /usage limit was reached/);
+});
+
+test('[REQ-16][TC-REQ16-011] partner links and commissions never change rankings, prices or which options are shown', async (t) => {
+  const plain = await withKeys({ TRAVELPAYOUTS_TOKEN: 'fx', VIATOR_API_KEY: 'fx' }, () => buildReport(profile, { fetchImpl: phase1Fetch() }));
+  clearCacheForTests();
+  resetBudgetForTests();
+  const partnered = await withKeys({ TRAVELPAYOUTS_TOKEN: 'fx', VIATOR_API_KEY: 'fx', TRAVELPAYOUTS_MARKER: 'fx12345' }, () => buildReport(profile, { fetchImpl: phase1Fetch() }));
+  const pick = (r) => r.report.options.map((o) => ({ id: o.id, rank: o.rank, score: o.score, total: o.cost.total }));
+  const flightsLine = partnered.report.options.find((o) => o.id === 'riu-cancun-ai').cost.lines.find((l) => l.key === 'flights');
+  const rankingSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'advisor', 'ranking.js'), 'utf8');
+  const footer = require('../src/views/shell').siteFooter();
+  recordActual(t, { plain: pick(plain), partnered: pick(partnered), link: flightsLine.evidence.sourceUrl });
+  assert.deepEqual(pick(partnered), pick(plain), 'same ranks, scores and totals with or without partner IDs');
+  assert.match(flightsLine.evidence.sourceUrl, /marker=fx12345/, 'partner ID is in the link, as Travelpayouts requires');
+  // Comments and the policy sentence may mention commissions; code must never read one.
+  const code = rankingSource.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').replace(/'[^'\n]*'/g, "''");
+  assert.ok(!/commission|affiliate|marker|partnerLink/i.test(code), 'ranking code has no commission input');
+  assert.match(footer, /Affiliate disclosure/);
+  assert.match(footer, /never change which trips we recommend/);
+  assert.match(footer, /Open-Meteo\.com.*CC BY 4\.0/s, 'weather attribution required by Open-Meteo');
+});
+
+test('[REQ-16][TC-REQ16-012] each transfer leg is its own line, with route-specific figures where known', (t) => {
+  const breeze = catalog.OPTIONS.find((o) => o.id === 'carnival-breeze-galveston-5n');
+  const msc = catalog.OPTIONS.find((o) => o.id === 'msc-seaside-bahamas-3n');
+  const resort = catalog.OPTIONS.find((o) => o.id === 'riu-cancun-ai');
+  const legs = (c) => c.lines.filter((l) => l.key.startsWith('transfer_')).map((l) => ({ key: l.key, total: l.total, status: l.status }));
+  const b = legs(calculateTripCost({ option: breeze, profile, nights: 5 }));
+  const m = legs(calculateTripCost({ option: msc, profile, nights: 3 }));
+  const r = legs(calculateTripCost({ option: resort, profile, nights: 5 }));
+  recordActual(t, { breeze: b, msc: m, resort: r });
+  assert.deepEqual(b.map((x) => x.key), ['transfer_airport_hotel', 'transfer_hotel_port', 'transfer_port_airport']);
+  assert.deepEqual(b.map((x) => x.total), [150, 20, 150], 'Galveston uses its own longer-distance figures');
+  assert.deepEqual(m.map((x) => x.total), [45, 45, 45]);
+  assert.deepEqual(r.map((x) => x.key), ['transfer_airport_hotel', 'transfer_hotel_airport']);
+  assert.ok([...b, ...m, ...r].every((x) => x.status === 'ESTIMATED'), 'planning figures are labeled ESTIMATED');
+});
+
+test('[REQ-16][TC-REQ16-013] a travel advisor proposal is compared fairly with TIA research: missing costs, cancellation, status and total', async (t) => {
+  const proposals = require('../src/advisor/proposals');
+  const { report, research } = await buildReport(profile, { fetchImpl: phase1Fetch() });
+  const trip = { id: 'fx', profile, report, research, quotes: [], proposals: [] };
+  const opts = research.results.map((r) => r.option);
+  const a = proposals.validate({ title: 'Breeze balcony Jan 11', provider: 'Linda (travel agent)', basedOn: 'carnival-breeze-galveston-5n', nights: '5', amount: '1,890', basis: 'total', includes: ['port_taxes', 'service_charge'], cancellation: 'Refundable until Oct 12', deposit: '$200 per person', quotedOn: '2026-12-02' }, opts);
+  const b = proposals.validate({ title: 'Norwegian Getaway 5n', provider: 'Linda (travel agent)', basedOn: 'other', type: 'cruise', arrivalAirport: 'MIA', nights: '5', amount: '780', basis: 'per_person', includes: 'flights', quotedOn: '2026-12-02' }, opts);
+  const bad = proposals.validate({ title: 'x', provider: 'y', basedOn: 'other', type: 'cruise', arrivalAirport: 'MI', nights: '5', amount: '1', basis: 'total' }, opts);
+  assert.ok(a.ok && b.ok && !bad.ok);
+  trip.proposals = [a.proposal, b.proposal];
+  const view = proposals.compare(trip);
+  const [ra, rb] = view.rows;
+  recordActual(t, { a: { total: ra.summary.total, label: ra.summary.totalLabel, status: ra.summary.status, included: ra.summary.includedByPackage, added: ra.summary.addedByTia.map((x) => `${x.label} ${x.total} ${x.status}`), missing: ra.summary.missing.map((m) => m.label), warnings: ra.warnings, sameTrip: ra.sameTrip?.summary.total }, b: { total: rb.summary.total, status: rb.summary.status, included: rb.summary.includedByPackage, missing: rb.summary.missing.map((m) => m.label), warnings: rb.warnings }, recommended: view.recommended?.name });
+  const accA = ra.cost.lines.find((l) => l.key === 'accommodation');
+  assert.equal(accA.status, 'ADVERTISED', 'the advisor price is a quote, never verified live');
+  assert.equal(accA.total, 1890);
+  assert.ok(ra.summary.includedByPackage.some((l) => /Taxes and port fees/.test(l)));
+  assert.ok(ra.summary.includedByPackage.some((l) => /gratuities/i.test(l)));
+  assert.ok(ra.summary.addedByTia.some((l) => l.key === 'transfer_airport_hotel' && l.total === 150), 'TIA adds the transfers the proposal leaves out');
+  assert.ok(ra.summary.addedByTia.some((l) => l.key === 'pre_cruise_hotel'));
+  assert.ok(ra.sameTrip, 'shown next to TIA research for the same cruise');
+  assert.ok(!ra.warnings.some((w) => /Cancellation/.test(w)), 'stated cancellation is shown, not warned');
+  assert.ok(rb.warnings.some((w) => /Cancellation terms not stated/.test(w)));
+  assert.ok(rb.warnings.some((w) => /taxes and port fees/i.test(w)));
+  assert.equal(rb.cost.lines.find((l) => l.key === 'flights').total, 0, 'flights included in the package cost nothing extra');
+  assert.equal(rb.cost.lines.find((l) => l.key === 'accommodation').total, 1560, 'per-person price × 2 travelers');
+  assert.ok(rb.summary.missing.some((m) => /port fees/i.test(m.label)), 'unknown port fees are not invented');
+  assert.equal(rb.summary.totalLabel, 'at least');
+  // Ranking of TIA's own options is untouched by proposals.
+  assert.deepEqual(report.options.map((o) => o.id), trip.report.options.map((o) => o.id));
+});
+
+test('[REQ-16][TC-REQ16-014] proposals through the real pages: owner only, never on share links', async (t) => {
+  const app = createApp();
+  app.locals.advisorFetch = fakeFetch();
+  app.locals.advisorToday = TODAY;
+  const server = app.listen(0);
+  const base = `http://localhost:${server.address().port}`;
+  const jar = {};
+  const req = async (method, url, body, j = jar) => {
+    const h = { Cookie: Object.entries(j).map(([k, v]) => `${k}=${v}`).join('; ') };
+    if (body) h['Content-Type'] = 'application/x-www-form-urlencoded';
+    if (method !== 'GET') h.Origin = base;
+    const res = await fetch(`${base}${url}`, { method, headers: h, body, redirect: 'manual' });
+    for (const c of res.headers.getSetCookie()) { const [pair] = c.split(';'); const i = pair.indexOf('='); j[pair.slice(0, i)] = pair.slice(i + 1); }
+    return res;
+  };
+  try {
+    const planRes = await req('POST', '/advisor/plan', new URLSearchParams({ request: BENCHMARK_REQUEST }).toString());
+    const tripUrl = planRes.headers.get('location').split('?')[0];
+    const form = new URLSearchParams({ title: 'Breeze balcony Jan 11', provider: 'Linda (travel agent)', basedOn: 'carnival-breeze-galveston-5n', nights: '5', amount: '1890', basis: 'total', cancellation: 'Refundable until Oct 12', note: 'secret note for me', quotedOn: '2026-12-02' });
+    form.append('includes', 'port_taxes');
+    form.append('includes', 'service_charge');
+    const add = await req('POST', `${tripUrl}/proposals`, form.toString());
+    const page = await (await req('GET', `${tripUrl}?tab=quotes`)).text();
+    const stranger = await req('POST', `${tripUrl}/proposals`, form.toString(), {});
+    const share = await req('POST', `${tripUrl}/share`, '');
+    const token = new URL(share.headers.get('location'), base).searchParams.get('share');
+    const shared = await (await fetch(`${base}/advisor/s/${token}`)).text();
+    recordActual(t, { addStatus: add.status, redirect: decodeURIComponent(add.headers.get('location')), pageHasComparison: page.includes('Travel advisor proposals vs TIA research'), pageHasCosts: page.includes('Costs TIA adds'), strangerStatus: stranger.status, sharedHasProposal: shared.includes('Breeze balcony Jan 11') || shared.includes('secret note') });
+    assert.match(decodeURIComponent(add.headers.get('location')), /Proposal saved and compared/);
+    assert.match(page, /Travel advisor proposals vs TIA research/);
+    assert.match(page, /Costs TIA adds/);
+    assert.match(page, /Refundable until Oct 12/);
+    assert.match(page, /Linda \(travel agent\)/);
+    assert.equal(stranger.status, 404);
+    assert.ok(!shared.includes('secret note') && !shared.includes('Breeze balcony Jan 11'), 'share link shows no proposal');
+    assert.ok(!shared.includes('Advisor Quotes'), 'tab hidden on share links');
+  } finally {
+    server.close();
+  }
+});

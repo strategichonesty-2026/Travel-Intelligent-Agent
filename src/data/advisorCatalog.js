@@ -176,6 +176,12 @@ const OPTIONS = [
   },
   {
     id: 'carnival-breeze-galveston-5n',
+    // Phase 1: Houston airports are far from the Galveston pier, so the generic $45 ride is too low.
+    transferCosts: {
+      transfer_airport_hotel: { amount: 150, currency: 'USD', basis: 'per_ride', status: 'ESTIMATED', provider: 'App planning figure (not a quote)', sourceUrl: null, observedAt: null, maxAgeDays: 100000, planningAllowance: true, note: 'Houston airport to a Galveston hotel is roughly 50 to 75 miles. Planned as one private car for the group; shared shuttles can be cheaper.' },
+      transfer_hotel_port: { amount: 20, currency: 'USD', basis: 'per_ride', status: 'ESTIMATED', provider: 'App planning figure (not a quote)', sourceUrl: null, observedAt: null, maxAgeDays: 100000, planningAllowance: true, note: 'Short ride from a Galveston hotel to the pier (many hotels run a shuttle).' },
+      transfer_port_airport: { amount: 150, currency: 'USD', basis: 'per_ride', status: 'ESTIMATED', provider: 'App planning figure (not a quote)', sourceUrl: null, observedAt: null, maxAgeDays: 100000, planningAllowance: true, note: 'Galveston pier back to a Houston airport, roughly 50 to 75 miles. Planned as one private car for the group.' },
+    },
     activityDestination: 'Cozumel',
     type: 'cruise',
     name: 'Carnival Breeze — 5-night Western Caribbean cruise from Galveston',

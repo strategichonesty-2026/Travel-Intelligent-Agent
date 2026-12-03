@@ -134,11 +134,19 @@ function calculateTripCost({ option, accommodationId, profile, flightObservation
     lines.push(lineFrom({ key: 'pre_cruise_hotel', label: 'Hotel the night before sailing', group: 'Stay', ctx: ctxPre, observations: [allowance('pre_cruise_hotel_per_room_night')], quantityNote: `${rooms(party)} room × 1 night` }));
   }
 
-  // Transfers
-  lines.push(lineFrom({
-    key: 'transfers', label: isCruise ? 'Transfers: airport → hotel → port → airport' : 'Airport transfers (both ways)', group: 'Transport', ctx,
-    observations: [allowance('airport_transfer_per_ride')], included: includes('transfer'), quantityNote: `${ctx.rides} rides`,
-  }));
+  // Transfers, one line per leg (Phase 1). A per-option figure in option.transferCosts (with its own
+  // status and source) replaces the generic planning allowance for that leg.
+  const legs = isCruise
+    ? [['transfer_airport_hotel', 'Transfer: airport → hotel (night before sailing)'], ['transfer_hotel_port', 'Transfer: hotel → cruise port'], ['transfer_port_airport', 'Transfer: cruise port → airport']]
+    : [['transfer_airport_hotel', 'Transfer: airport → hotel'], ['transfer_hotel_airport', 'Transfer: hotel → airport']];
+  for (const [key, label] of legs) {
+    const specific = option.transferCosts?.[key];
+    lines.push(lineFrom({
+      key, label, group: 'Transport', ctx: { ...ctx, rides: 1 },
+      observations: [specific || allowance('airport_transfer_per_ride'), ...(option.transferObservations?.[key] || [])],
+      included: includes('transfer'), quantityNote: '1 ride for the group',
+    }));
+  }
 
   // Meals and drinks not included (cruise and all-inclusive include meals; hotel stays add a meals line via feeObservations)
   if (option.type === 'all_inclusive_resort') {
@@ -147,6 +155,15 @@ function calculateTripCost({ option, accommodationId, profile, flightObservation
 
   // Spending money
   lines.push(lineFrom({ key: 'spending', label: 'Spending money (snacks, souvenirs, extras)', group: 'Extras', ctx: { ...ctx, nights: nights + preCruiseNights }, observations: [allowance('spending_per_person_per_day')] }));
+
+  // A travel advisor's package can include items the app would otherwise add (flights, transfers,
+  // taxes, gratuities...). Those lines are kept but cost nothing extra, and say so.
+  const coveredKeys = new Set(option.includedKeys || []);
+  for (let i = 0; i < lines.length; i += 1) {
+    const l = lines[i];
+    const covered = coveredKeys.has(l.key) || (coveredKeys.has('transfers') && l.key.startsWith('transfer_'));
+    if (covered && !l.included) lines[i] = { ...l, included: true, total: 0, status: STATUS.ADVERTISED, note: 'Included in the package price you were quoted.' };
+  }
 
   const essential = lines.filter((l) => !l.optional);
   const knownSubtotal = round2(essential.reduce((s, l) => s + (l.total || 0), 0));
@@ -168,6 +185,11 @@ function calculateTripCost({ option, accommodationId, profile, flightObservation
   }
   const insuranceAmount = round2((knownSubtotal) * PLANNING_ALLOWANCES.travel_insurance_rate.rate);
   optionalLines.push({ key: 'insurance', label: 'Travel insurance', group: 'Optional', optional: true, mandatory: false, status: STATUS.ESTIMATED, total: insuranceAmount, note: PLANNING_ALLOWANCES.travel_insurance_rate.note });
+
+  for (let i = 0; i < optionalLines.length; i += 1) {
+    const l = optionalLines[i];
+    if (coveredKeys.has(l.key) && !l.included) optionalLines[i] = { ...l, included: true, total: 0, status: STATUS.ADVERTISED, note: 'Included in the package price you were quoted.' };
+  }
 
   // selections: { insurance, excursions, seats, wifi, drinks, rental_car } (car fuel follows the car).
   const isSelected = (l) => Boolean(selections[l.key] || (l.key === 'car_fuel' && selections.rental_car));
