@@ -19,7 +19,7 @@ const { parseQuoteText } = require('../advisor/quoteText');
 const workspace = require('../advisor/tripWorkspace');
 const workspaceViews = require('../views/tripWorkspaceViews');
 const { handleMessage } = require('../advisor/conversation');
-const { planFor, PLANS } = require('../data/subscriptionPlans');
+const { planFor, PLANS, limitsPaused } = require('../data/subscriptionPlans');
 const catalog = require('../data/advisorCatalog');
 const { requireSameOrigin, requireAdmin, isAdmin } = require('../middleware/adminAuth');
 const { STATUS } = require('../advisor/evidence');
@@ -74,6 +74,7 @@ pages.use('/vendor/leaflet', express.static(path.join(__dirname, '..', '..', 'no
 function usageLine(req) {
   const plan = planFor(req.user);
   const used = usageMeter.searchesThisMonth(req.ownerKey);
+  if (limitsPaused()) return { plan, used, remaining: Infinity, paused: true, text: `${used} trip plans this month. Limits are paused while the site is being tested (${plan.name}).` };
   return { plan, used, remaining: Math.max(0, plan.tripPlansPerMonth - used), text: `${Math.max(0, plan.tripPlansPerMonth - used)} of ${plan.tripPlansPerMonth} trip plans left this month (${plan.name})` };
 }
 
@@ -286,7 +287,7 @@ pages.post('/trips/:id/save', requireSameOrigin, (req, res) => {
   if (!req.user) return res.redirect(303, '/advisor/signup?next=save');
   const plan = planFor(req.user);
   const savedCount = accounts.listTrips(req.ownerKey, { savedOnly: true, limit: 10000 }).length;
-  if (!trip.saved && savedCount >= plan.savedTrips) return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent(`Your plan allows ${plan.savedTrips} saved trips.`)}`);
+  if (!trip.saved && !limitsPaused() && savedCount >= plan.savedTrips) return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent(`Your plan allows ${plan.savedTrips} saved trips.`)}`);
   trip.saved = true;
   accounts.saveTrip(trip);
   return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Trip saved.')}`);

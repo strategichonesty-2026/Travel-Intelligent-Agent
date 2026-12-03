@@ -191,6 +191,10 @@ const TEST_CASES = [
     'Proves new work did not break existing features. Covers every test not claimed by another case.',
     'Every untagged existing test passes.',
     { automated: true, match: { untagged: true } }),
+  c('TC-REQ12-007', ['REQ-12'], 'Trip-plan limits can be paused for testing and switched back on', 'integration',
+    'Lets the owner test without hitting the monthly plan limit, and makes turning it back on before launch one setting.',
+    'With TRIP_LIMITS unset, a guest can plan more than 3 trips; TRIP_LIMITS=on restores the limits.',
+    { automated: true }),
 
   // REQ-13 unified homepage and shared intelligence
   c('TC-REQ13-001', ['REQ-13'], 'Homepage, routing, carried context and shared trip reports', 'integration',

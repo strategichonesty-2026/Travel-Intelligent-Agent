@@ -213,6 +213,9 @@ test('[REQ-12][TC-REQ12-005] storage migrations are non-destructive and safe to 
 });
 
 test('[REQ-12][TC-REQ12-003] trip-plan limits and duplicate prevention stop repeated provider calls', async (t) => {
+  // Limits are paused while the owner tests the site; this test checks them switched on.
+  process.env.TRIP_LIMITS = 'on';
+  t.after(() => { delete process.env.TRIP_LIMITS; });
   const b = browser();
   const first = await planAsJson(b);
   const again = await planAsJson(b);
@@ -228,4 +231,19 @@ test('[REQ-12][TC-REQ12-003] trip-plan limits and duplicate prevention stop repe
   }
   recordActual(t, { guestStatuses: statuses });
   assert.equal(statuses.at(-1), 429);
+});
+
+test('[REQ-12][TC-REQ12-007] trip-plan limits can be paused for testing and switched back on', async (t) => {
+  const { limitsPaused } = require('../src/data/subscriptionPlans');
+  const saved = process.env.TRIP_LIMITS;
+  t.after(() => { if (saved === undefined) delete process.env.TRIP_LIMITS; else process.env.TRIP_LIMITS = saved; });
+  delete process.env.TRIP_LIMITS;
+  assert.equal(limitsPaused(), true, 'paused while the site is being tested');
+  const b = browser();
+  const statuses = [];
+  for (let i = 0; i < 5; i += 1) statuses.push((await b.req('POST', '/api/advisor/plan', { json: { request: `${BENCHMARK_REQUEST} Option ${i} please.` } })).status);
+  recordActual(t, { statuses });
+  assert.ok(statuses.every((s) => s === 201 || s === 200), 'a guest can plan more than 3 trips while limits are paused');
+  process.env.TRIP_LIMITS = 'on';
+  assert.equal(limitsPaused(), false, 'TRIP_LIMITS=on turns the limits back on');
 });

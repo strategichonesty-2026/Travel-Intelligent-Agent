@@ -12,7 +12,11 @@ const path = require('path');
  * weekly-ish usage; would need a real persistent store (volume or DB) to survive redeploys.
  */
 
-const CACHE_PATH = path.join(__dirname, '..', '..', 'data', 'liveApiCache.local.json');
+// Kept in DATA_DIR when it is set (the persistent volume in production, and a private temporary
+// folder per test file), so parallel test files never share or wipe one cache file.
+const CACHE_PATH = process.env.DATA_DIR
+  ? path.join(path.resolve(process.env.DATA_DIR), 'liveApiCache.local.json')
+  : path.join(__dirname, '..', '..', 'data', 'liveApiCache.local.json');
 
 function readCache() {
   try {

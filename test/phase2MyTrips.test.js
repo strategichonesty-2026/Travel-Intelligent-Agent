@@ -137,6 +137,9 @@ test('[REQ-17][TC-REQ17-002] changing trip details keeps the shortlist, quotes, 
 });
 
 test('[REQ-17][TC-REQ17-003] refresh keeps earlier results as snapshots that are never overwritten', async (t) => {
+  // Limits are paused while the owner tests the site; this test checks them switched on.
+  process.env.TRIP_LIMITS = 'on';
+  t.after(() => { delete process.env.TRIP_LIMITS; });
   const c = client();
   const { url, id } = await newTrip(c);
   const r1 = await c.req('POST', `${url}/refresh`, {});
