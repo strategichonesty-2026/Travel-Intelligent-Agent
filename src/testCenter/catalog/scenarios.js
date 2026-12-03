@@ -185,13 +185,13 @@ const USABILITY = [
 ].map(([name, expected], i) => s(`TC-USE-${String(i + 1).padStart(3, '0')}`, name, 'Home page in a real browser (Chromium) or server-rendered HTML', expected, null));
 
 const GROUPS = [
-  { requirementId: 'REQ-16', category: 'incomplete', items: INCOMPLETE },
-  { requirementId: 'REQ-17', category: 'ambiguous', items: AMBIGUOUS },
-  { requirementId: 'REQ-18', category: 'negative', items: NEGATIVE },
-  { requirementId: 'REQ-19', category: 'provider_failure', items: PROVIDER },
-  { requirementId: 'REQ-20', category: 'resilience', items: RESILIENCE },
-  { requirementId: 'REQ-21', category: 'security', items: SECURITY },
-  { requirementId: 'REQ-22', category: 'usability', items: USABILITY },
+  { requirementId: 'REQ-40', category: 'incomplete', items: INCOMPLETE },
+  { requirementId: 'REQ-41', category: 'ambiguous', items: AMBIGUOUS },
+  { requirementId: 'REQ-42', category: 'negative', items: NEGATIVE },
+  { requirementId: 'REQ-43', category: 'provider_failure', items: PROVIDER },
+  { requirementId: 'REQ-44', category: 'resilience', items: RESILIENCE },
+  { requirementId: 'REQ-45', category: 'security', items: SECURITY },
+  { requirementId: 'REQ-46', category: 'usability', items: USABILITY },
 ];
 
 const SCENARIOS = GROUPS.flatMap((g) => g.items.map((x) => ({ ...x, requirementIds: [g.requirementId], category: g.category })));

@@ -1,5 +1,5 @@
 /**
- * Pre-launch security (REQ-21) and API boundary (REQ-18, TC-NEG-016..020) scenarios.
+ * Pre-launch security (REQ-45) and API boundary (REQ-42, TC-NEG-016..020) scenarios.
  * TEST DATA: two throw-away visitors and accounts on temporary storage, MOCKED providers.
  */
 process.env.ADMIN_PASSWORD = 'TEST-DATA-admin-password-0123';
@@ -28,9 +28,9 @@ after(() => srv.close());
 const MOCKED = 'MOCKED';
 const SECRET_VALUES = [process.env.ADMIN_PASSWORD, process.env.TEST_CENTER_INGEST_TOKEN, process.env.GOOGLE_PLACES_API_KEY, process.env.RIDB_API_KEY];
 
-/* ---------- REQ-18 API boundaries ---------- */
+/* ---------- REQ-42 API boundaries ---------- */
 
-test('[REQ-18][TC-NEG-016] Request too short', async (t) => {
+test('[REQ-42][TC-NEG-016] Request too short', async (t) => {
   recordCase(t, { input: 'POST /api/advisor/plan {"request":"Cancun"}', expected: '400 with a plain message; nothing saved', mode: MOCKED });
   const v = visitor(srv.base);
   const before = store.read((d) => Object.keys(d.trips).length);
@@ -42,7 +42,7 @@ test('[REQ-18][TC-NEG-016] Request too short', async (t) => {
   assert.equal(afterCount, before);
 });
 
-test('[REQ-18][TC-NEG-017] Request too long', async (t) => {
+test('[REQ-42][TC-NEG-017] Request too long', async (t) => {
   recordCase(t, { input: 'POST /api/advisor/plan with 2,001 characters', expected: '400 with a plain message', mode: MOCKED });
   const v = visitor(srv.base);
   const r = await v.req('POST', '/api/advisor/plan', { json: { request: `${PLANNABLE} ${'x'.repeat(2001)}`.slice(0, 2001) } });
@@ -51,7 +51,7 @@ test('[REQ-18][TC-NEG-017] Request too long', async (t) => {
   assert.match(r.json.error, /2,000/);
 });
 
-test('[REQ-18][TC-NEG-018] Request is not text', async (t) => {
+test('[REQ-42][TC-NEG-018] Request is not text', async (t) => {
   recordCase(t, { input: 'request = 12345, ["a"], {"x":1}', expected: '400 for each, never 500', mode: MOCKED });
   const v = visitor(srv.base);
   const statuses = [];
@@ -63,7 +63,7 @@ test('[REQ-18][TC-NEG-018] Request is not text', async (t) => {
   for (const s of statuses) assert.ok(s === 400, `expected 400, got ${s}`);
 });
 
-test('[REQ-18][TC-NEG-019] Empty or broken body', async (t) => {
+test('[REQ-42][TC-NEG-019] Empty or broken body', async (t) => {
   recordCase(t, { input: 'no body; "{broken"; text/plain body', expected: '400, never 500, no stack trace', mode: MOCKED });
   const v = visitor(srv.base);
   const empty = await v.req('POST', '/api/advisor/plan', {});
@@ -76,7 +76,7 @@ test('[REQ-18][TC-NEG-019] Empty or broken body', async (t) => {
   }
 });
 
-test('[REQ-18][TC-NEG-020] Script in the request', async (t) => {
+test('[REQ-42][TC-NEG-020] Script in the request', async (t) => {
   const payload = 'TEST DATA <script>alert(1)</script> two adults from Minneapolis to Cancun in January 2027 <img src=x onerror=alert(2)>';
   recordCase(t, { input: payload, expected: 'shown as text, never run', mode: MOCKED });
   const v = visitor(srv.base);
@@ -94,9 +94,9 @@ test('[REQ-18][TC-NEG-020] Script in the request', async (t) => {
   }
 });
 
-/* ---------- REQ-21 security ---------- */
+/* ---------- REQ-45 security ---------- */
 
-test('[REQ-21][TC-SEC-001] Another visitor cannot open my trip', async (t) => {
+test('[REQ-45][TC-SEC-001] Another visitor cannot open my trip', async (t) => {
   recordCase(t, { input: 'Visitor A plans a trip; visitor B opens its page and API', expected: '404 for B', mode: MOCKED });
   const a = visitor(srv.base);
   const b = visitor(srv.base);
@@ -114,7 +114,7 @@ test('[REQ-21][TC-SEC-001] Another visitor cannot open my trip', async (t) => {
   assert.equal(share.status, 404);
 });
 
-test('[REQ-21][TC-SEC-002] Guessing trip IDs finds nothing', async (t) => {
+test('[REQ-45][TC-SEC-002] Guessing trip IDs finds nothing', async (t) => {
   recordCase(t, { input: '200 random 22-character trip IDs', expected: 'all 404', mode: MOCKED });
   const v = visitor(srv.base);
   const statuses = {};
@@ -126,7 +126,7 @@ test('[REQ-21][TC-SEC-002] Guessing trip IDs finds nothing', async (t) => {
   assert.deepEqual(statuses, { 404: 200 });
 });
 
-test('[REQ-21][TC-SEC-003] A signed-in customer cannot open another customer\'s trip', async (t) => {
+test('[REQ-45][TC-SEC-003] A signed-in customer cannot open another customer\'s trip', async (t) => {
   recordCase(t, { input: 'Customer A and customer B accounts', expected: 'B gets 404 for A\'s trip', mode: MOCKED });
   const a = visitor(srv.base);
   const b = visitor(srv.base);
@@ -140,7 +140,7 @@ test('[REQ-21][TC-SEC-003] A signed-in customer cannot open another customer\'s 
   assert.equal(api.status, 404);
 });
 
-test('[REQ-21][TC-SEC-004] My trips list shows only my trips', async (t) => {
+test('[REQ-45][TC-SEC-004] My trips list shows only my trips', async (t) => {
   recordCase(t, { input: 'A plans a trip with a unique marker; B opens My trips and account', expected: 'B never sees A\'s trip', mode: MOCKED });
   const a = visitor(srv.base);
   const b = visitor(srv.base);
@@ -155,7 +155,7 @@ test('[REQ-21][TC-SEC-004] My trips list shows only my trips', async (t) => {
   assert.deepEqual(leaks, [false, false, false]);
 });
 
-test('[REQ-21][TC-SEC-005] Shared link hides the original request', async (t) => {
+test('[REQ-45][TC-SEC-005] Shared link hides the original request', async (t) => {
   const marker = `Grandma${crypto.randomBytes(4).toString('hex')}`;
   const request = `${PLANNABLE} Celebrating ${marker} birthday, call 612-555-0199.`;
   recordCase(t, { input: request, expected: 'The shared page contains neither the marker nor the phone number', mode: MOCKED });
@@ -180,7 +180,7 @@ test('[REQ-21][TC-SEC-005] Shared link hides the original request', async (t) =>
   }
 });
 
-test('[REQ-21][TC-SEC-006] Turned-off share link stops working', async (t) => {
+test('[REQ-45][TC-SEC-006] Turned-off share link stops working', async (t) => {
   recordCase(t, { input: 'Create a share link, then turn sharing off', expected: 'link returns 404 afterwards', mode: MOCKED });
   const a = visitor(srv.base);
   const trip = await planTrip(a, `${PLANNABLE} Share test.`);
@@ -195,7 +195,7 @@ test('[REQ-21][TC-SEC-006] Turned-off share link stops working', async (t) => {
   assert.equal(afterOff.status, 404);
 });
 
-test('[REQ-21][TC-SEC-007] Made-up share link finds nothing', async (t) => {
+test('[REQ-45][TC-SEC-007] Made-up share link finds nothing', async (t) => {
   recordCase(t, { input: '50 random share tokens and 3 malformed ones', expected: 'all 404', mode: MOCKED });
   const v = visitor(srv.base);
   const statuses = {};
@@ -208,7 +208,7 @@ test('[REQ-21][TC-SEC-007] Made-up share link finds nothing', async (t) => {
   assert.deepEqual(statuses, { 404: tokens.length });
 });
 
-test('[REQ-21][TC-SEC-008] Changing data from another website is refused', async (t) => {
+test('[REQ-45][TC-SEC-008] Changing data from another website is refused', async (t) => {
   recordCase(t, { input: 'POSTs with Origin https://evil.example and with no Origin', expected: '403 each time', mode: MOCKED });
   const v = visitor(srv.base);
   const trip = await planTrip(v, `${PLANNABLE} CSRF test.`);
@@ -230,7 +230,7 @@ test('[REQ-21][TC-SEC-008] Changing data from another website is refused', async
   assert.ok(missing.every((s) => s === 403), `missing origin: ${missing}`);
 });
 
-test('[REQ-21][TC-SEC-009] Admin pages refuse visitors and customers', async (t) => {
+test('[REQ-45][TC-SEC-009] Admin pages refuse visitors and customers', async (t) => {
   recordCase(t, { input: 'Visitor, customer and wrong password open admin pages', expected: '401 or 403; admin password gets 200', mode: MOCKED });
   const anon = visitor(srv.base);
   const customer = visitor(srv.base);
@@ -254,7 +254,7 @@ test('[REQ-21][TC-SEC-009] Admin pages refuse visitors and customers', async (t)
   }
 });
 
-test('[REQ-21][TC-SEC-010] Session cookie is protected', async (t) => {
+test('[REQ-45][TC-SEC-010] Session cookie is protected', async (t) => {
   recordCase(t, { input: 'Sign up', expected: 'tia_session is HttpOnly, SameSite=Lax, Path=/', mode: MOCKED });
   const v = visitor(srv.base);
   const r = await signUp(v, `test-data-e-${Date.now()}@example.com`);
@@ -266,7 +266,7 @@ test('[REQ-21][TC-SEC-010] Session cookie is protected', async (t) => {
   assert.match(cookie, /Path=\//);
 });
 
-test('[REQ-21][TC-SEC-011] Signing out ends the session', async (t) => {
+test('[REQ-45][TC-SEC-011] Signing out ends the session', async (t) => {
   recordCase(t, { input: 'Sign up, keep the cookie, sign out, reuse the old cookie', expected: 'old cookie no longer signs in', mode: MOCKED });
   const v = visitor(srv.base);
   await signUp(v, `test-data-f-${Date.now()}@example.com`);
@@ -280,7 +280,7 @@ test('[REQ-21][TC-SEC-011] Signing out ends the session', async (t) => {
   assert.match(replay.headers.get('location'), /signin/);
 });
 
-test('[REQ-21][TC-SEC-012] Wrong password gives the same message as an unknown email', async (t) => {
+test('[REQ-45][TC-SEC-012] Wrong password gives the same message as an unknown email', async (t) => {
   recordCase(t, { input: 'Sign in with a wrong password and with an unknown email', expected: 'same status and message', mode: MOCKED });
   const email = `test-data-g-${Date.now()}@example.com`;
   await signUp(visitor(srv.base), email);
@@ -294,7 +294,7 @@ test('[REQ-21][TC-SEC-012] Wrong password gives the same message as an unknown e
   assert.ok(msg(wrongPw));
 });
 
-test('[REQ-21][TC-SEC-013] Passwords are never stored in plain text', async (t) => {
+test('[REQ-45][TC-SEC-013] Passwords are never stored in plain text', async (t) => {
   const password = `TEST-DATA-pw-${crypto.randomBytes(6).toString('hex')}`;
   recordCase(t, { input: 'Sign up with a unique password, then read the data file', expected: 'password not in the file; salt and hash present', mode: MOCKED });
   await signUp(visitor(srv.base), `test-data-h-${Date.now()}@example.com`, password);
@@ -305,7 +305,7 @@ test('[REQ-21][TC-SEC-013] Passwords are never stored in plain text', async (t) 
   assert.ok(users.every((u) => u.salt && /^[0-9a-f]{128}$/.test(u.passwordHash) && !('password' in u)));
 });
 
-test('[REQ-21][TC-SEC-014] Security headers are sent', async (t) => {
+test('[REQ-45][TC-SEC-014] Security headers are sent', async (t) => {
   recordCase(t, { input: 'GET /, /advisor, /api/advisor/trips/x', expected: 'CSP, nosniff, frame protection, no X-Powered-By', mode: MOCKED });
   const v = visitor(srv.base);
   const out = {};
@@ -322,7 +322,7 @@ test('[REQ-21][TC-SEC-014] Security headers are sent', async (t) => {
   }
 });
 
-test('[REQ-21][TC-SEC-015] Secrets never appear in errors or pages', async (t) => {
+test('[REQ-45][TC-SEC-015] Secrets never appear in errors or pages', async (t) => {
   recordCase(t, { input: 'Configured TEST DATA keys; visit pages, APIs, a 404 and bad requests', expected: 'no key value appears anywhere', mode: MOCKED });
   const v = visitor(srv.base);
   const trip = await planTrip(v, `${PLANNABLE} Secrets test.`);

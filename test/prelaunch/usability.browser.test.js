@@ -1,6 +1,6 @@
 /* global document */
 /**
- * Pre-launch questionnaire usability scenarios (REQ-22) in a real browser (Playwright's
+ * Pre-launch questionnaire usability scenarios (REQ-46) in a real browser (Playwright's
  * Chromium) plus server-rendered HTML checks. If the browser cannot start, browser checks are
  * BLOCKED, never passed. TEST DATA only; providers are MOCKED; no network.
  */
@@ -45,7 +45,7 @@ async function page(t, width = 1280) {
   return p;
 }
 
-test('[REQ-22][TC-USE-001] The request box has a visible label', async (t) => {
+test('[REQ-46][TC-USE-001] The request box has a visible label', async (t) => {
   recordCase(t, { input: 'Home page, request box', expected: 'label or aria-label a screen reader can read', mode: 'NONE' });
   const p = await page(t);
   if (!p) return;
@@ -64,7 +64,7 @@ test('[REQ-22][TC-USE-001] The request box has a visible label', async (t) => {
   }
 });
 
-test('[REQ-22][TC-USE-002] The request box works with the keyboard only', async (t) => {
+test('[REQ-46][TC-USE-002] The request box works with the keyboard only', async (t) => {
   recordCase(t, { input: 'Tab to the box, type "help me plan something", Tab to the button, press Enter', expected: 'the form is submitted without a mouse', mode: 'NONE' });
   const p = await page(t);
   if (!p) return;
@@ -91,7 +91,7 @@ test('[REQ-22][TC-USE-002] The request box works with the keyboard only', async 
   }
 });
 
-test('[REQ-22][TC-USE-003] The question asked is readable', async (t) => {
+test('[REQ-46][TC-USE-003] The question asked is readable', async (t) => {
   recordCase(t, { input: 'Submit "help me plan something"', expected: 'the clarification question is shown as plain text', mode: 'NONE' });
   const p = await page(t);
   if (!p) return;
@@ -107,7 +107,7 @@ test('[REQ-22][TC-USE-003] The question asked is readable', async (t) => {
   }
 });
 
-test('[REQ-22][TC-USE-004] The typed request is kept after a question', async (t) => {
+test('[REQ-46][TC-USE-004] The typed request is kept after a question', async (t) => {
   recordCase(t, { input: 'Submit "help me plan something"', expected: 'the box still holds the typed text', mode: 'NONE' });
   const p = await page(t);
   if (!p) return;
@@ -123,7 +123,7 @@ test('[REQ-22][TC-USE-004] The typed request is kept after a question', async (t
   }
 });
 
-test('[REQ-22][TC-USE-005] Error messages are plain English', async (t) => {
+test('[REQ-46][TC-USE-005] Error messages are plain English', async (t) => {
   recordCase(t, { input: 'POST /plan with "hi"', expected: 'a plain sentence, no codes', mode: 'NONE' });
   const v = visitor(srv.base);
   const r = await v.req('POST', '/plan', { form: { request: 'hi' } });
@@ -133,7 +133,7 @@ test('[REQ-22][TC-USE-005] Error messages are plain English', async (t) => {
   assert.ok(msg);
 });
 
-test('[REQ-22][TC-USE-006] Phone width has no sideways scrolling', async (t) => {
+test('[REQ-46][TC-USE-006] Phone width has no sideways scrolling', async (t) => {
   recordCase(t, { input: 'Home page and a question page at 390 px', expected: 'no horizontal scroll', mode: 'NONE' });
   const p = await page(t, 390);
   if (!p) return;
@@ -150,7 +150,7 @@ test('[REQ-22][TC-USE-006] Phone width has no sideways scrolling', async (t) => 
   }
 });
 
-test('[REQ-22][TC-USE-007] Buttons are big enough to tap', async (t) => {
+test('[REQ-46][TC-USE-007] Buttons are big enough to tap', async (t) => {
   recordCase(t, { input: 'Home page at 390 px', expected: 'submit button at least 40 px tall', mode: 'NONE' });
   const p = await page(t, 390);
   if (!p) return;
@@ -164,7 +164,7 @@ test('[REQ-22][TC-USE-007] Buttons are big enough to tap', async (t) => {
   }
 });
 
-test('[REQ-22][TC-USE-008] The page has one main heading', async (t) => {
+test('[REQ-46][TC-USE-008] The page has one main heading', async (t) => {
   recordCase(t, { input: 'GET / and /advisor', expected: 'exactly one h1 each', mode: 'NONE' });
   const v = visitor(srv.base);
   const counts = {};
@@ -173,7 +173,7 @@ test('[REQ-22][TC-USE-008] The page has one main heading', async (t) => {
   assert.deepEqual(counts, { '/': 1, '/advisor': 1 });
 });
 
-test('[REQ-22][TC-USE-009] Images have text descriptions', async (t) => {
+test('[REQ-46][TC-USE-009] Images have text descriptions', async (t) => {
   recordCase(t, { input: 'GET / and /advisor', expected: 'every <img> has alt', mode: 'NONE' });
   const v = visitor(srv.base);
   const missing = [];
@@ -188,7 +188,7 @@ test('[REQ-22][TC-USE-009] Images have text descriptions', async (t) => {
   assert.deepEqual(missing, []);
 });
 
-test('[REQ-22][TC-USE-010] Assumptions are shown to the customer', async (t) => {
+test('[REQ-46][TC-USE-010] Assumptions are shown to the customer', async (t) => {
   const request = 'TEST DATA warm trip for 2 in January 2027 from Minneapolis under $3000, cruise or Cancun all-inclusive';
   recordCase(t, { input: request, expected: 'the results page shows the "for 2" assumption in words', mode: 'MOCKED' });
   const v = visitor(srv.base);

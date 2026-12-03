@@ -55,7 +55,8 @@ report to that site instead (https only).
 ## Linking tests to requirements
 
 Requirement IDs are stable: `REQ-01` to `REQ-12` (spec 19C, same order), later additions
-`REQ-13` to `REQ-22`, and `TQC-01` (the Test Center itself). Test case IDs are catalogued in `src/testCenter/catalog/testCases.js`.
+`REQ-13` to `REQ-15`, Phase 1 from `REQ-16`, the pre-launch scenarios `REQ-40` to `REQ-46`
+(REQ-40 to REQ-49 are reserved for pre-launch and beta-readiness work), and `TQC-01` (the Test Center itself). Test case IDs are catalogued in `src/testCenter/catalog/testCases.js`.
 
 Put the IDs in the test name:
 
@@ -86,7 +87,7 @@ Two more helpers (2026-12):
 ```js
 const { recordCase, warning } = require('../helpers/testCenter');
 
-test('[REQ-16][TC-INC-012] "Something cheap"', (t) => {
+test('[REQ-40][TC-INC-012] "Something cheap"', (t) => {
   recordCase(t, { input: 'something cheap', expected: 'asks one question; no amount invented', mode: 'NONE' });
   ...assertions...
   warning(t, '"Cheap" is not yet kept as a price preference.'); // recorded as WARNING, not PASS
@@ -117,7 +118,7 @@ changes the test status. Release readiness says "Not production-ready" while any
 not PASS (a WARNING counts as not PASS), any test fails or is blocked, or security tests are not
 all passing.
 
-Pre-launch scenarios (REQ-16 to REQ-22, 130 test cases) are described in `docs/PRE_LAUNCH_QA.md`.
+Pre-launch scenarios (REQ-40 to REQ-46, 130 test cases) are described in `docs/PRE_LAUNCH_QA.md`.
 
 ## Report format `tia-test-report/v1`
 

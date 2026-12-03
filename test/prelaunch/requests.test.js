@@ -1,6 +1,6 @@
 /**
- * Pre-launch request scenarios: incomplete (REQ-16), ambiguous or contradictory (REQ-17) and
- * negative/boundary (REQ-18) requests. Definitions live in src/testCenter/catalog/scenarios.js.
+ * Pre-launch request scenarios: incomplete (REQ-40), ambiguous or contradictory (REQ-41) and
+ * negative/boundary (REQ-42) requests. Definitions live in src/testCenter/catalog/scenarios.js.
  * Every check is a plain code assertion on the request reader; no AI and no network.
  */
 const { test } = require('node:test');
@@ -63,9 +63,9 @@ function check(spec, a) {
 }
 
 for (const group of [
-  { req: 'REQ-16', items: INCOMPLETE },
-  { req: 'REQ-17', items: AMBIGUOUS },
-  { req: 'REQ-18', items: NEGATIVE.filter((x) => x.spec) },
+  { req: 'REQ-40', items: INCOMPLETE },
+  { req: 'REQ-41', items: AMBIGUOUS },
+  { req: 'REQ-42', items: NEGATIVE.filter((x) => x.spec) },
 ]) {
   for (const sc of group.items) {
     test(`[${group.req}][${sc.id}] ${sc.name}`, (t) => {

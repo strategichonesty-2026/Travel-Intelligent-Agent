@@ -1,5 +1,5 @@
 /**
- * Pre-launch crash and resilience scenarios (REQ-20). Temporary storage only; never production.
+ * Pre-launch crash and resilience scenarios (REQ-44). Temporary storage only; never production.
  * TEST DATA throughout.
  */
 process.env.RATE_LIMIT_PER_MINUTE = '100000';
@@ -41,7 +41,7 @@ async function withFreshStore(fn) {
   }
 }
 
-test('[REQ-20][TC-CRS-001] Corrupted data file at start', async (t) => {
+test('[REQ-44][TC-CRS-001] Corrupted data file at start', async (t) => {
   recordCase(t, { input: 'advisor.local.json contains "{not json"', expected: 'file kept aside, app starts empty', mode: NONE });
   await withFreshStore(async (dir, file) => {
     fs.writeFileSync(file, '{not json TEST DATA');
@@ -54,7 +54,7 @@ test('[REQ-20][TC-CRS-001] Corrupted data file at start', async (t) => {
   });
 });
 
-test('[REQ-20][TC-CRS-002] Data file deleted while running', async (t) => {
+test('[REQ-44][TC-CRS-002] Data file deleted while running', async (t) => {
   recordCase(t, { input: 'Delete advisor.local.json after the app has loaded it, then save', expected: 'file recreated with the data', mode: NONE });
   await withFreshStore(async (dir, file) => {
     store.update((d) => { d.feedback.push({ at: 'TEST DATA', message: 'first' }); });
@@ -66,7 +66,7 @@ test('[REQ-20][TC-CRS-002] Data file deleted while running', async (t) => {
   });
 });
 
-test('[REQ-20][TC-CRS-003] Empty data file', async (t) => {
+test('[REQ-44][TC-CRS-003] Empty data file', async (t) => {
   recordCase(t, { input: 'advisor.local.json is 0 bytes', expected: 'treated as new storage', mode: NONE });
   await withFreshStore(async (dir, file) => {
     fs.writeFileSync(file, '');
@@ -77,7 +77,7 @@ test('[REQ-20][TC-CRS-003] Empty data file', async (t) => {
   });
 });
 
-test('[REQ-20][TC-CRS-004] Data file from an older version', async (t) => {
+test('[REQ-44][TC-CRS-004] Data file from an older version', async (t) => {
   recordCase(t, { input: 'schema version 1 file with one trip', expected: 'upgraded, trip kept, backup of the old file written first', mode: NONE });
   await withFreshStore(async (dir, file) => {
     const old = { meta: { schemaVersion: 1 }, trips: { 'TESTDATAtrip0001': { id: 'TESTDATAtrip0001', title: 'TEST DATA' } }, usage: {} };
@@ -92,7 +92,7 @@ test('[REQ-20][TC-CRS-004] Data file from an older version', async (t) => {
   });
 });
 
-test('[REQ-20][TC-CRS-005] Write interrupted halfway', async (t) => {
+test('[REQ-44][TC-CRS-005] Write interrupted halfway', async (t) => {
   recordCase(t, { input: 'The final rename fails during a save', expected: 'the real file still holds the last good data', mode: NONE });
   await withFreshStore(async (dir, file) => {
     store.update((d) => { d.feedback.push({ message: 'good' }); });
@@ -113,7 +113,7 @@ test('[REQ-20][TC-CRS-005] Write interrupted halfway', async (t) => {
   });
 });
 
-test('[REQ-20][TC-CRS-006] 20 trip plans at the same time', async (t) => {
+test('[REQ-44][TC-CRS-006] 20 trip plans at the same time', async (t) => {
   recordCase(t, { input: '20 visitors plan different trips at once', expected: '20 trips saved and each opens', mode: MOCKED });
   const visitors = Array.from({ length: 20 }, () => visitor(srv.base));
   const trips = await Promise.all(visitors.map((v, i) => planTrip(v, `${PLANNABLE} Concurrent ${i}.`)));
@@ -126,7 +126,7 @@ test('[REQ-20][TC-CRS-006] 20 trip plans at the same time', async (t) => {
   assert.ok(reopened.every((r) => r.status === 200));
 });
 
-test('[REQ-20][TC-CRS-007] Same request sent twice quickly', async (t) => {
+test('[REQ-44][TC-CRS-007] Same request sent twice quickly', async (t) => {
   recordCase(t, { input: 'The same visitor sends the same request twice', expected: 'second answer is the first trip', mode: MOCKED });
   const v = visitor(srv.base);
   const a = await v.req('POST', '/api/advisor/plan', { json: { request: `${PLANNABLE} Duplicate.` } });
@@ -136,7 +136,7 @@ test('[REQ-20][TC-CRS-007] Same request sent twice quickly', async (t) => {
   assert.equal(b.json.duplicate, true);
 });
 
-test('[REQ-20][TC-CRS-008] App restarted between saving and reopening', async (t) => {
+test('[REQ-44][TC-CRS-008] App restarted between saving and reopening', async (t) => {
   recordCase(t, { input: 'Plan a trip, restart the app on the same storage, reopen', expected: 'trip opens', mode: MOCKED });
   const v = visitor(srv.base);
   const trip = await planTrip(v, `${PLANNABLE} Restart.`);
@@ -151,7 +151,7 @@ test('[REQ-20][TC-CRS-008] App restarted between saving and reopening', async (t
   assert.equal(r.json.trip.title, trip.title);
 });
 
-test('[REQ-20][TC-CRS-009] A failing research step', async (t) => {
+test('[REQ-44][TC-CRS-009] A failing research step', async (t) => {
   recordCase(t, { input: 'Unified search where one category research throws', expected: 'warning listed; no crash', mode: MOCKED });
   const run = await engine.run('TEST DATA beach trip for 2 in January 2027 from MSP', { today: TODAY, fetchImpl: fakeFetch(), dataMode: 'MOCKED', categoryOverride: 'no-such-category' });
   recordActual(t, { warnings: run.warnings, results: run.results.length });
@@ -159,7 +159,7 @@ test('[REQ-20][TC-CRS-009] A failing research step', async (t) => {
   assert.ok(run.warnings.some((w) => /failed/.test(w)));
 });
 
-test('[REQ-20][TC-CRS-010] Unknown page', async (t) => {
+test('[REQ-44][TC-CRS-010] Unknown page', async (t) => {
   recordCase(t, { input: 'GET /no-such-page and /api/no-such-thing', expected: '404 page with the normal header; JSON 404 for the API', mode: NONE });
   const v = visitor(srv.base);
   const page = await v.req('GET', '/no-such-page');
@@ -172,7 +172,7 @@ test('[REQ-20][TC-CRS-010] Unknown page', async (t) => {
   assert.deepEqual(api.json, { error: 'Not found' });
 });
 
-test('[REQ-20][TC-CRS-011] Error inside a page', async (t) => {
+test('[REQ-44][TC-CRS-011] Error inside a page', async (t) => {
   recordCase(t, { input: 'Storage becomes unwritable, then a visitor sends feedback', expected: '500 plain message; no stack trace or paths', mode: MOCKED });
   const v = visitor(srv.base);
   const trip = await planTrip(v, `${PLANNABLE} Broken storage.`);
@@ -198,7 +198,7 @@ test('[REQ-20][TC-CRS-011] Error inside a page', async (t) => {
   assert.equal(health.status, 200, 'the app keeps working');
 });
 
-test('[REQ-20][TC-CRS-012] Very large request body', async (t) => {
+test('[REQ-44][TC-CRS-012] Very large request body', async (t) => {
   recordCase(t, { input: 'POST /api/advisor/plan with a 50 KB body', expected: '413 plain message; app keeps working', mode: NONE });
   const v = visitor(srv.base);
   const r = await v.req('POST', '/api/advisor/plan', { json: { request: 'x'.repeat(50000) } });
@@ -209,7 +209,7 @@ test('[REQ-20][TC-CRS-012] Very large request body', async (t) => {
   assert.equal(health.status, 200);
 });
 
-test('[REQ-20][TC-CRS-013] Health check while busy', async (t) => {
+test('[REQ-44][TC-CRS-013] Health check while busy', async (t) => {
   recordCase(t, { input: 'A plan whose weather provider is slow, plus GET /health at the same time', expected: '/health answers within 1 second', mode: MOCKED });
   process.env.PROVIDER_TIMEOUT_MS = '2000';
   const slow = await startApp({ configure: (app) => { app.locals.advisorFetch = async () => new Promise(() => {}); } });
@@ -231,7 +231,7 @@ test('[REQ-20][TC-CRS-013] Health check while busy', async (t) => {
   }
 });
 
-test('[REQ-20][TC-CRS-014] Request flood from one address', async (t) => {
+test('[REQ-44][TC-CRS-014] Request flood from one address', async (t) => {
   recordCase(t, { input: '8 requests in a row with a limit of 5 per minute', expected: '429 with a plain message after 5', mode: NONE });
   const savedLimit = process.env.RATE_LIMIT_PER_MINUTE;
   process.env.RATE_LIMIT_PER_MINUTE = '5';
@@ -254,7 +254,7 @@ test('[REQ-20][TC-CRS-014] Request flood from one address', async (t) => {
   }
 });
 
-test('[REQ-20][TC-CRS-015] Test Center storage missing', async (t) => {
+test('[REQ-44][TC-CRS-015] Test Center storage missing', async (t) => {
   recordCase(t, { input: 'Folder A has a stored run; folder B is missing', expected: 'B is recreated; A untouched', mode: NONE });
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tia-crs-tc-'));
   const a = createStore({ dir: path.join(root, 'a') });

@@ -1,5 +1,5 @@
 /**
- * Pre-launch provider and internal failure scenarios (REQ-19). Every provider is a MOCKED
+ * Pre-launch provider and internal failure scenarios (REQ-43). Every provider is a MOCKED
  * stand-in (TEST DATA); nothing here touches the network. Each test starts from empty storage so
  * cached photos or weather from another test can never hide a failure.
  */
@@ -73,7 +73,7 @@ function providerFetch({ commons = 'ok', archive = 'ok', marine = 'ok' } = {}) {
 const benchmark = () => parseWithRules(BENCHMARK_REQUEST, { today: TODAY });
 const noNaN = (v) => !JSON.stringify(v).includes('NaN') && !JSON.stringify(v).includes('null°');
 
-test('[REQ-19][TC-PRV-001] Photo provider unreachable', async (t) => {
+test('[REQ-43][TC-PRV-001] Photo provider unreachable', async (t) => {
   recordCase(t, { input: 'Wikimedia Commons throws ECONNREFUSED', expected: 'plan completes; photos ERROR; no crash', mode: MOCKED });
   const { report } = await buildReport(benchmark(), { fetchImpl: providerFetch({ commons: 'throw' }) });
   const statuses = report.options.map((o) => o.images.status);
@@ -83,7 +83,7 @@ test('[REQ-19][TC-PRV-001] Photo provider unreachable', async (t) => {
   assert.ok(report.options.every((o) => o.images.images.length === 0));
 });
 
-test('[REQ-19][TC-PRV-002] Photo provider returns nothing', async (t) => {
+test('[REQ-43][TC-PRV-002] Photo provider returns nothing', async (t) => {
   recordCase(t, { input: 'Wikimedia Commons answers with no files', expected: 'no stand-in photo', mode: MOCKED });
   const fetchImpl = providerFetch({ commons: 'empty' });
   const r = await imageService.getImagesForSubject(SUBJECT, { fetchImpl });
@@ -93,7 +93,7 @@ test('[REQ-19][TC-PRV-002] Photo provider returns nothing', async (t) => {
   assert.deepEqual(r.images, []);
 });
 
-test('[REQ-19][TC-PRV-003] Photo provider returns HTTP 500', async (t) => {
+test('[REQ-43][TC-PRV-003] Photo provider returns HTTP 500', async (t) => {
   recordCase(t, { input: 'Wikimedia Commons HTTP 500', expected: 'no photos; error logged for the admin', mode: MOCKED });
   const r = await imageService.getImagesForSubject(SUBJECT, { fetchImpl: providerFetch({ commons: '500' }) });
   const errors = usageMeter.recentProviderErrors(10);
@@ -103,7 +103,7 @@ test('[REQ-19][TC-PRV-003] Photo provider returns HTTP 500', async (t) => {
   assert.ok(errors.some((e) => e.provider === 'Wikimedia Commons'), 'error logged');
 });
 
-test('[REQ-19][TC-PRV-004] Photo provider returns broken JSON', async (t) => {
+test('[REQ-43][TC-PRV-004] Photo provider returns broken JSON', async (t) => {
   recordCase(t, { input: 'Wikimedia Commons body is not JSON', expected: 'no crash, no photos', mode: MOCKED });
   const fetchImpl = providerFetch({ commons: 'badjson' });
   const r = await imageService.getImagesForSubject(SUBJECT, { fetchImpl });
@@ -113,7 +113,7 @@ test('[REQ-19][TC-PRV-004] Photo provider returns broken JSON', async (t) => {
   assert.ok(['ERROR', 'NONE'].includes(r.status));
 });
 
-test('[REQ-19][TC-PRV-005] Photo with a license that does not allow commercial use', async (t) => {
+test('[REQ-43][TC-PRV-005] Photo with a license that does not allow commercial use', async (t) => {
   recordCase(t, { input: 'Commons files licensed CC BY-NC 4.0 and CC BY-ND 4.0', expected: 'both rejected', mode: MOCKED });
   for (const license of ['CC BY-NC 4.0', 'CC BY-ND 4.0']) {
     store.resetForTests();
@@ -125,7 +125,7 @@ test('[REQ-19][TC-PRV-005] Photo with a license that does not allow commercial u
   }
 });
 
-test('[REQ-19][TC-PRV-006] Weather provider returns HTTP 503', async (t) => {
+test('[REQ-43][TC-PRV-006] Weather provider returns HTTP 503', async (t) => {
   recordCase(t, { input: 'Open-Meteo archive and marine HTTP 503', expected: 'available:false with a reason', mode: MOCKED });
   const c = await climateService.getClimate(POINT, WINDOW, { fetchImpl: providerFetch({ archive: '503', marine: '503' }), now: TODAY.getTime() });
   recordActual(t, c);
@@ -133,7 +133,7 @@ test('[REQ-19][TC-PRV-006] Weather provider returns HTTP 503', async (t) => {
   assert.ok(c.reason && c.reason.length > 5);
 });
 
-test('[REQ-19][TC-PRV-007] Weather provider returns a body without data', async (t) => {
+test('[REQ-43][TC-PRV-007] Weather provider returns a body without data', async (t) => {
   recordCase(t, { input: 'Open-Meteo answers {} ', expected: 'unavailable; no NaN or made-up temperature', mode: MOCKED });
   const c = await climateService.getClimate(POINT, WINDOW, { fetchImpl: providerFetch({ archive: 'empty', marine: 'empty' }), now: TODAY.getTime() });
   recordActual(t, c);
@@ -141,7 +141,7 @@ test('[REQ-19][TC-PRV-007] Weather provider returns a body without data', async 
   assert.ok(noNaN(c));
 });
 
-test('[REQ-19][TC-PRV-008] Weather provider returns text and nulls instead of numbers', async (t) => {
+test('[REQ-43][TC-PRV-008] Weather provider returns text and nulls instead of numbers', async (t) => {
   recordCase(t, { input: 'temperature arrays hold "hot", null and one real number', expected: 'bad values ignored; no NaN', mode: MOCKED });
   const weird = () => jsonResponse({ daily: { temperature_2m_max: ['hot', null, 28], temperature_2m_min: [null, 'cold', 22], precipitation_sum: ['x', null, 0] } });
   const c = await climateService.getClimate(POINT, WINDOW, { fetchImpl: providerFetch({ archive: weird, marine: () => jsonResponse({ daily: { sea_surface_temperature_max: ['warm', null] } }) }), now: TODAY.getTime() });
@@ -152,7 +152,7 @@ test('[REQ-19][TC-PRV-008] Weather provider returns text and nulls instead of nu
   }
 });
 
-test('[REQ-19][TC-PRV-009] Weather provider never answers', async (t) => {
+test('[REQ-43][TC-PRV-009] Weather provider never answers', async (t) => {
   process.env.PROVIDER_TIMEOUT_MS = '150';
   recordCase(t, { input: 'Open-Meteo never answers; provider time limit 150 ms', expected: 'labeled timeout fallback; plan completes', mode: MOCKED });
   const started = Date.now();
@@ -166,7 +166,7 @@ test('[REQ-19][TC-PRV-009] Weather provider never answers', async (t) => {
   assert.ok(ms < 8000, `finished in ${ms} ms`);
 });
 
-test('[REQ-19][TC-PRV-010] Photo provider never answers', async (t) => {
+test('[REQ-43][TC-PRV-010] Photo provider never answers', async (t) => {
   process.env.PROVIDER_TIMEOUT_MS = '150';
   recordCase(t, { input: 'Wikimedia Commons never answers; provider time limit 150 ms', expected: 'labeled timeout fallback; plan completes', mode: MOCKED });
   const started = Date.now();
@@ -177,7 +177,7 @@ test('[REQ-19][TC-PRV-010] Photo provider never answers', async (t) => {
   assert.ok(ms < 8000, `finished in ${ms} ms`);
 });
 
-test('[REQ-19][TC-PRV-011] Every provider fails at once', async (t) => {
+test('[REQ-43][TC-PRV-011] Every provider fails at once', async (t) => {
   recordCase(t, { input: 'Commons throws, Open-Meteo 503, no flight provider', expected: 'options still listed; nothing labeled verified live', mode: MOCKED });
   const { report } = await buildReport(benchmark(), { fetchImpl: providerFetch({ commons: 'throw', archive: '503', marine: '503' }) });
   const statuses = report.options.flatMap((o) => (o.cost?.lines || []).map((l) => l.status));
@@ -187,7 +187,7 @@ test('[REQ-19][TC-PRV-011] Every provider fails at once', async (t) => {
   assert.ok(report.recommendation, 'a recommendation is still made, from labeled estimates');
 });
 
-test('[REQ-19][TC-PRV-012] Provider failures are recorded for the admin', async (t) => {
+test('[REQ-43][TC-PRV-012] Provider failures are recorded for the admin', async (t) => {
   recordCase(t, { input: 'Open-Meteo throws during a plan', expected: 'provider error log names Open-Meteo', mode: MOCKED });
   await buildReport(benchmark(), { fetchImpl: providerFetch({ archive: 'throw', marine: 'throw' }) });
   const errors = usageMeter.recentProviderErrors(50);
@@ -195,7 +195,7 @@ test('[REQ-19][TC-PRV-012] Provider failures are recorded for the admin', async 
   assert.ok(errors.some((e) => e.provider === 'Open-Meteo' && e.at && e.message));
 });
 
-test('[REQ-19][TC-PRV-013] Flight provider network error', async (t) => {
+test('[REQ-43][TC-PRV-013] Flight provider network error', async (t) => {
   process.env.DUFFEL_ACCESS_TOKEN = 'duffel_test_TEST_DATA';
   recordCase(t, { input: 'Duffel client throws a network error', expected: 'no flights; real error; nothing made up', mode: MOCKED });
   mock.method(duffelClient, 'searchFlightOffers', async () => { throw new Error('TEST DATA: socket hang up'); });
@@ -206,7 +206,7 @@ test('[REQ-19][TC-PRV-013] Flight provider network error', async (t) => {
   assert.match(r.error, /socket hang up/);
 });
 
-test('[REQ-19][TC-PRV-014] Flight offer missing its price', async (t) => {
+test('[REQ-43][TC-PRV-014] Flight offer missing its price', async (t) => {
   process.env.DUFFEL_ACCESS_TOKEN = 'duffel_test_TEST_DATA';
   recordCase(t, { input: 'Duffel offer with total_amount removed', expected: 'price null, never 0', mode: MOCKED });
   const offer = buildMspLasRoundTripOffer();
@@ -217,7 +217,7 @@ test('[REQ-19][TC-PRV-014] Flight offer missing its price', async (t) => {
   assert.equal(r.results[0].totalPrice, null);
 });
 
-test('[REQ-19][TC-PRV-015] Flight offer in another currency', async (t) => {
+test('[REQ-43][TC-PRV-015] Flight offer in another currency', async (t) => {
   recordCase(t, { input: 'A flight price of 900 EUR for a USD budget', expected: 'kept as EUR; the line is Unverified and not added to the USD total', mode: MOCKED });
   const offer = buildMspLasRoundTripOffer();
   offer.total_currency = 'EUR';
@@ -232,7 +232,7 @@ test('[REQ-19][TC-PRV-015] Flight offer in another currency', async (t) => {
   assert.match(flights.note, /EUR/);
 });
 
-test('[REQ-19][TC-PRV-016] Stale live price', async (t) => {
+test('[REQ-43][TC-PRV-016] Stale live price', async (t) => {
   recordCase(t, { input: 'VERIFIED_LIVE price observed 3 days ago, freshness 1 day', expected: 'shown as Advertised, not Verified live', mode: MOCKED });
   const a = evidence.assess({ amount: 500, currency: 'USD', basis: 'total', status: 'VERIFIED_LIVE', observedAt: new Date(TODAY.getTime() - 3 * 86400000).toISOString(), maxAgeDays: 1 }, { now: TODAY.getTime() });
   recordActual(t, a);
@@ -241,7 +241,7 @@ test('[REQ-19][TC-PRV-016] Stale live price', async (t) => {
   assert.equal(a.label, 'Advertised');
 });
 
-test('[REQ-19][TC-PRV-017] Missing price', async (t) => {
+test('[REQ-43][TC-PRV-017] Missing price', async (t) => {
   recordCase(t, { input: 'Advertised observation with amount null', expected: 'Unverified, never a number', mode: MOCKED });
   const a = evidence.assess({ amount: null, currency: 'USD', basis: 'total', status: 'ADVERTISED', observedAt: TODAY.toISOString() }, { now: TODAY.getTime() });
   recordActual(t, a);
@@ -249,7 +249,7 @@ test('[REQ-19][TC-PRV-017] Missing price', async (t) => {
   assert.equal(a.amount, null);
 });
 
-test('[REQ-19][TC-PRV-018] Providers listed are only the ones actually contacted', async (t) => {
+test('[REQ-43][TC-PRV-018] Providers listed are only the ones actually contacted', async (t) => {
   recordCase(t, { input: 'Unified search with MOCKED providers', expected: 'every provider listed with calls was really called; none invented', mode: MOCKED });
   const fetchImpl = providerFetch();
   const run = await engine.run('TEST DATA warm beach trip from Minneapolis for 2 in January 2027 under $3000', { today: TODAY, fetchImpl, dataMode: 'MOCKED' });
@@ -264,7 +264,7 @@ test('[REQ-19][TC-PRV-018] Providers listed are only the ones actually contacted
   for (const p of listed) assert.equal(p.mode === 'ERROR' ? 'ERROR' : p.mode, p.failed === p.calls ? 'ERROR' : 'MOCKED');
 });
 
-test('[REQ-19][TC-PRV-019] Two providers disagree on a price', async (t) => {
+test('[REQ-43][TC-PRV-019] Two providers disagree on a price', async (t) => {
   recordCase(t, { input: 'Two ADVERTISED prices, $800 and $950', expected: '$950 used; disagreement shown', mode: MOCKED });
   const r = evidence.reconcile([
     { amount: 800, currency: 'USD', basis: 'per_person', status: 'ADVERTISED', provider: 'TEST DATA A', observedAt: TODAY.toISOString() },
@@ -276,7 +276,7 @@ test('[REQ-19][TC-PRV-019] Two providers disagree on a price', async (t) => {
   assert.match(r.discrepancy.note, /disagree/);
 });
 
-test('[REQ-19][TC-PRV-020] Weekly provider call limit reached', async (t) => {
+test('[REQ-43][TC-PRV-020] Weekly provider call limit reached', async (t) => {
   const provider = `TEST-DATA-provider-${process.pid}-${Date.now()}`;
   recordCase(t, { input: `${provider} with a limit of 2 calls`, expected: 'third call refused', mode: MOCKED });
   const results = [tryConsumeBudget(provider, 2), tryConsumeBudget(provider, 2), tryConsumeBudget(provider, 2)];

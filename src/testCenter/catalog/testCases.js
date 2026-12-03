@@ -260,7 +260,7 @@ const TEST_CASES = [
       `Section 19J check ${i + 1}.`, expected, { automated: true, input: 'Temporary Test Center storage with sample runs created by the test itself (labelled TEST DATA)' });
   }),
 
-  // 2026-12 pre-launch customer-reality and resilience scenarios (REQ-16 to REQ-22).
+  // 2026-12 pre-launch customer-reality and resilience scenarios (REQ-40 to REQ-46).
   ...SCENARIOS.map((sc) => c(sc.id, sc.requirementIds, sc.name, sc.category, `Pre-launch scenario (${sc.category.replace('_', ' ')}).`, sc.expected, { automated: true, input: sc.input })),
 ];
 

@@ -7,13 +7,13 @@ only, plus the small fixes those tests found. No analytics, no new services, no 
 
 | Requirement | Scenarios | Test file | Providers |
 |---|---|---|---|
-| REQ-16 Incomplete requests understood without guessing | TC-INC-001 to 030 | `test/prelaunch/requests.test.js` | none |
-| REQ-17 Ambiguous and contradictory requests named | TC-AMB-001 to 020 | `test/prelaunch/requests.test.js` | none |
-| REQ-18 Impossible and boundary inputs handled safely | TC-NEG-001 to 020 | `requests.test.js`, `security.test.js` | none / MOCKED |
-| REQ-19 Provider failures never produce invented results | TC-PRV-001 to 020 | `test/prelaunch/providers.test.js` | MOCKED |
-| REQ-20 Recovery from crashes and bad data | TC-CRS-001 to 015 | `test/prelaunch/resilience.test.js` | MOCKED |
-| REQ-21 Each customer's data stays private and secure | TC-SEC-001 to 015 | `test/prelaunch/security.test.js` | MOCKED |
-| REQ-22 Request form easy to use on any device | TC-USE-001 to 010 | `test/prelaunch/usability.browser.test.js` | none (real Chromium) |
+| REQ-40 Incomplete requests understood without guessing | TC-INC-001 to 030 | `test/prelaunch/requests.test.js` | none |
+| REQ-41 Ambiguous and contradictory requests named | TC-AMB-001 to 020 | `test/prelaunch/requests.test.js` | none |
+| REQ-42 Impossible and boundary inputs handled safely | TC-NEG-001 to 020 | `requests.test.js`, `security.test.js` | none / MOCKED |
+| REQ-43 Provider failures never produce invented results | TC-PRV-001 to 020 | `test/prelaunch/providers.test.js` | MOCKED |
+| REQ-44 Recovery from crashes and bad data | TC-CRS-001 to 015 | `test/prelaunch/resilience.test.js` | MOCKED |
+| REQ-45 Each customer's data stays private and secure | TC-SEC-001 to 015 | `test/prelaunch/security.test.js` | MOCKED |
+| REQ-46 Request form easy to use on any device | TC-USE-001 to 010 | `test/prelaunch/usability.browser.test.js` | none (real Chromium) |
 
 Scenario definitions (input, expected outcome, category) live in
 `src/testCenter/catalog/scenarios.js` and appear in the Quality & Test Center as test cases.

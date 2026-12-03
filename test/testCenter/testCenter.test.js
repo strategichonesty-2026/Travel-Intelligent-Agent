@@ -18,7 +18,7 @@ const { FIXTURES } = require('../../src/testCenter/catalog/fixtures');
 const { createStore } = require('../../src/testCenter/store');
 const { migrate, MIGRATIONS } = require('../../src/testCenter/migrations');
 
-const DOD_IDS = Array.from({ length: 22 }, (_, i) => `REQ-${String(i + 1).padStart(2, '0')}`);
+const DOD_IDS = [...Array.from({ length: 15 }, (_, i) => `REQ-${String(i + 1).padStart(2, '0')}`), ...Array.from({ length: 7 }, (_, i) => `REQ-${40 + i}`)];
 const casesFor = (reqId) => TEST_CASES.filter((tc) => tc.requirementIds.includes(reqId));
 // 2026-12: the Test Center is for the site owner only, so page and API reads sign in as admin;
 // VISITOR marks the reads that check what a visitor (no sign-in) gets.

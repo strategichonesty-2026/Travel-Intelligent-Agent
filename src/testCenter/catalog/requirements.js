@@ -255,23 +255,25 @@ const REQUIREMENTS = [
     implementationNote: 'Built on branch claude/project-thread-w1muac in stacked pull requests. This field is not a test result.',
   },
   // 2026-12 pre-launch QA (PRE_LAUNCH_TEST_AUDIT.md). Scenarios: catalog/scenarios.js.
+  // REQ-40 to REQ-49 are reserved for pre-launch and beta-readiness work, so they never collide
+  // with the vacation-platform phases (REQ-16 onward).
   ...[
-    ['REQ-16', 'Incomplete requests are understood without guessing', 'A customer who leaves out where, when, who or how much gets the right question; nothing missing is invented, and anything assumed is said in words.',
+    ['REQ-40', 'Incomplete requests are understood without guessing', 'A customer who leaves out where, when, who or how much gets the right question; nothing missing is invented, and anything assumed is said in words.',
       ['30 incomplete-request scenarios (TC-INC-001 to 030) pass with code assertions.', 'No budget, traveler count, departure city, destination or trip type is invented.', 'Every assumption the advisor makes is shown to the customer.'], 'critical'],
-    ['REQ-17', 'Ambiguous and contradictory requests are named, not silently chosen', 'When a request contradicts itself (adults-only with kids, cheap luxury, two budgets, more nights than days), the advisor names the problem in plain words instead of quietly picking one side.',
+    ['REQ-41', 'Ambiguous and contradictory requests are named, not silently chosen', 'When a request contradicts itself (adults-only with kids, cheap luxury, two budgets, more nights than days), the advisor names the problem in plain words instead of quietly picking one side.',
       ['20 ambiguous or contradictory scenarios (TC-AMB-001 to 020) pass with code assertions.', 'Every finding is shown as a "Please check:" line.'], 'high'],
-    ['REQ-18', 'Impossible and boundary inputs are handled safely', 'Zero, negative, too-large, past and malformed inputs never crash the app or produce a fake plan; limits (20 travelers, 30 nights, $1,000,000) are accepted exactly at the edge.',
+    ['REQ-42', 'Impossible and boundary inputs are handled safely', 'Zero, negative, too-large, past and malformed inputs never crash the app or produce a fake plan; limits (20 travelers, 30 nights, $1,000,000) are accepted exactly at the edge.',
       ['20 negative and boundary scenarios (TC-NEG-001 to 020) pass.', 'Bad API input answers 400 or 413, never 500.', 'Script in a request is shown as text, never run.'], 'critical'],
-    ['REQ-19', 'Provider failures never produce invented or mislabeled results', 'When photo, weather or flight providers fail, time out, or send junk, the plan still completes, the failure is labeled and logged, and nothing is shown as a live price that is not one.',
+    ['REQ-43', 'Provider failures never produce invented or mislabeled results', 'When photo, weather or flight providers fail, time out, or send junk, the plan still completes, the failure is labeled and logged, and nothing is shown as a live price that is not one.',
       ['20 provider-failure scenarios (TC-PRV-001 to 020) pass with MOCKED providers.', 'Only providers actually contacted are listed as contacted.', 'Stale, missing and foreign-currency prices are never shown as verified USD totals.'], 'critical'],
-    ['REQ-20', 'The app recovers from crashes and bad data', 'A corrupted, empty, old or deleted data file, an interrupted write, many requests at once, a restart or a request flood never lose saved trips or take the app down.',
+    ['REQ-44', 'The app recovers from crashes and bad data', 'A corrupted, empty, old or deleted data file, an interrupted write, many requests at once, a restart or a request flood never lose saved trips or take the app down.',
       ['15 crash and resilience scenarios (TC-CRS-001 to 015) pass on temporary storage only.', 'Unreadable data files are kept aside, never deleted.'], 'critical'],
-    ['REQ-21', 'Each customer\'s data stays private and secure', 'One visitor or customer can never see another\'s trips, shared links never carry the customer\'s own words, admin pages refuse non-admins, and secrets never appear in pages.',
+    ['REQ-45', 'Each customer\'s data stays private and secure', 'One visitor or customer can never see another\'s trips, shared links never carry the customer\'s own words, admin pages refuse non-admins, and secrets never appear in pages.',
       ['15 security scenarios (TC-SEC-001 to 015) pass.', 'Cross-customer access returns 404 in every tested way.', 'Shared links hide the original request.'], 'critical'],
-    ['REQ-22', 'The trip request form is easy to use on any device', 'The main request box is labeled, works with the keyboard alone, keeps what was typed, shows questions and errors in plain English and fits a phone screen.',
+    ['REQ-46', 'The trip request form is easy to use on any device', 'The main request box is labeled, works with the keyboard alone, keeps what was typed, shows questions and errors in plain English and fits a phone screen.',
       ['10 usability scenarios (TC-USE-001 to 010) pass, browser checks in a real Chromium.'], 'high'],
   ].map(([id, title, description, acceptanceCriteria, priority], i) => ({
-    id, number: 18 + i, title, description, acceptanceCriteria, priority,
+    id, number: 40 + i, title, description, acceptanceCriteria, priority,
     module: 'Pre-launch quality assurance (2026-12)',
     components: ['test/prelaunch/', 'src/testCenter/catalog/scenarios.js'],
     phase: 'Pre-launch QA',
