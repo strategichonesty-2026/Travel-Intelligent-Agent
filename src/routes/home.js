@@ -14,7 +14,7 @@ const express = require('express');
 const views = require('../views/advisorViews');
 const accounts = require('../advisor/accounts');
 const profileService = require('../services/profileService');
-const { identify, landingHero, usageLine, planTrip, providerFetch } = require('./advisor');
+const { identify, landingHero, usageLine, planTrip, providerFetch, betaAccess } = require('./advisor');
 const { requireSameOrigin } = require('../middleware/adminAuth');
 const engine = require('../intelligence/engine');
 const { CATEGORIES } = require('../intelligence/categories');
@@ -47,7 +47,10 @@ router.get('/', (req, res, next) => {
   if (DASHBOARD_KEYS.some((k) => req.query[k] !== undefined)) return next();
   return identify(req, res, () => {
     const draft = typeof req.query.q === 'string' ? req.query.q.slice(0, 2000) : '';
-    res.send(views.landingPage(homeData(req, { draft })));
+    // Private beta: tell visitors up front that planning needs an invitation.
+    const access = betaAccess(req);
+    const notice = !access.ok && access.reason !== 'limit' ? access.message : null;
+    res.send(views.landingPage(homeData(req, { draft, notice })));
   });
 });
 
@@ -71,6 +74,9 @@ router.post('/plan', identify, requireSameOrigin, async (req, res, next) => {
     if (text.length < 10) {
       return res.status(400).send(views.landingPage(homeData(req, { draft: text, error: 'Please describe your trip in a sentence or two.' })));
     }
+    // Private beta: only invited testers (and the owner) can start new trip research.
+    const access = betaAccess(req);
+    if (!access.ok) return res.status(access.status).send(views.landingPage(homeData(req, { draft: text, error: access.message })));
     const understanding = engine.understand(text, { today: today(req), homeProfile: profileService.getProfile() });
     const { routing } = understanding;
     if (routing.mode === MODE.CLARIFY) {
@@ -130,6 +136,8 @@ router.post('/api/intelligence/plan', identify, requireSameOrigin, async (req, r
   try {
     const text = String(req.body?.request || '').trim();
     if (text.length < 3 || text.length > 2000) return res.status(400).json({ error: 'request must be 3 to 2,000 characters' });
+    const access = betaAccess(req);
+    if (!access.ok) return res.status(access.status).json({ error: access.message });
     const injected = req.app?.locals?.advisorFetch;
     const r = await engine.run(text, {
       today: today(req),

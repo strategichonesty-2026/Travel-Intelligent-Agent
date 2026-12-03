@@ -1,0 +1,492 @@
+/**
+ * Private beta access (REQ-22, owner message 2026-12-03 "Private Beta Access and Architecture
+ * Protection"): invitation-only sign-up, data isolation, admin restrictions, trip limit, reset and
+ * delete, category routing with the gate on, and the single "Need help?" button.
+ * All data is TEST DATA in temporary folders; providers are MOCKED (no network).
+ */
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { Buffer } = require('buffer');
+
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'lgs-beta-'));
+process.env.ADMIN_PASSWORD = 'test-only-admin-password';
+process.env.ADMIN_EMAILS = 'owner@example.test';
+process.env.PAGE_PHOTOS = 'off';
+process.env.BETA_INVITE_ONLY = 'on';
+process.env.LIVE_DATA_RATE_LIMIT_PER_MINUTE = '1000';
+delete process.env.ANTHROPIC_API_KEY;
+delete process.env.DUFFEL_ACCESS_TOKEN;
+delete process.env.TRAVELPAYOUTS_TOKEN;
+delete process.env.VIATOR_API_KEY;
+delete process.env.LITEAPI_KEY;
+
+const store = require('../src/advisor/store');
+const beta = require('../src/experience/beta');
+const { createApp } = require('../src/app');
+const { BENCHMARK_REQUEST, TODAY, fakeFetch } = require('./fixtures/advisorFixtures');
+const { recordActual, recordCase, blocked } = require('./helpers/testCenter');
+
+const adminAuth = { Authorization: `Basic ${Buffer.from('admin:test-only-admin-password').toString('base64')}` };
+const PASSWORD = 'tester-password-123';
+
+let server;
+let base;
+let browser = null;
+let launchError = null;
+
+function client(extraHeaders = {}) {
+  const jar = {};
+  return {
+    jar,
+    async req(method, url, { form, headers = {}, json } = {}) {
+      const h = { ...extraHeaders, ...headers, Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') };
+      let body;
+      if (form) { body = new URLSearchParams(form).toString(); h['Content-Type'] = 'application/x-www-form-urlencoded'; }
+      if (json) { body = JSON.stringify(json); h['Content-Type'] = 'application/json'; }
+      if (method !== 'GET' && !('Origin' in h)) h.Origin = base;
+      const res = await fetch(`${base}${url}`, { method, headers: h, body, redirect: 'manual' });
+      for (const c of res.headers.getSetCookie()) {
+        const [pair] = c.split(';');
+        const i = pair.indexOf('=');
+        const v = pair.slice(i + 1);
+        if (v) jar[pair.slice(0, i)] = v; else delete jar[pair.slice(0, i)];
+      }
+      return { status: res.status, location: res.headers.get('location'), text: await res.text() };
+    },
+  };
+}
+
+const owner = () => client(adminAuth);
+
+/** The owner invites someone through the Planning Desk; returns the one-time link path. */
+async function invite(nickname, email) {
+  const r = await owner().req('POST', '/planning-desk/testers/invite', { form: { nickname, email } });
+  const m = r.text.match(/value="(https?:\/\/[^"]+\/beta\/join\/[^"]+)"/);
+  return { status: r.status, text: r.text, path: m ? new URL(m[1]).pathname : null };
+}
+
+/** Invite + join: returns a signed-in tester client. */
+async function newTester(nickname, email) {
+  const inv = await invite(nickname, email);
+  assert.ok(inv.path, `invite link shown (${inv.status})`);
+  const c = client();
+  const j = await c.req('POST', inv.path, { form: { password: PASSWORD } });
+  assert.equal(j.status, 303, 'join redirects');
+  return { c, path: inv.path, userId: store.read((d) => Object.values(d.users).find((u) => u.email === email).id) };
+}
+
+async function plan(c, request = BENCHMARK_REQUEST) {
+  return c.req('POST', '/advisor/plan', { form: { request } });
+}
+
+function resetBeta() {
+  store.update((d) => { delete d.beta; });
+}
+
+before(async () => {
+  store.resetForTests();
+  const app = createApp({ testCenter: { dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'lgs-beta-tc-')) } });
+  app.locals.advisorFetch = fakeFetch();
+  app.locals.advisorToday = TODAY;
+  server = app.listen(0);
+  base = `http://localhost:${server.address().port}`;
+  try {
+    const { chromium } = require('playwright');
+    browser = await chromium.launch();
+  } catch (err) {
+    launchError = String(err.message || err).split('\n')[0];
+  }
+});
+
+after(async () => {
+  if (browser) await browser.close();
+  server.close();
+});
+
+/* ---------------- Invitations ---------------- */
+
+test('[REQ-22][TC-REQ22-001] owner invites a tester; the link works once and only the hash is stored', async (t) => {
+  recordCase(t, { input: 'Owner creates an invite for "Ana", ana@example.test on the Planning Desk; Ana opens the link and chooses a password; the link is opened again', expected: 'A one-time link is shown once; the store holds only a sha256 hash, never the token; Ana gets a tester account with her nickname and is signed in; the second use is refused', mode: 'MOCKED' });
+  resetBeta();
+  const inv = await invite('Ana', 'ana@example.test');
+  const token = decodeURIComponent(inv.path.split('/').pop());
+  const raw = fs.readFileSync(store.storePath(), 'utf8');
+  const stored = store.read((d) => Object.values(d.beta.invites)[0]);
+  const c = client();
+  const page = await c.req('GET', inv.path);
+  const join = await c.req('POST', inv.path, { form: { password: PASSWORD } });
+  const account = await c.req('GET', '/advisor/account');
+  const again = await client().req('GET', inv.path);
+  const againPost = await client().req('POST', inv.path, { form: { password: PASSWORD } });
+  const got = {
+    linkShown: Boolean(inv.path), tokenInStore: raw.includes(token), hashStored: stored.tokenHash === beta.hashToken(token),
+    joinPage: page.status, emailFixed: /value="ana@example.test" readonly/.test(page.text), join: join.status,
+    accountShowsBeta: /Private beta/.test(account.text) && /Welcome, Ana/.test(account.text),
+    secondOpen: again.status, secondPost: againPost.status, expiresInDays: Math.round((stored.expiresAt - Date.parse(stored.createdAt)) / 86400000),
+  };
+  recordActual(t, got);
+  assert.ok(got.linkShown);
+  assert.equal(got.tokenInStore, false, 'plain token never stored');
+  assert.equal(got.hashStored, true);
+  assert.equal(got.joinPage, 200);
+  assert.equal(got.emailFixed, true, 'email comes from the invite');
+  assert.equal(got.join, 303);
+  assert.equal(got.accountShowsBeta, true);
+  assert.equal(got.secondOpen, 410, 'used link refused');
+  assert.equal(got.secondPost, 410);
+  assert.equal(got.expiresInDays, 7);
+});
+
+test('[REQ-22][TC-REQ22-002] wrong, expired and replaced invitation links are refused', async (t) => {
+  recordCase(t, { input: 'A made-up token; an invite whose 7 days have passed; an invite replaced by a newer one for the same email', expected: 'Made-up link: 404; expired: 410 "has expired"; replaced: 410; none of them creates an account', mode: 'MOCKED' });
+  resetBeta();
+  const wrong = await client().req('GET', `/beta/join/${'x'.repeat(43)}`);
+  const old = await invite('Ben', 'ben@example.test');
+  store.update((d) => { Object.values(d.beta.invites)[0].expiresAt = Date.now() - 1000; });
+  const expired = await client().req('POST', old.path, { form: { password: PASSWORD } });
+  const first = await invite('Cy', 'cy@example.test');
+  const second = await invite('Cy', 'cy@example.test');
+  const replaced = await client().req('GET', first.path);
+  const users = store.read((d) => Object.values(d.users).filter((u) => /ben@|cy@/.test(u.email)).length);
+  const got = { wrong: wrong.status, expired: expired.status, expiredText: /expired/.test(expired.text), replaced: replaced.status, newLinkWorks: (await client().req('GET', second.path)).status, accountsCreated: users };
+  recordActual(t, got);
+  assert.equal(got.wrong, 404);
+  assert.equal(got.expired, 410);
+  assert.ok(got.expiredText);
+  assert.equal(got.replaced, 410);
+  assert.equal(got.newLinkWorks, 200);
+  assert.equal(got.accountsCreated, 0);
+});
+
+test('[REQ-22][TC-REQ22-003] knowing an email address is not enough to get in', async (t) => {
+  recordCase(t, { input: 'An invite for dee@example.test exists. A stranger tries open sign-up with that email, signs in with it and a guessed password, and plans a trip', expected: 'Open sign-up is closed (403, private beta message); sign-in fails (401); planning is refused (403); no account is created', mode: 'MOCKED' });
+  resetBeta();
+  await invite('Dee', 'dee@example.test');
+  const s = client();
+  const signupPage = await s.req('GET', '/advisor/signup');
+  const signup = await s.req('POST', '/advisor/signup', { form: { email: 'dee@example.test', password: 'guessed-password-1', name: 'x' } });
+  const signin = await s.req('POST', '/advisor/signin', { form: { email: 'dee@example.test', password: 'guessed-password-1' } });
+  const p = await plan(s);
+  const got = { signupPageNotice: /private beta/.test(signupPage.text), signup: signup.status, signin: signin.status, plan: p.status, account: store.read((d) => Object.values(d.users).some((u) => u.email === 'dee@example.test')) };
+  recordActual(t, got);
+  assert.ok(got.signupPageNotice);
+  assert.equal(got.signup, 403);
+  assert.equal(got.signin, 401);
+  assert.equal(got.plan, 403);
+  assert.equal(got.account, false);
+});
+
+test('[REQ-22][TC-REQ22-004] visitors see the homepage but only invited testers can plan', async (t) => {
+  recordCase(t, { input: 'A visitor opens / and asks for a trip (Discover, /advisor/plan, JSON APIs); an account made before the beta (not invited) tries too; the owner plans', expected: 'Homepage 200; every planning route refuses visitors and non-invited accounts with the private-beta message; no trip is created; the owner can still plan', mode: 'MOCKED' });
+  resetBeta();
+  store.update((d) => { d.users.legacy1 = { id: 'legacy1', email: 'legacy@example.test', name: '', role: 'customer', plan: 'free', createdAt: new Date().toISOString(), ...require('../src/advisor/accounts').hashPassword(PASSWORD) }; });
+  // hashPassword returns {salt, hash}; accounts expect passwordHash
+  store.update((d) => { d.users.legacy1.passwordHash = d.users.legacy1.hash; delete d.users.legacy1.hash; });
+  const before = store.read((d) => Object.keys(d.trips).length);
+  const v = client();
+  const home = await v.req('GET', '/');
+  const discover = await v.req('POST', '/plan', { form: { request: BENCHMARK_REQUEST } });
+  const adv = await plan(v);
+  const apiPlan = await v.req('POST', '/api/advisor/plan', { json: { request: BENCHMARK_REQUEST } });
+  const intel = await v.req('POST', '/api/intelligence/plan', { json: { request: BENCHMARK_REQUEST } });
+  const cat = await v.req('POST', '/advisor/trips/from-category', { form: { request: 'camping near Duluth in July', category: 'camping' } });
+  const legacy = client();
+  await legacy.req('POST', '/advisor/signin', { form: { email: 'legacy@example.test', password: PASSWORD } });
+  const legacyPlan = await plan(legacy);
+  const after = store.read((d) => Object.keys(d.trips).length);
+  const ownerPlan = await plan(owner());
+  const got = { homeNotice: /private beta/.test(home.text), home: home.status, discover: discover.status, discoverMsg: /private beta/.test(discover.text), adv: adv.status, apiPlan: apiPlan.status, intel: intel.status, cat: cat.status, legacySignedIn: Boolean(legacy.jar.tia_session || Object.keys(legacy.jar).some((k) => /session/.test(k))), legacyPlan: legacyPlan.status, tripsCreated: after - before, ownerPlan: ownerPlan.status };
+  recordActual(t, got);
+  assert.equal(got.home, 200);
+  assert.ok(got.homeNotice, 'visitors are told about the private beta');
+  for (const k of ['discover', 'adv', 'apiPlan', 'intel', 'cat', 'legacyPlan']) assert.equal(got[k], 403, `${k} refused`);
+  assert.ok(got.discoverMsg);
+  assert.equal(got.tripsCreated, 0);
+  assert.equal(got.ownerPlan, 303, 'owner can plan');
+});
+
+test('[REQ-22][TC-REQ22-005] the beta is limited to 5 testers (owner can change the limit)', async (t) => {
+  recordCase(t, { input: 'Owner invites 6 people; then raises the maximum to 6 in Beta settings and tries again', expected: 'The 6th invite is refused ("The beta is full (5 testers)"); after raising the limit it works; no code change needed', mode: 'MOCKED' });
+  resetBeta();
+  const results = [];
+  for (let i = 1; i <= 6; i += 1) results.push((await invite(`T${i}`, `t${i}@example.test`)).status);
+  const full = await invite('T6', 't6@example.test');
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '1', maxTesters: '6', inviteOnly: 'on' } });
+  const afterRaise = await invite('T6', 't6@example.test');
+  const got = { statuses: results, fullMessage: /beta is full \(5 testers\)/.test(full.text), afterRaise: afterRaise.status, linkAfterRaise: Boolean(afterRaise.path) };
+  recordActual(t, got);
+  assert.deepEqual(got.statuses, [200, 200, 200, 200, 200, 400]);
+  assert.ok(got.fullMessage);
+  assert.equal(got.afterRaise, 200);
+  assert.ok(got.linkAfterRaise);
+});
+
+test('[REQ-22][TC-REQ22-006] one free trip per tester; reopening, chatting and saving do not use another', async (t) => {
+  recordCase(t, { input: 'A tester plans one trip, reopens it, sends a chat message, saves it, then tries a second new trip; the owner sets the limit to 2', expected: 'First trip created; reopen, chat and save work and do not count; second new trip refused (429, "used your free trip"); after the owner sets 2, one more trip is allowed', mode: 'MOCKED' });
+  resetBeta();
+  const { c, userId } = await newTester('Eve', 'eve@example.test');
+  const first = await plan(c);
+  const tripUrl = first.location.split('?')[0];
+  const reopen = await c.req('GET', tripUrl);
+  const chat = await c.req('POST', `${tripUrl}/messages`, { form: { message: 'What if our budget is $2,300?' } });
+  const save = await c.req('POST', `${tripUrl}/save`);
+  const counted = beta.testerRecord(userId).tripsCreated;
+  const second = await plan(c, `${BENCHMARK_REQUEST} Second idea.`);
+  const discover = await c.req('POST', '/plan', { form: { request: 'Camping in Minnesota next July for two adults' } });
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '2', maxTesters: '5', inviteOnly: 'on' } });
+  const third = await plan(c, `${BENCHMARK_REQUEST} Third idea.`);
+  const got = { first: first.status, reopen: reopen.status, chat: chat.status, save: save.status, saveFlash: /Your%20trip%20is%20saved/.test(save.location || ''), countedAfterEdits: counted, second: second.status, secondMsg: /free trip/.test(second.text), discoverAtLimit: discover.status, afterOwnerRaise: third.status };
+  recordActual(t, got);
+  assert.equal(got.first, 303);
+  assert.equal(got.reopen, 200);
+  assert.equal(got.chat, 303);
+  assert.equal(got.save, 303);
+  assert.ok(got.saveFlash, 'clear save confirmation');
+  assert.equal(got.countedAfterEdits, 1);
+  assert.equal(got.second, 429);
+  assert.ok(got.secondMsg);
+  assert.equal(got.discoverAtLimit, 429);
+  assert.equal(got.afterOwnerRaise, 303);
+});
+
+test('[REQ-22][TC-REQ22-007] testers never see each other\'s trips', async (t) => {
+  recordCase(t, { input: 'Testers Fay and Gus each plan a trip; each tries to open, chat on, save, export and read the other\'s trip by direct URL and JSON API', expected: 'Every attempt on the other tester\'s trip answers 404; My Trips lists only their own trip', mode: 'MOCKED' });
+  resetBeta();
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '1', maxTesters: '5', inviteOnly: 'on' } });
+  const fay = await newTester('Fay', 'fay@example.test');
+  const gus = await newTester('Gus', 'gus@example.test');
+  const fTrip = (await plan(fay.c)).location.split('?')[0];
+  const gTrip = (await plan(gus.c)).location.split('?')[0];
+  const gId = gTrip.split('/').pop();
+  const attempts = {
+    open: (await fay.c.req('GET', gTrip)).status,
+    chat: (await fay.c.req('POST', `${gTrip}/messages`, { form: { message: 'hi' } })).status,
+    save: (await fay.c.req('POST', `${gTrip}/save`)).status,
+    export: (await fay.c.req('GET', `${gTrip}/export`)).status,
+    api: (await fay.c.req('GET', `/api/advisor/trips/${gId}`)).status,
+    apiChat: (await fay.c.req('POST', `/api/advisor/trips/${gId}/messages`, { json: { message: 'hi' } })).status,
+  };
+  const fayList = (await fay.c.req('GET', '/advisor/trips')).text;
+  const got = { attempts, fayListHasOwn: fayList.includes(fTrip.split('/').pop()), fayListHasGus: fayList.includes(gId) };
+  recordActual(t, got);
+  for (const [k, v] of Object.entries(attempts)) assert.equal(v, 404, `${k} refused`);
+  assert.ok(got.fayListHasOwn);
+  assert.equal(got.fayListHasGus, false);
+});
+
+test('[REQ-22][TC-REQ22-008] owner tools stay Super Admin only (pages, direct links and APIs)', async (t) => {
+  recordCase(t, { input: 'A tester and a visitor open the Planning Desk (all sections incl. Beta testers), Test Center, its API, the old admin page, and post owner actions (invite, settings, revoke)', expected: 'Every request is refused (401/403); tester pages carry no owner links; the owner opens Beta testers (200)', mode: 'MOCKED' });
+  resetBeta();
+  const tester = await newTester('Hal', 'hal@example.test');
+  const urls = ['/planning-desk', '/planning-desk/testers', '/planning-desk/insights', '/planning-desk/providers', '/planning-desk/evidence', '/planning-desk/backlog', '/test-center', '/api/test-center/summary', '/advisor/admin'];
+  const posts = ['/planning-desk/testers/invite', '/planning-desk/testers/settings', `/planning-desk/testers/${tester.userId}/revoke`, `/planning-desk/testers/${tester.userId}/reset`];
+  const out = {};
+  for (const who of [['tester', tester.c], ['visitor', client()]]) {
+    for (const u of urls) out[`${who[0]} GET ${u}`] = (await who[1].req('GET', u)).status;
+    for (const u of posts) out[`${who[0]} POST ${u}`] = (await who[1].req('POST', u, { form: { nickname: 'x', email: 'x@example.test', tripLimit: '99', maxTesters: '50' } })).status;
+  }
+  const pages = ['/', '/advisor/trips', '/my-tasks', '/companion', '/help', '/advisor/account'];
+  const ownerLinks = [];
+  for (const p of pages) if (/href="\/(planning-desk|test-center|advisor\/admin)/.test((await tester.c.req('GET', p)).text)) ownerLinks.push(p);
+  const ownerPage = await owner().req('GET', '/planning-desk/testers');
+  const got = { refused: Object.values(out).every((s) => s === 401 || s === 403), out, ownerLinks, ownerPage: ownerPage.status, settingsUnchanged: beta.settings().tripLimit === 1, stillActive: beta.testerRecord(tester.userId).status === 'active' };
+  recordActual(t, got);
+  assert.ok(got.refused, JSON.stringify(out));
+  assert.deepEqual(ownerLinks, []);
+  assert.equal(got.ownerPage, 200);
+  assert.ok(got.settingsUnchanged);
+  assert.ok(got.stillActive);
+});
+
+test('[REQ-22][TC-REQ22-009] "Reset my test data" deletes trips and tasks but keeps the account and access', async (t) => {
+  recordCase(t, { input: 'Tester Ivy plans a trip and ticks a task; another tester Jo plans a trip; Ivy resets without ticking the confirm box, then with it', expected: 'Without confirmation nothing is deleted; with it Ivy\'s trips, tasks and search history are gone; she is still signed in and still a tester; Jo\'s trip is untouched', mode: 'MOCKED' });
+  resetBeta();
+  const ivy = await newTester('Ivy', 'ivy@example.test');
+  const jo = await newTester('Jo', 'jo@example.test');
+  const ivyTrip = (await plan(ivy.c)).location.split('?')[0].split('/').pop();
+  store.update((d) => { d.trips[ivyTrip].taskState = { passport: { done: true } }; });
+  const joTrip = (await plan(jo.c)).location.split('?')[0].split('/').pop();
+  const noConfirm = await ivy.c.req('POST', '/advisor/account/reset', { form: {} });
+  const keptWithout = store.read((d) => Boolean(d.trips[ivyTrip]));
+  const reset = await ivy.c.req('POST', '/advisor/account/reset', { form: { confirm: 'yes' } });
+  const account = await ivy.c.req('GET', '/advisor/account');
+  const got = {
+    keptWithoutConfirm: keptWithout, reset: reset.status, confirmation: /test%20data%20was%20reset/.test(reset.location || ''),
+    ivyTrips: store.read((d) => Object.values(d.trips).filter((x) => x.ownerKey === `user:${ivy.userId}`).length),
+    ivySearches: store.read((d) => d.searches.filter((s) => s.ownerKey === `user:${ivy.userId}`).length),
+    stillSignedIn: account.status === 200, stillTester: beta.testerRecord(ivy.userId)?.status === 'active', joTripKept: store.read((d) => Boolean(d.trips[joTrip])),
+    noConfirmStatus: noConfirm.status,
+  };
+  recordActual(t, got);
+  assert.ok(got.keptWithoutConfirm);
+  assert.ok(got.confirmation);
+  assert.equal(got.ivyTrips, 0);
+  assert.equal(got.ivySearches, 0);
+  assert.ok(got.stillSignedIn);
+  assert.ok(got.stillTester);
+  assert.ok(got.joTripKept);
+});
+
+test('[REQ-22][TC-REQ22-010] "Delete my account and data" removes everything and ends access', async (t) => {
+  recordCase(t, { input: 'Tester Kim (with a trip and feedback) deletes her account with password and confirmation; another tester Lou keeps hers; Kim tries to sign in and reuse her invite link', expected: 'Kim\'s account, trips, feedback and tester record are gone; the confirmation page says so; she cannot sign in or rejoin with the used link; Lou\'s data is untouched', mode: 'MOCKED' });
+  resetBeta();
+  const kim = await newTester('Kim', 'kim@example.test');
+  const lou = await newTester('Lou', 'lou@example.test');
+  await plan(kim.c);
+  const louTrip = (await plan(lou.c)).location.split('?')[0].split('/').pop();
+  await kim.c.req('POST', '/advisor/account/feedback', { form: { rating: '4', message: 'Nice' } });
+  const del = await kim.c.req('POST', '/advisor/account/delete', { form: { password: PASSWORD, confirm: 'yes' } });
+  const done = await kim.c.req('GET', del.location);
+  const signin = await client().req('POST', '/advisor/signin', { form: { email: 'kim@example.test', password: PASSWORD } });
+  const rejoin = await client().req('GET', kim.path);
+  const got = {
+    deleted: del.status, confirmation: /account and all its data were deleted/.test(done.text),
+    user: store.read((d) => Boolean(d.users[kim.userId])), trips: store.read((d) => Object.values(d.trips).filter((x) => x.ownerKey === `user:${kim.userId}`).length),
+    feedback: store.read((d) => d.feedback.filter((f) => f.userId === kim.userId).length), testerRecord: beta.testerRecord(kim.userId),
+    emailLeftInInvites: JSON.stringify(store.read((d) => d.beta.invites)).includes('kim@example.test'),
+    signin: signin.status, rejoin: rejoin.status, louTrip: store.read((d) => Boolean(d.trips[louTrip])), louActive: beta.testerRecord(lou.userId)?.status === 'active',
+  };
+  recordActual(t, got);
+  assert.equal(got.deleted, 303);
+  assert.ok(got.confirmation);
+  assert.equal(got.user, false);
+  assert.equal(got.trips, 0);
+  assert.equal(got.feedback, 0);
+  assert.equal(got.testerRecord, null);
+  assert.equal(got.emailLeftInInvites, false);
+  assert.equal(got.signin, 401);
+  assert.equal(got.rejoin, 410);
+  assert.ok(got.louTrip);
+  assert.ok(got.louActive);
+});
+
+test('[REQ-22][TC-REQ22-011] owner revokes and resets a tester; a revoked tester is signed out at once', async (t) => {
+  recordCase(t, { input: 'Tester Max plans his one trip; the owner resets his trip data, then revokes him, then gives access back', expected: 'Reset deletes his trips and gives the free trip back; revoke signs him out (his next page is signed out), sign-in is refused with "access has ended", planning refused; restore lets him sign in again', mode: 'MOCKED' });
+  resetBeta();
+  const max = await newTester('Max', 'max@example.test');
+  await plan(max.c);
+  await owner().req('POST', `/planning-desk/testers/${max.userId}/reset`);
+  const afterReset = { trips: store.read((d) => Object.values(d.trips).filter((x) => x.ownerKey === `user:${max.userId}`).length), counter: beta.testerRecord(max.userId).tripsCreated };
+  await owner().req('POST', `/planning-desk/testers/${max.userId}/revoke`);
+  const sessions = store.read((d) => Object.values(d.sessions).filter((s) => s.userId === max.userId).length);
+  const account = await max.c.req('GET', '/advisor/account');
+  const signin = await client().req('POST', '/advisor/signin', { form: { email: 'max@example.test', password: PASSWORD } });
+  const p = await plan(max.c);
+  await owner().req('POST', `/planning-desk/testers/${max.userId}/restore`);
+  const back = await client().req('POST', '/advisor/signin', { form: { email: 'max@example.test', password: PASSWORD } });
+  const got = { afterReset, sessionsAfterRevoke: sessions, accountRedirect: account.status, signin: signin.status, signinMsg: /access to the private beta has ended/.test(signin.text), plan: p.status, restoredSignin: back.status };
+  recordActual(t, got);
+  assert.deepEqual(got.afterReset, { trips: 0, counter: 0 });
+  assert.equal(got.sessionsAfterRevoke, 0);
+  assert.equal(got.accountRedirect, 303, 'signed out');
+  assert.equal(got.signin, 403);
+  assert.ok(got.signinMsg);
+  assert.equal(got.plan, 403);
+  assert.equal(got.restoredSignin, 303);
+});
+
+test('[REQ-22][TC-REQ22-012] Beta testers list shows counts and dates only (no tokens, passwords or conversations)', async (t) => {
+  recordCase(t, { input: 'Tester Nia plans a trip with a private sentence and chats; owner opens Planning Desk > Beta testers', expected: 'Her row shows nickname, email, status, joined, last active, trips 1 of 1, categories, feedback count; the page has no request or chat text, no password hash or salt, no invite token or hash', mode: 'MOCKED' });
+  resetBeta();
+  const nia = await newTester('Nia', 'nia@example.test');
+  const secret = 'Our private anniversary surprise';
+  const tripUrl = (await plan(nia.c, `${BENCHMARK_REQUEST} ${secret}.`)).location.split('?')[0];
+  await nia.c.req('POST', `${tripUrl}/messages`, { form: { message: 'zebra-chat-marker please' } });
+  await nia.c.req('POST', '/advisor/account/feedback', { form: { message: 'feedback-marker' } });
+  const page = (await owner().req('GET', '/planning-desk/testers')).text;
+  const u = store.read((d) => d.users[nia.userId]);
+  const inv = store.read((d) => Object.values(d.beta.invites)[0]);
+  const got = {
+    nickname: page.includes('Nia'), email: page.includes('nia@example.test'), status: /Active/.test(page), trips: /1 of 1/.test(page), feedbackCount: /1 message\b/.test(page), categories: /Explored<\/dt><dd>(?!none)/.test(page) && !page.includes('[object'),
+    leaks: { request: page.includes(secret), chat: page.includes('zebra-chat-marker'), feedbackText: page.includes('feedback-marker'), hash: page.includes(u.passwordHash), salt: page.includes(u.salt), inviteHash: page.includes(inv.tokenHash), joinLink: /\/beta\/join\//.test(page) },
+  };
+  recordActual(t, got);
+  for (const k of ['nickname', 'email', 'status', 'trips', 'feedbackCount', 'categories']) assert.ok(got[k], k);
+  assert.ok(Object.values(got.leaks).every((v) => v === false), JSON.stringify(got.leaks));
+});
+
+/* ---------------- Architecture protection ---------------- */
+
+test('[REQ-22][TC-REQ22-013] category routing and the frozen engine still work with the beta gate on', async (t) => {
+  recordCase(t, { input: 'A tester asks Discover for camping (single category) and for cruise vs Mexico (multi); the engine files are hashed', expected: 'Camping routes to the camping engine (redirect to the camping tab with the request); cruise vs Mexico gets one Advisor report with options and price labels; no engine file changed since baseline 4fcee34', mode: 'MOCKED' });
+  resetBeta();
+  const ola = await newTester('Ola', 'ola@example.test');
+  const camping = await ola.c.req('POST', '/plan', { form: { request: 'Camping in Minnesota next July for two adults, tent site near a lake' } });
+  const multi = await ola.c.req('POST', '/plan', { form: { request: BENCHMARK_REQUEST } });
+  const trip = multi.location ? store.read((d) => d.trips[multi.location.split('?')[0].split('/').pop()]) : null;
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'engineFreeze.json'), 'utf8'));
+  const changed = Object.entries(manifest.files).filter(([f, h]) => !fs.existsSync(path.join(__dirname, '..', f)) || crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', f))).digest('hex') !== h).map(([f]) => f);
+  const got = { camping: camping.status, campingTarget: camping.location, multi: multi.status, options: trip?.report?.options?.length || 0, labels: [...new Set(JSON.stringify(trip?.report || {}).match(/\b(ADVERTISED|ESTIMATED|UNVERIFIED|UNAVAILABLE|VERIFIED_LIVE)\b/g) || [])], changed };
+  recordActual(t, got);
+  assert.equal(got.camping, 303);
+  assert.match(String(got.campingTarget), /tab=camping/);
+  assert.equal(got.multi, 303);
+  assert.ok(got.options >= 2);
+  assert.ok(got.labels.length >= 1);
+  assert.deepEqual(got.changed, []);
+});
+
+test('[REQ-22][TC-REQ22-014] privacy page explains the beta data in plain words', async (t) => {
+  recordCase(t, { input: 'GET /privacy', expected: 'A "Private beta" section says what is collected, why email is needed, what activity is recorded, how long test data is kept, how to reset or delete, and that there are no bookings or payments', mode: 'MOCKED' });
+  const page = (await client().req('GET', '/advisor/privacy')).text;
+  const sec = (page.match(/<section class="beta-privacy"[\s\S]*?<\/section>/) || [''])[0];
+  const got = { collected: /What we collect from testers/.test(sec), email: /Why we need your email/.test(sec), activity: /What activity we record/.test(sec), retention: /How long test data is kept/.test(sec), resetDelete: /Reset my test data/.test(sec) && /Delete my account and data/.test(sec), noPayments: /no bookings, no payments/.test(sec) };
+  recordActual(t, got);
+  for (const [k, v] of Object.entries(got)) assert.ok(v, k);
+});
+
+test('[REQ-22][TC-REQ22-015] one "Need help?" button opens website help or the trip advisor; Save my trip is easy to find (phone and desktop)', async (t) => {
+  recordCase(t, { input: 'Chromium at 390 and 1280 px: a tester opens their trip page, counts floating buttons, opens "Need help?", picks "Talk to my Travel Advisor", then saves the trip', expected: 'Exactly one floating help button; the panel offers both choices; the advisor choice opens the trip chat; "Save my trip" is visible in the first screen and saving shows a clear confirmation; no sideways scrolling or script errors', mode: 'NONE' });
+  if (!browser) return blocked(t, `Chromium could not start: ${launchError}`);
+  resetBeta();
+  const pia = await newTester('Pia', 'pia@example.test');
+  const tripUrl = (await plan(pia.c)).location.split('?')[0];
+  const cookies = Object.entries(pia.c.jar).map(([name, value]) => ({ name, value, url: base }));
+  const out = {};
+  for (const width of [390, 1280]) {
+    const ctx = await browser.newContext({ viewport: { width, height: width < 500 ? 844 : 900 } });
+    await ctx.addCookies(cookies);
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}${tripUrl}`);
+    const visibleFloating = await page.evaluate(() => [...document.querySelectorAll('.help-launch, .chat-toggle')].filter((el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden'; }).length);
+    const save = page.locator('.save-trip-btn');
+    const saveVisible = await save.isVisible();
+    const saveInView = await save.evaluate((el) => el.getBoundingClientRect().top < window.innerHeight);
+    await page.click('.help-launch');
+    const choices = await page.locator('.help-choice').allInnerTexts();
+    await page.click('[data-open-advisor]');
+    const chatOpen = await page.evaluate(() => document.getElementById('chat').classList.contains('open'));
+    const helpClosed = await page.evaluate(() => document.getElementById('help-panel').hidden);
+    if (width === 390) {
+      const dir = process.env.TEST_CENTER_EVIDENCE_DIR;
+      if (dir) await page.screenshot({ path: path.join(dir, 'TC-REQ22-015-advisor-open-390.png') });
+    }
+    await page.click('.chat-toggle');
+    await page.click('.save-trip-btn');
+    await page.waitForLoadState('load');
+    const flash = await page.locator('.flash').first().innerText().catch(() => '');
+    const saved = await page.locator('.save-trip-btn').innerText();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    const dir = process.env.TEST_CENTER_EVIDENCE_DIR;
+    if (dir) await page.screenshot({ path: path.join(dir, `TC-REQ22-015-saved-${width}.png`) });
+    out[width] = { visibleFloating, saveVisible, saveInView, choices: choices.map((c) => c.split('\n')[0]), chatOpen, helpClosed, flash, saved, overflow, errors };
+    await ctx.close();
+  }
+  recordActual(t, out);
+  for (const r of Object.values(out)) {
+    assert.equal(r.visibleFloating, 1, 'one floating button');
+    assert.ok(r.saveVisible && r.saveInView, 'Save my trip visible');
+    assert.deepEqual(r.choices, ['Help using Let\'s Go Somewhere', 'Talk to my Travel Advisor']);
+    assert.ok(r.chatOpen && r.helpClosed, 'advisor chat opens from Need help');
+    assert.match(r.flash, /Your trip is saved/);
+    assert.match(r.saved, /Saved to My Trips/);
+    assert.equal(r.overflow, false);
+    assert.deepEqual(r.errors, []);
+  }
+});

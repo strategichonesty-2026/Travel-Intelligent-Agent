@@ -10,7 +10,8 @@
 
 const express = require('express');
 const views = require('../views/experienceViews');
-const { identify } = require('./advisor');
+const { identify, startSession } = require('./advisor');
+const beta = require('../experience/beta');
 const tasks = require('../experience/tripTasks');
 const help = require('../experience/helpKnowledge');
 const desk = require('../experience/planningDesk');
@@ -71,7 +72,7 @@ function requireOwner(req, res, next) {
   return res.status(401).send(views.deskDenied({ passwordSet: true }));
 }
 
-const DESK_SECTIONS = ['insights', 'evidence', 'providers', 'backlog'];
+const DESK_SECTIONS = ['insights', 'evidence', 'providers', 'backlog', 'testers'];
 
 /** Test Center summary and release gate, when the Test Center store is available (read only). */
 function testCenterState(req) {
@@ -91,11 +92,71 @@ function deskData(section, req) {
   if (section === 'insights') return desk.insights();
   if (section === 'evidence') return desk.evidence();
   if (section === 'providers') return desk.providers();
+  if (section === 'testers') return { ...beta.overview(), flash: typeof req.query.flash === 'string' ? req.query.flash.slice(0, 160) : null };
   const state = testCenterState(req);
   if (section === 'backlog') return desk.backlog(state);
   const aiClient = require('../advisor/aiClient');
   return desk.overview({ ...state, ai: aiClient.capStatus() });
 }
+
+/* ---------------- Private beta: owner actions (Planning Desk > Beta testers) ---------------- */
+
+const testersBack = (res, msg) => res.redirect(303, `/planning-desk/testers?flash=${encodeURIComponent(msg)}`);
+
+function originOf(req) {
+  return process.env.PUBLIC_SITE_URL || `${req.protocol}://${req.get('host')}`;
+}
+
+router.post('/planning-desk/testers/invite', requireOwner, requireSameOrigin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const r = beta.createInvite({ nickname: req.body?.nickname, email: req.body?.email });
+  const data = beta.overview();
+  if (!r.ok) return res.status(400).send(views.deskPage('testers', { ...data, error: r.error }));
+  // The link (with its secret) is shown once, on this response only. It is never stored or logged.
+  return res.send(views.deskPage('testers', { ...data, created: { nickname: r.invite.nickname, email: r.invite.email, expiresAt: r.invite.expiresAt, link: beta.linkFor(r.token, originOf(req)) } }));
+});
+
+router.post('/planning-desk/testers/settings', requireOwner, requireSameOrigin, (req, res) => {
+  const r = beta.updateSettings({ tripLimit: req.body?.tripLimit, maxTesters: req.body?.maxTesters, inviteOnly: req.body?.inviteOnly === 'on' });
+  return testersBack(res, r.ok ? 'Settings saved.' : r.error);
+});
+
+router.post('/planning-desk/testers/invites/:id/cancel', requireOwner, requireSameOrigin, (req, res) => {
+  testersBack(res, beta.cancelInvite(req.params.id).ok ? 'Invitation link cancelled.' : 'That invitation could not be cancelled.');
+});
+
+router.post('/planning-desk/testers/:userId/:action', requireOwner, requireSameOrigin, (req, res, next) => {
+  const { userId, action } = req.params;
+  if (!beta.testerRecord(userId)) return testersBack(res, 'Tester not found.');
+  if (action === 'revoke') return testersBack(res, beta.revokeTester(userId).ok ? 'Access revoked. They have been signed out.' : 'Could not revoke.');
+  if (action === 'restore') return testersBack(res, beta.restoreTester(userId).ok ? 'Access given back.' : 'Could not give access back (the account may be deleted).');
+  if (action === 'reset') {
+    const r = beta.resetTripData(userId, { resetCounter: true });
+    return testersBack(res, `Trip data reset: ${r.trips} trip${r.trips === 1 ? '' : 's'} deleted, free trips given back.`);
+  }
+  return next();
+});
+
+/* ---------------- Private beta: the invited tester's join page ---------------- */
+
+router.get('/beta/join/:token', identify, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex');
+  const c = beta.checkInvite(req.params.token);
+  if (!c.ok) return res.status(c.reason === 'invalid' ? 404 : 410).send(views.betaJoinPage({ state: c.reason }));
+  return res.send(views.betaJoinPage({ state: 'ok', invite: c.invite, signedInEmail: req.user?.email || null }));
+});
+
+router.post('/beta/join/:token', identify, requireSameOrigin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const r = beta.acceptInvite(req.params.token, { password: req.body?.password, signedInUser: req.user });
+  if (!r.ok) {
+    if (r.invite) return res.status(400).send(views.betaJoinPage({ state: 'ok', invite: r.invite, error: r.reason === 'signin' ? 'signin' : r.error, signedInEmail: req.user?.email || null }));
+    return res.status(r.reason === 'invalid' ? 404 : 410).send(views.betaJoinPage({ state: r.reason }));
+  }
+  if (!req.user || req.user.id !== r.user.id) startSession(req, res, r.user);
+  return res.redirect(303, `/advisor/account?data=${encodeURIComponent('Welcome to the private beta! Start on Discover: tell me about the trip you have in mind.')}#beta`);
+});
 
 router.get('/planning-desk', requireOwner, (req, res) => {
   res.set('Cache-Control', 'no-store');

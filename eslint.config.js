@@ -35,7 +35,7 @@ module.exports = [
   },
   {
     // Browser code: the Test Center page script and Playwright page.evaluate callbacks.
-    files: ['src/testCenter/assets/**/*.js', 'test/testCenter/ui.test.js', 'test/uiRedesign.browser.test.js', 'test/lgsExperience.test.js', 'test/lgsStage2.test.js'],
+    files: ['src/testCenter/assets/**/*.js', 'test/testCenter/ui.test.js', 'test/uiRedesign.browser.test.js', 'test/lgsExperience.test.js', 'test/lgsStage2.test.js', 'test/lgsBeta.test.js'],
     languageOptions: {
       globals: {
         document: 'readonly',

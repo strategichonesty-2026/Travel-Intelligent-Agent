@@ -183,11 +183,11 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
         <textarea id="request" name="request" rows="3" maxlength="2000" required placeholder="Tell me about the vacation you're imagining. For example: two of us from Minnesota, somewhere warm in January, maybe a cruise or Mexico, around $1,500.">${esc(draft)}</textarea>
         <button type="submit" class="lgs-start">Plan My Trip ${shell.icon('arrowRight')}</button>
       </form>
+      ${notice ? `<p class="clarify" role="status">${esc(notice)}</p>` : ''}
+      ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
       <div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
       <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>
-      ${notice ? `<p class="clarify" role="status">${esc(notice)}</p>` : ''}
       ${questions.length ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul><p>Add it to your request above and press the button again.</p></div>` : ''}
-      ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
     </div>
     ${heroImage && heroImage.url ? `<p class="lgs-hero-credit">Photo: ${shell.creditLine(heroImage)}</p>` : ''}
   </section>
@@ -825,7 +825,7 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
       ${hasOptions ? '' : `<p>${esc(report.summary)}</p>`}
       ${readOnly && (report.questions || []).length ? `<p class="warn">Missing: ${esc(report.questions.map((q) => q.question).join(' '))}</p>` : ''}
       ${readOnly ? '' : `<div class="dash-actions">
-        <form method="post" action="/advisor/trips/${esc(trip.id)}/save" class="inline"><button class="btn-light" type="submit">${trip.saved ? '✓ Saved' : 'Save trip'}</button></form>
+        <form method="post" action="/advisor/trips/${esc(trip.id)}/save" class="inline"><button class="${trip.saved ? 'btn-light save-trip-btn is-saved' : 'btn-primary save-trip-btn'}" type="submit"${trip.saved ? ' aria-label="Saved to My Trips"' : ''}>${trip.saved ? '✓ Saved to My Trips' : 'Save my trip'}</button></form>
         <form method="post" action="/advisor/trips/${esc(trip.id)}/share" class="inline"><button class="btn-light" type="submit">Share</button></form>
         <button class="btn-light" type="button" data-print>Download PDF</button>
         ${canManage ? `<a class="btn-light" href="/advisor/trips/${esc(trip.id)}/export" download>Export trip (JSON)</a>` : ''}
@@ -849,9 +849,10 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
 
 /* ---------------- auth, account, admin ---------------- */
 
-function authPage({ mode, error = null, user = null, email = '' }) {
+function authPage({ mode, error = null, user = null, email = '', notice = null }) {
   const signup = mode === 'signup';
   const body = `<main class="narrow"><h1>${signup ? 'Create your free account' : 'Sign in'}</h1>
+  ${notice ? `<p class="flash beta-notice" role="status">${esc(notice)}</p>` : ''}
   <form method="post" action="/advisor/${signup ? 'signup' : 'signin'}" class="stack">
     ${signup ? '<label>Name (optional)<input name="name" maxlength="80" autocomplete="name"></label>' : ''}
     <label>Email<input name="email" type="email" required maxlength="254" autocomplete="email" value="${esc(email)}"></label>
@@ -859,18 +860,31 @@ function authPage({ mode, error = null, user = null, email = '' }) {
     ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
     <button class="btn-primary" type="submit">${signup ? 'Create account' : 'Sign in'}</button>
   </form>
-  <p>${signup ? 'Already have an account? <a href="/advisor/signin">Sign in</a>' : 'New here? <a href="/advisor/signup">Create a free account</a>'}</p></main>`;
+  <p>${signup ? 'Already have an account? <a href="/advisor/signin">Sign in</a>' : 'New here? Let\'s Go Somewhere is in a private beta, so new accounts are made from an invitation link.'}</p></main>`;
   return layout({ title: signup ? 'Create account' : 'Sign in', body, user });
 }
 
-function accountPage({ user, plan, usage, trips, history, plans, dataFlash = null, retentionDays = 90 }) {
+function accountPage({ user, plan, usage, trips, history, plans, beta = null, dataFlash = null, retentionDays = 90 }) {
   const shell = require('./shell');
+  const betaLeft = beta ? Math.max(0, beta.tripLimit - beta.tripsCreated) : 0;
   const sections = [
-    shell.section({
+    ...(beta ? [shell.section({
+      id: 'beta', iconName: 'sparkle', title: 'Private beta', open: true,
+      summary: `${esc(betaLeft)} of ${esc(beta.tripLimit)} free trip${beta.tripLimit === 1 ? '' : 's'} left · tell us what you think`,
+      body: `<p>Welcome, ${esc(beta.nickname)}. Thank you for testing Let's Go Somewhere. It is free: there are no bookings, payments or subscriptions.</p>
+  <p><strong>${esc(betaLeft)} of ${esc(beta.tripLimit)}</strong> new trip${beta.tripLimit === 1 ? '' : 's'} left. You can always open, change and ask about the trips you already have.</p>
+  <form method="post" action="/advisor/account/feedback" class="stack beta-feedback">
+    <fieldset class="beta-rating"><legend>How is it going? (optional)</legend>${[1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="rating" value="${n}"> ${n}</label>`).join(' ')}</fieldset>
+    <label>Your feedback<textarea name="message" maxlength="2000" rows="3" placeholder="What worked, what was confusing, what you wish it did"></textarea></label>
+    <button class="ui-btn ui-btn-primary" type="submit">Send feedback</button>
+  </form>`,
+    })] : []),
+    // Testers see the beta section instead of plans (no sales features in the beta).
+    ...(beta ? [] : [shell.section({
       id: 'plan', iconName: 'shield', title: `Plan: ${plan.name}`, summary: `${esc(usage.used)} of ${esc(plan.tripPlansPerMonth)} trip plans used this month · up to ${esc(plan.savedTrips)} saved trips`,
       body: `<p>${esc(usage.used)} of ${esc(plan.tripPlansPerMonth)} trip plans used this month · up to ${esc(plan.savedTrips)} saved trips.</p>
   <p class="muted small">Plans: ${Object.values(plans).filter((p) => p.active).map((p) => `${esc(p.name)} ${p.priceMonthlyUsd ? `$${esc(p.priceMonthlyUsd.toFixed(2))}/month` : 'free'}`).join(' · ')}. Online payment is not available yet — contact us to upgrade.</p>`,
-    }),
+    })]),
     shell.section({
       id: 'trips', iconName: 'heart', title: 'Saved and recent trips', summary: trips.length ? `${trips.length} trip${trips.length === 1 ? '' : 's'}` : 'No trips yet', pill: String(trips.length), pillCls: trips.length ? 'ok' : '',
       body: trips.length ? `<div class="trip-tiles">${trips.map(tripTile).join('')}</div>` : '<div class="ui-empty"><p>No trips yet. <a href="/advisor">Plan one</a>.</p></div>',
@@ -881,21 +895,27 @@ function accountPage({ user, plan, usage, trips, history, plans, dataFlash = nul
     }),
     shell.section({
       id: 'your-data', iconName: 'shield', title: 'Your data', summary: 'Download everything we store about you, or delete your account',
-      body: `${dataFlash ? `<p class="flash" role="status">${esc(dataFlash)}</p>` : ''}
-  <p><a class="ui-btn" href="/advisor/account/data" download>Download my data (JSON)</a></p>
+      body: `<p><a class="ui-btn" href="/advisor/account/data" download>Download my data (JSON)</a></p>
   <p class="muted small">Includes your account details, trips, search history, share links and feedback. Your password is never included. Search history is kept ${esc(retentionDays)} days. <a href="/privacy">Privacy and your data</a>.</p>
-  <details><summary>Delete my account</summary>
+  <details><summary>Reset my test data</summary>
+  <form method="post" action="/advisor/account/reset" class="stack">
+    <p class="small">This deletes your trips, their tasks and your search history, so you can start fresh. Your account, your invitation and your feedback stay.${beta ? ' Your free trip count does not change.' : ''}</p>
+    <label><input type="checkbox" name="confirm" value="yes" required> Yes, delete my trips and tasks</label>
+    <button class="btn-outline" type="submit">Reset my test data</button>
+  </form></details>
+  <details><summary>Delete my account and data</summary>
   <form method="post" action="/advisor/account/delete" class="stack">
     <p class="small">This permanently deletes your account, every trip you own, their share links, your search history and your feedback, and signs you out everywhere. Daily backup copies roll off within 7 days.</p>
     <label>Your password<input type="password" name="password" autocomplete="current-password" required maxlength="200"></label>
     <label><input type="checkbox" name="confirm" value="yes" required> Yes, delete my account and all my data</label>
-    <button class="btn-outline" type="submit">Delete my account</button>
+    <button class="btn-outline" type="submit">Delete my account and data</button>
   </form></details>`,
     }),
   ];
   const body = `<main>
   ${shell.pageHero({ eyebrow: 'My Trips', title: 'My trips', lede: 'Your plan, saved trips and search history.', theme: 'theme-ocean', size: 'compact', iconName: 'heart', actions: '<a class="ui-btn ui-btn-primary" href="/advisor">Plan a new trip</a>' })}
   <div class="ui-page" id="account-sections">
+  ${dataFlash ? `<p class="flash" role="status">${esc(dataFlash)}</p>` : ''}
   ${shell.sectionsBar('#account-sections', sections.length)}
   ${sections.join('\n')}
   <p class="muted small">Signed in as ${esc(user.email)}.</p></div></main>`;
@@ -988,6 +1008,17 @@ function privacyPage({ user, analyticsOn, gpc, flash = null, searchDays, guestDa
   const body = `<main class="narrow privacy-page"><h1>Privacy and your data</h1>
   ${flash ? `<p class="flash" role="status">${esc(flash)}</p>` : ''}
   <p class="muted small">Draft for the public beta, written in plain English. It has not yet been reviewed by a lawyer.</p>
+  <section class="beta-privacy" id="private-beta" aria-labelledby="pb-title">
+  <h2 id="pb-title">Private beta: the short version</h2>
+  <ul>
+    <li><strong>What we collect from testers</strong>: your nickname or first name, your email, a password (stored only as a secure one-way hash), the trip requests you type, the trips and tasks you make, and feedback you send.</li>
+    <li><strong>Why we need your email</strong>: it is your sign-in name and how the site owner knows who was invited. We do not send marketing email, and we never share it.</li>
+    <li><strong>What activity we record</strong>: when you joined, when you last used the site, how many trips you made, which kinds of trips you explored (for example camping or cruises) and how many feedback messages you sent. The site owner sees these counts. We do not record keystrokes or screens.</li>
+    <li><strong>How long test data is kept</strong>: until you reset it or delete your account, or until the private beta ends.</li>
+    <li><strong>How to reset or delete</strong>: on <a href="/advisor/account#your-data">My account</a>, choose "Reset my test data" to delete your trips and tasks but keep your account, or "Delete my account and data" to remove everything and end your access.</li>
+    <li><strong>No bookings or payments</strong>: Let's Go Somewhere is a free planning helper. We take no bookings, no payments and no card details. When you are ready to book, you book directly with the travel company.</li>
+  </ul>
+  </section>
   <h2>What we store</h2>
   <ul>
     <li><strong>Your trip request</strong>: the words you type, so we can plan the trip and show it back to you.</li>
@@ -1010,6 +1041,7 @@ function privacyPage({ user, analyticsOn, gpc, flash = null, searchDays, guestDa
   <ul>
     <li><strong>Download</strong>: export any trip from its page, or everything about your account from <a href="/advisor/account">My account</a>.</li>
     <li><strong>Delete</strong>: delete a trip from its page, or your whole account from <a href="/advisor/account">My account</a>.</li>
+    <li><strong>Reset</strong>: delete all your trips and tasks but keep your account, from <a href="/advisor/account#your-data">My account</a>.</li>
   </ul>
   <h2>Usage statistics</h2>
   <p>We plan to count anonymous page and feature use to improve the advisor. We will never record keystrokes or screen recordings, and never capture passwords, payment details or sign-in tokens. Usage statistics are not switched on yet.</p>

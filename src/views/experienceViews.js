@@ -141,6 +141,7 @@ const DESK_PAGES = {
   insights: { eyebrow: 'Customer insights', title: 'Understand the customer journey', sub: 'Where people start, get stuck and leave. Anonymous, privacy-first.', iconName: 'users' },
   evidence: { eyebrow: 'Research & evidence', title: 'Know what our research shows', sub: 'Sources, freshness and the evidence behind each price.', iconName: 'search' },
   providers: { eyebrow: 'Provider monitoring', title: 'Know when a source needs attention', sub: 'Which sources are on, how often they are used and their recent errors.', iconName: 'bolt' },
+  testers: { eyebrow: 'Private beta', title: 'Beta testers', sub: 'Invite testers, see how they are getting on, and manage their access.', iconName: 'users' },
   backlog: { eyebrow: 'Continuous improvement', title: 'Improvement Backlog', sub: 'A prioritized list built from real test results and customer feedback.', iconName: 'sparkle' },
 };
 
@@ -260,9 +261,103 @@ function deskBacklog(items) {
 ${dataNote('Every item is a real finding: a test result, a release-gate item, a known limitation or customer feedback. This list contains no AI suggestions.')}`;
 }
 
+const CATEGORY_NAMES = { camping: 'Camping', getaways: 'Getaways', cruises: 'Cruises', cruise: 'Cruises', resorts: 'Resorts', all_inclusive_resort: 'Resorts', beach_hotel: 'Hotels', hotels: 'Hotels' };
+const TESTER_STATUS = { active: ['Active', 'green'], revoked: ['Access revoked', 'red'], deleted: ['Account deleted', 'gray'] };
+const INVITE_STATUS = { waiting: ['Invited, not joined yet', 'amber'], expired: ['Link expired', 'gray'], cancelled: ['Link cancelled', 'gray'] };
+
+/** Private beta: invite form, settings, testers and open invites. Owner only. No tokens are listed. */
+function deskTesters(d) {
+  const st = d.settings;
+  const post = (action, label, cls = 'ui-btn ui-btn-ghost ui-btn-sm', confirmText = '') => `<form method="post" action="${esc(action)}" class="lgs-inline"${confirmText ? ` data-confirm="${esc(confirmText)}"` : ''}><button class="${cls}" type="submit">${esc(label)}</button></form>`;
+  const cats = (list) => (list.length ? [...new Set(list.map((c) => CATEGORY_NAMES[c] || c))].join(', ') : 'none yet');
+  const created = d.created ? `<div class="lgs-panel lgs-invite-ok" role="status">
+  <p><b>Invitation ready for ${esc(d.created.nickname)}</b> (${esc(d.created.email)})</p>
+  <p class="ui-small">Copy this link and send it yourself, by email or text. It works once and expires on ${esc(when(d.created.expiresAt))}. For safety it is shown only now.</p>
+  <div class="lgs-copy"><input readonly value="${esc(d.created.link)}" aria-label="Invitation link" data-copy-src><button type="button" class="ui-btn ui-btn-primary ui-btn-sm" data-copy>Copy link</button></div>
+</div>` : '';
+  const testers = d.testers.length ? d.testers.map((t) => {
+    const [label, cls] = TESTER_STATUS[t.status] || [t.status, 'gray'];
+    const base = `/planning-desk/testers/${encodeURIComponent(t.userId)}`;
+    return `<li class="lgs-panel lgs-tester">
+  <div class="lgs-row"><b>${esc(t.nickname)}</b> <span class="lgs-tag ${cls}">${esc(label)}</span></div>
+  <p class="ui-small">${esc(t.email)}</p>
+  <dl class="lgs-tester-facts">
+    <div><dt>Joined</dt><dd>${esc(when(t.joinedAt))}</dd></div>
+    <div><dt>Last active</dt><dd>${esc(when(t.lastActiveAt))}</dd></div>
+    <div><dt>Trips made</dt><dd>${esc(t.tripsCreated)} of ${esc(st.tripLimit)} (${esc(t.tripsNow)} kept, ${esc(t.savedTrips)} saved)</dd></div>
+    <div><dt>Explored</dt><dd>${esc(cats(t.categories))}</dd></div>
+    <div><dt>Feedback</dt><dd>${esc(t.feedback)} message${t.feedback === 1 ? '' : 's'}</dd></div>
+  </dl>
+  ${t.status === 'deleted' ? '' : `<div class="lgs-row">
+    ${post(`${base}/reset`, 'Reset trip data', 'ui-btn ui-btn-ghost ui-btn-sm', `Delete all of ${t.nickname}'s trips and tasks and give back their free trips? Their account stays.`)}
+    ${t.status === 'active' ? post(`${base}/revoke`, 'Revoke access', 'ui-btn ui-btn-ghost ui-btn-sm lgs-danger', `End ${t.nickname}'s access now? They will be signed out.`) : post(`${base}/restore`, 'Give access back')}
+  </div>`}
+</li>`;
+  }).join('') : '<li class="ui-empty">No testers have joined yet.</li>';
+  const invites = d.invites.length ? `<ul class="lgs-deskl">${d.invites.map((i) => {
+    const [label, cls] = INVITE_STATUS[i.status] || [i.status, 'gray'];
+    return `<li><b>${esc(i.nickname)}</b> · ${esc(i.email)} <span class="lgs-tag ${cls}">${esc(label)}</span> <span class="ui-tiny ui-muted">sent ${esc(when(i.createdAt))}${i.status === 'waiting' ? `, expires ${esc(when(i.expiresAt))}` : ''}</span>
+      ${i.status === 'waiting' ? post(`/planning-desk/testers/invites/${encodeURIComponent(i.id)}/cancel`, 'Cancel link') : ''}</li>`;
+  }).join('')}</ul>` : '<p class="ui-small ui-muted">No open invitations.</p>';
+  return `${d.flash ? `<p class="flash" role="status">${esc(d.flash)}</p>` : ''}${d.error ? `<p class="error" role="alert">${esc(d.error)}</p>` : ''}
+${created}
+<div class="ui-tiles lgs-stats">
+${tile('Testers and open invites', `${d.seatsUsed} of ${st.maxTesters}`)}
+${tile('Free trips per tester', st.tripLimit)}
+${tile('Sign-up', st.inviteOnly ? 'Invite only' : 'Open to anyone', st.inviteOnly ? 'Only invited testers can plan trips' : 'Anyone can sign up and plan')}
+</div>
+<section class="lgs-panel" aria-labelledby="inv-title"><h2 id="inv-title" class="lgs-panel-h">Invite a tester</h2>
+<form method="post" action="/planning-desk/testers/invite" class="stack lgs-invite-form">
+  <label>Nickname or first name<input name="nickname" required maxlength="40" autocomplete="off"></label>
+  <label>Email<input name="email" type="email" required maxlength="254" autocomplete="off"></label>
+  <button class="ui-btn ui-btn-primary" type="submit">Create invitation link</button>
+</form>
+<p class="ui-tiny ui-muted">No email is sent. You get a one-time link to copy and send yourself. Links expire after 7 days.</p></section>
+<section aria-labelledby="tst-title"><h2 id="tst-title" class="lgs-panel-h">Testers</h2><ul class="lgs-testers">${testers}</ul></section>
+<section class="lgs-panel" aria-labelledby="open-title"><h2 id="open-title" class="lgs-panel-h">Invitations not used yet</h2>${invites}</section>
+<section class="lgs-panel" aria-labelledby="set-title"><h2 id="set-title" class="lgs-panel-h">Beta settings</h2>
+<form method="post" action="/planning-desk/testers/settings" class="stack">
+  <label>Free trips per tester<input name="tripLimit" type="number" min="0" max="100" required value="${esc(st.tripLimit)}"></label>
+  <label>Maximum testers<input name="maxTesters" type="number" min="1" max="50" required value="${esc(st.maxTesters)}"></label>
+  <label><input type="checkbox" name="inviteOnly" value="on"${st.inviteOnly ? ' checked' : ''}> Invite only (recommended for the private beta)</label>
+  <button class="ui-btn ui-btn-ocean" type="submit">Save settings</button>
+</form></section>
+${dataNote('Shows counts and dates only. No passwords, invitation links or conversations are stored or shown here. Your own owner account is never limited.')}`;
+}
+
+/** The page an invited tester opens from their link. */
+function betaJoinPage({ state, invite = null, error = null, signedInEmail = null }) {
+  const MSG = {
+    invalid: ['This invitation link does not work', 'Please check you copied the whole link, or ask the person who invited you for a new one.'],
+    used: ['This invitation has already been used', 'Each link works once. If it was you, just sign in. Otherwise ask for a new link.'],
+    expired: ['This invitation has expired', 'Links work for 7 days. Ask the person who invited you for a new one.'],
+    cancelled: ['This invitation was replaced', 'A newer link was made for you. Please use that one, or ask for a new one.'],
+  };
+  let body;
+  if (state !== 'ok') {
+    const [h, p] = MSG[state] || MSG.invalid;
+    body = `<div class="ui-empty">${icon('lock')}<strong>${esc(h)}</strong><p>${esc(p)}</p><a class="ui-btn ui-btn-ghost" href="/advisor/signin">Sign in</a></div>`;
+  } else {
+    const needsSignin = error === 'signin';
+    body = `<section class="lgs-panel lgs-join">
+  <p>Hi ${esc(invite.nickname)}! You are invited to try <b>Let's Go Somewhere</b>, a free travel planning helper. There are no bookings, payments or subscriptions.</p>
+  ${needsSignin ? `<p class="flash" role="status">There is already an account for ${esc(invite.email)}. Please <a href="/advisor/signin">sign in</a> to it, then open your invitation link again.</p>` : ''}
+  ${error && !needsSignin ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
+  <form method="post" class="stack">
+    <label>Email<input type="email" value="${esc(invite.email)}" readonly aria-readonly="true"></label>
+    ${signedInEmail === invite.email ? '<p class="ui-small">You are signed in with this email.</p>' : '<label>Choose a password (at least 10 characters)<input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label>'}
+    <button class="ui-btn ui-btn-primary" type="submit">Join the private beta</button>
+  </form>
+  <p class="ui-tiny ui-muted">We keep your nickname, email and the trips you make. <a href="/privacy#private-beta">How we use your data</a>.</p>
+</section>`;
+  }
+  return page({ title: 'Join the private beta', body: `${pageHead({ eyebrow: 'Private beta', title: 'Join Let\'s Go Somewhere' })}
+${body}` });
+}
+
 function deskPage(key, data = {}) {
   const d = DESK_PAGES[key] || DESK_PAGES.overview;
-  const bodies = { overview: deskOverview, insights: deskInsights, evidence: deskEvidence, providers: deskProviders, backlog: deskBacklog };
+  const bodies = { overview: deskOverview, insights: deskInsights, evidence: deskEvidence, providers: deskProviders, backlog: deskBacklog, testers: deskTesters };
   const inner = (bodies[key] || deskOverview)(data);
   return page({ title: `Planning Desk · ${d.title}`, bodyClass: 'lgs-desk', body: `${pageHead(d)}\n${inner}` });
 }
@@ -277,4 +372,4 @@ function deskDenied({ passwordSet }) {
   });
 }
 
-module.exports = { pageHead, page, helpPage, tasksPage, companionPage, deskPage, deskDenied, profileChips, stageLabel, optionTotal, money, DESK_PAGES };
+module.exports = { pageHead, page, helpPage, tasksPage, companionPage, deskPage, deskDenied, betaJoinPage, profileChips, stageLabel, optionTotal, money, DESK_PAGES };

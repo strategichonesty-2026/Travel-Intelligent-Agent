@@ -195,8 +195,42 @@
     };
     launch.addEventListener('click', function (e) { e.preventDefault(); setOpen(panel.hidden); });
     panel.querySelector('[data-help-close]').addEventListener('click', function () { setOpen(false); });
+    // "Talk to my Travel Advisor": on a trip page open that trip's chat; elsewhere the link opens
+    // the most recent trip's chat (or Discover when there is no trip yet).
+    var advisorLink = panel.querySelector('[data-open-advisor]');
+    var chatBox = document.getElementById('chat');
+    if (advisorLink && chatBox) {
+      advisorLink.addEventListener('click', function (e) {
+        e.preventDefault();
+        panel.hidden = true;
+        launch.setAttribute('aria-expanded', 'false');
+        document.documentElement.classList.remove('help-open');
+        var t = chatBox.querySelector('.chat-toggle');
+        if (!chatBox.classList.contains('open') && t) t.click();
+        var ci = document.getElementById('chat-input');
+        if (ci) ci.focus();
+      });
+    }
+    var siteLink = panel.querySelector('[data-help-site]');
+    if (siteLink) siteLink.addEventListener('click', function (e) { e.preventDefault(); if (input) input.focus(); });
     panel.querySelectorAll('[data-help-q]').forEach(function (b) { b.addEventListener('click', function () { ask(b.getAttribute('data-help-q')); }); });
     form.addEventListener('submit', function (e) { e.preventDefault(); ask(input.value); input.value = ''; });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) setOpen(false); });
   }
+
+  /* Planning Desk: copy an invitation link; confirm before revoking or resetting a tester. */
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var src = b.parentNode.querySelector('[data-copy-src]');
+      if (!src) return;
+      src.select();
+      var done = function () { b.textContent = 'Copied'; };
+      var nav = window.navigator;
+      if (nav.clipboard && nav.clipboard.writeText) nav.clipboard.writeText(src.value).then(done, function () { document.execCommand('copy'); done(); });
+      else { document.execCommand('copy'); done(); }
+    });
+  });
+  document.querySelectorAll('form[data-confirm]').forEach(function (f) {
+    f.addEventListener('submit', function (e) { if (!window.confirm(f.getAttribute('data-confirm'))) e.preventDefault(); });
+  });
 })();

@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --test",
+    "test": "BETA_INVITE_ONLY=off node --test",
     "lint": "eslint .",
     "test:report": "node scripts/run-test-report.js",
     "test-center:ingest": "node scripts/ingest-test-report.js",

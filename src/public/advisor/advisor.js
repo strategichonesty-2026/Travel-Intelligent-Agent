@@ -108,11 +108,16 @@
   var chat = document.getElementById('chat');
   if (chat) {
     var toggle = chat.querySelector('.chat-toggle');
-    toggle.addEventListener('click', function () {
-      var open = chat.classList.toggle('open');
+    var setChat = function (open) {
+      chat.classList.toggle('open', open);
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
-    if (window.location.hash === '#chat') { chat.classList.add('open'); toggle.setAttribute('aria-expanded', 'true'); }
+      // Closed, the chat has no button of its own: it opens from "Need help?" (one floating button).
+      toggle.textContent = open ? 'Close advisor' : 'Ask your advisor';
+    };
+    toggle.addEventListener('click', function () { setChat(!chat.classList.contains('open')); });
+    if (window.location.hash === '#chat') setChat(true);
+    window.addEventListener('hashchange', function () { if (window.location.hash === '#chat') setChat(true); });
+    document.querySelectorAll('a[href="#chat"]').forEach(function (a) { a.addEventListener('click', function () { setChat(true); }); });
     var form = chat.querySelector('.chat-form');
     var input = chat.querySelector('#chat-input');
     var log = chat.querySelector('.chat-log');

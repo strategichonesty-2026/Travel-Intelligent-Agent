@@ -35,7 +35,8 @@ const args = [
 const run = spawnSync(process.execPath, args, {
   cwd: ROOT,
   stdio: 'inherit',
-  env: { ...process.env, TEST_CENTER_EVIDENCE_DIR: EVIDENCE_DIR },
+  // The private beta's invite-only gate is off for the general suite; the beta tests turn it on.
+  env: { BETA_INVITE_ONLY: 'off', ...process.env, TEST_CENTER_EVIDENCE_DIR: EVIDENCE_DIR },
 });
 
 if (!fs.existsSync(RAW)) {
