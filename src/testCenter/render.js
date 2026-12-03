@@ -287,7 +287,7 @@ function renderReleaseGate(summary) {
       <td><span class="pill ${GATE_CLS[i.status] || ''}">${esc(i.status)}</span></td>
       <td>${esc(i.title)}${i.requirementIds ? ` <span class="small muted mono">${esc(i.requirementIds.length > 3 ? `${i.requirementIds[0]} to ${i.requirementIds[i.requirementIds.length - 1]}` : i.requirementIds.join(', '))}</span>` : ''}</td>
       <td class="small">${esc(i.detail || '')}${i.lastExecutedAt ? ` <span class="muted">Last tested ${fmtDate(i.lastExecutedAt)}.</span>` : ''}</td>
-      <td class="small muted">${esc({ automated: 'Automated tests', live: 'Live providers', later: 'Not built yet', manual: 'Person checks' }[i.kind] || i.kind)}</td>
+      <td class="small muted">${esc({ automated: 'Automated tests', live: 'Live providers', later: 'Not built yet', manual: 'Person checks', setting: 'Server setting' }[i.kind] || i.kind)}</td>
     </tr>`).join('');
   return shell.section({
     id: 'release-gate', iconName: 'shield', title: 'Beta release gate', cls: 'readiness',

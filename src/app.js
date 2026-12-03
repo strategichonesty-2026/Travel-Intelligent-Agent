@@ -12,6 +12,7 @@ const profileRouter = require('./routes/profile');
 const getawaysRouter = require('./routes/getaways');
 const { createRateLimiters } = require('./middleware/rateLimits');
 const advisor = require('./routes/advisor');
+const experience = require('./routes/experience');
 const { createTestCenterRouter } = require('./testCenter/router');
 const requestContext = require('./views/requestContext');
 const advisorViews = require('./views/advisorViews');
@@ -79,6 +80,8 @@ function createApp(options = {}) {
   // Short address for the privacy page linked from every footer.
   app.get('/privacy', (req, res) => res.redirect(302, '/advisor/privacy'));
   app.use('/advisor', advisor.pages);
+  // Let's Go Somewhere sections (My Tasks, Travel Companion) and the owner's Planning Desk.
+  app.use(experience);
   app.use('/api/advisor', advisor.api);
   // Product Quality & Test Center (spec section 19): /test-center and /api/test-center/*
   const testCenter = createTestCenterRouter(options.testCenter);

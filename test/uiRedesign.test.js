@@ -55,7 +55,9 @@ before(async () => {
 
 after(() => server.close());
 
-const MAIN_LINKS = ['href="/"', 'href="/?tab=discover"', 'href="/?tab=camping"', 'href="/?tab=getaways"', 'href="/?tab=colorado"', 'href="/?tab=niagara"', 'href="/?tab=mexico"', 'href="/?tab=socal"', 'href="/?tab=florida"', 'href="/?tab=southwest"', 'href="/?tab=cruise"', 'href="/advisor/trips"', 'href="/?tab=profile"'];
+// Customer menu (Let's Go Somewhere, 2026-12-03): Discover (/), My Trips, My Tasks, Travel Companion,
+// then "More ways to explore" (deal board, categories, destinations, cruise) and Profile.
+const MAIN_LINKS = ['href="/"', 'href="/my-tasks"', 'href="/companion"', 'href="/?tab=discover"', 'href="/?tab=camping"', 'href="/?tab=getaways"', 'href="/?tab=colorado"', 'href="/?tab=niagara"', 'href="/?tab=mexico"', 'href="/?tab=socal"', 'href="/?tab=florida"', 'href="/?tab=southwest"', 'href="/?tab=cruise"', 'href="/advisor/trips"', 'href="/?tab=profile"'];
 
 test('[REQ-15][TC-REQ15-001] every page has the one shared header with all main links and the current page marked', async (t) => {
   const pages = [
@@ -66,10 +68,12 @@ test('[REQ-15][TC-REQ15-001] every page has the one shared header with all main 
     ['/?tab=profile', 'profile', adminAuth], ['/test-center', 'test-center', adminAuth], ['/test-center/admin', 'test-center', adminAuth],
   ];
   const results = [];
+  // Owner pages (Test Center) show the Planning Desk menu instead, with a way back to the customer site.
+  const DESK_LINKS = ['href="/"', 'href="/planning-desk"', 'href="/planning-desk/insights"', 'href="/planning-desk/evidence"', 'href="/planning-desk/providers"', 'href="/test-center"', 'href="/planning-desk/backlog"'];
   for (const [url, , headers] of pages) {
     const { status, text } = await browser().req('GET', url, { headers });
     const headerCount = (text.match(/<header class="site-header"/g) || []).length;
-    const missing = MAIN_LINKS.filter((l) => !text.includes(l));
+    const missing = (url.startsWith('/test-center') ? DESK_LINKS : MAIN_LINKS).filter((l) => !text.includes(l));
     const activeAttr = (text.match(/<header class="site-header" data-active="([^"]*)"/) || [])[1];
     const usesSharedCss = text.includes('href="/ui/site.css"');
     results.push({ url, status, headerCount, missing, activeAttr, usesSharedCss });

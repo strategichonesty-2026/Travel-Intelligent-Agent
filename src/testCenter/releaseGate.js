@@ -35,6 +35,8 @@ const NOT_YET_BUILT = [
 ];
 
 const MANUAL = [
+  // Release requirements the owner asked to keep visible during the UI build (2026-12-03).
+  { id: 'photos', title: 'Destination photos load on the live site', note: 'Open: on live, 19 of 26 destination photos failed to load (Wikimedia warm-up). Checked by a person on the live site.' },
   { id: 'privacy-review', title: 'Privacy page reviewed (owner, or a lawyer if chosen)', note: 'Person check. Recording it in the Test Center comes with the final gate step (Phase F); until then it stays OPEN.' },
   { id: 'owner-signoff', title: 'Owner sign-off to open the beta', note: 'Gopu decides. Recorded with Phase F; nothing opens the beta automatically.' },
 ];
@@ -74,11 +76,21 @@ function liveItem(summary) {
   return { ...base, status: notFull ? GATE_STATUS.OPEN : GATE_STATUS.PASS, detail: `${run.totals.pass} of ${run.totals.total} live test(s) passed${run.totals.blocked ? `, ${run.totals.blocked} blocked` : ''}.`, lastExecutedAt: run.finishedAt };
 }
 
-function buildReleaseGate(summary) {
+/** Monthly trip-plan limits: paused while the owner tests; must be back on (TRIP_LIMITS=on) for the beta. */
+function limitsItem(env) {
+  const base = { id: 'plan-limits', title: 'Trip-plan limits turned back on (TRIP_LIMITS=on)' };
+  const on = String(env.TRIP_LIMITS || '').toLowerCase() === 'on';
+  return on
+    ? { ...base, status: GATE_STATUS.PASS, detail: 'TRIP_LIMITS=on on this server.' }
+    : { ...base, status: GATE_STATUS.OPEN, detail: 'Limits are paused for testing. Set TRIP_LIMITS=on in Railway before inviting testers.' };
+}
+
+function buildReleaseGate(summary, env = process.env) {
   const byId = new Map(summary.requirements.map((r) => [r.id, r]));
   const items = [
     ...AUTOMATED.map((d) => ({ ...itemFromRequirements(d, byId), kind: 'automated' })),
     { ...liveItem(summary), kind: 'live' },
+    { ...limitsItem(env), kind: 'setting' },
     ...NOT_YET_BUILT.map((d) => ({ ...d, kind: 'later', status: GATE_STATUS.NOT_BUILT, detail: d.note })),
     ...MANUAL.map((d) => ({ ...d, kind: 'manual', status: GATE_STATUS.OPEN, detail: d.note })),
   ];
