@@ -14,6 +14,7 @@
 
 const { emptyProfile, validateProfile, clarificationQuestions, VACATION_TYPES, ACCOMMODATION_PREFS } = require('./tripProfile');
 const aiClient = require('./aiClient');
+const { checkRequest } = require('./requestChecks');
 
 const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, a: 1, an: 1, single: 1 };
 
@@ -53,7 +54,8 @@ const DESTINATIONS = [
 ];
 
 // "departing from Florida", "sailing out of Miami": where the trip starts, never the destination.
-const DEPARTURE_PHRASE = /\b(?:departing|departs|leaving|sailing|sails|flying|fly(?:ing)? out|out|from)\s+(?:from\s+|of\s+)?(?:the\s+)?([A-Za-z][A-Za-z .'-]{1,30}?)(?=[,.;!?]|\s+(?:for|to|in|on|with|and|under|around|this|next|during|by|or)\b|$)/gi;
+// "flying to Cancun" / "leaving for Mexico" name the destination, so a verb followed by to/for is not a departure (2026-12 fix).
+const DEPARTURE_PHRASE = /\b(?:departing|departs|leaving|sailing|sails|flying|fly(?:ing)? out|out|from)\s+(?!(?:to|for|into|towards?|down|over)\b)(?:from\s+|of\s+)?(?:the\s+)?([A-Za-z][A-Za-z .'-]{1,30}?)(?=[,.;!?]|\s+(?:for|to|in|on|with|and|under|around|this|next|during|by|or)\b|$)/gi;
 const WITHIN_PHRASE = /\bwithin\s+[\w .-]{1,25}?\s+(?:of|from)\s+[A-Za-z .'-]{2,40}?(?=[,.;!?]|\s+(?:for|to|in|on|with|and|under)\b|$)/gi;
 const DEPARTURE_REGIONS = [
   ['florida', /\b(florida|miami|fort lauderdale|port canaveral|port everglades|tampa|jacksonville)\b/i],
@@ -159,6 +161,18 @@ function parseTravelers(text, profile) {
       profile.assumptions.push(`"Family of ${total}" read as 2 adults and ${children} children.`);
     }
     if (adults == null && /\b(solo|just me|by myself|alone)\b/.test(t)) adults = 1;
+    // "a warm trip for 2", "beach week for two in January" (2026-12): a small number right after
+    // "for" that is not a length, an amount or a date.
+    if (adults == null) {
+      const forN = /\bfor\s+(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\b(?!\s*(?:-|–)?\s*(?:nights?|days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?|k\b|%|dollars|usd|cad|eur|euros?|pounds|gbp|or\s+\d|to\s+\d|st\b|nd\b|rd\b|th\b|am\b|pm\b))/.exec(t);
+      if (forN) {
+        const n = toNumber(forN[1]);
+        if (n >= 1 && n <= 20) {
+          adults = n;
+          profile.assumptions.push(`"For ${forN[1]}" read as ${n} adult${n > 1 ? 's' : ''} (say "adults and children" if some are kids).`);
+        }
+      }
+    }
   }
   profile.travelers = { adults, children, childAges: [] };
 }
@@ -187,7 +201,14 @@ function parseBudget(text, profile) {
 }
 
 function parseDates(text, profile, today) {
-  const m = MONTH_RE.exec(text);
+  let m = MONTH_RE.exec(text);
+  if (!m && /\bnext month\b/i.test(text)) {
+    // "next month" (2026-12): the calendar month after today, stated as an assumption.
+    const nm = (today.getUTCMonth() + 1) % 12;
+    const ny = today.getUTCFullYear() + (nm === 0 ? 1 : 0);
+    m = Object.assign([`${MONTHS[nm]} ${ny}`, MONTHS[nm], String(ny)], { index: 0 });
+    profile.assumptions.push(`"Next month" read as ${MONTHS[nm][0].toUpperCase()}${MONTHS[nm].slice(1)} ${ny}.`);
+  }
   if (!m) return;
   const month = monthIndex(m[1]);
   const todayY = today.getUTCFullYear();
@@ -257,6 +278,9 @@ function parseNights(text, profile) {
   if (d) {
     profile.dates.nights = Math.max(1, toNumber(d[1]) - 1);
     profile.dates.days = toNumber(d[1]);
+  } else if (/\b(\d|two|three|four)\s+weeks?\b/i.test(text) && !/\bweeks?\s+\d/i.test(text)) {
+    // "for 2 weeks" (2026-12). "weeks 2 or 3 of January" is a date window, handled by parseDates.
+    profile.dates.nights = 7 * toNumber(/\b(\d|two|three|four)\s+weeks?\b/i.exec(text)[1]);
   } else if (/\b(a|one) week\b/i.test(text)) profile.dates.nights = 7;
   else if (/\blong weekend\b/i.test(text)) profile.dates.nights = 3;
   else if (/\bweekend\b/i.test(text)) {
@@ -330,6 +354,7 @@ function parseWithRules(text, { today = new Date() } = {}) {
     profile.preferences.vacationTypes = ['all_inclusive_resort', 'cruise', 'beach_hotel'];
     profile.assumptions.push('No trip type named, so cruises, all-inclusive resorts and beach hotels are all compared.');
   }
+  checkRequest(profile, clean, { today });
   return profile;
 }
 

@@ -9,6 +9,7 @@ const { REQUIREMENT_STATUS: RS, RESULT_STATUS, REQUIREMENT_GROUP } = require('./
  *   BLOCKED  otherwise, any latest execution is blocked
  *   NOT RUN  no associated test case has ever executed
  *   PENDING  some executed, but at least one required case has no result yet
+ *   WARNING  every associated test case executed, none failed or blocked, at least one WARNING
  *   PASS     every associated test case's latest execution passed
  */
 
@@ -17,6 +18,7 @@ const SCOPES = ['all', 'deployed', 'main'];
 function aggregateStatus(statuses) {
   if (statuses.includes(RESULT_STATUS.FAIL)) return RESULT_STATUS.FAIL;
   if (statuses.includes(RESULT_STATUS.BLOCKED)) return RESULT_STATUS.BLOCKED;
+  if (statuses.includes(RESULT_STATUS.WARNING)) return RESULT_STATUS.WARNING;
   if (statuses.includes(RESULT_STATUS.PASS)) return RESULT_STATUS.PASS;
   return RESULT_STATUS.NOT_RUN;
 }
@@ -85,6 +87,7 @@ function buildHistories(runs, results) {
           fail: statuses.filter((s) => s === 'fail').length,
           blocked: statuses.filter((s) => s === 'blocked').length,
           not_run: statuses.filter((s) => s === 'not_run').length,
+          warning: statuses.filter((s) => s === 'warning').length,
         },
         results: rs,
       };
@@ -105,6 +108,7 @@ function requirementStatus(caseStates) {
   const executed = latest.filter((s) => s !== RESULT_STATUS.NOT_RUN).length;
   if (executed === 0) return RS.NOT_RUN;
   if (executed < latest.length) return RS.PENDING;
+  if (latest.includes(RESULT_STATUS.WARNING)) return RS.WARNING;
   return RS.PASS;
 }
 
@@ -148,6 +152,7 @@ function buildSummary(store, { scope = 'all', env = process.env } = {}) {
         fail: cases.filter((c) => c.latest?.status === 'fail').length,
         blocked: cases.filter((c) => c.latest?.status === 'blocked').length,
         notRun: cases.filter((c) => !c.latest || c.latest.status === 'not_run').length,
+        warning: cases.filter((c) => c.latest?.status === 'warning').length,
       },
     };
   });
@@ -161,6 +166,7 @@ function buildSummary(store, { scope = 'all', env = process.env } = {}) {
     pending: count(RS.PENDING),
     blocked: count(RS.BLOCKED),
     notRun: count(RS.NOT_RUN),
+    warning: count(RS.WARNING),
   };
   counts.completionPercent = counts.total ? Math.round((counts.passed / counts.total) * 100) : 0;
 
@@ -172,12 +178,14 @@ function buildSummary(store, { scope = 'all', env = process.env } = {}) {
   const latestStatuses = allCases.filter((c) => c.latest).map((c) => c.latest.status);
   const failedCases = allCases.filter((c) => c.latest?.status === 'fail');
   const blockedCases = allCases.filter((c) => c.latest?.status === 'blocked');
+  const warningCases = allCases.filter((c) => c.latest?.status === 'warning');
   const securityCases = allCases.filter((c) => c.category === 'security');
   const securityExecuted = securityCases.filter((c) => c.latest && c.latest.status !== 'not_run');
   let securityStatus = RS.NOT_RUN;
   if (securityCases.some((c) => c.latest?.status === 'fail')) securityStatus = RS.FAIL;
   else if (securityCases.some((c) => c.latest?.status === 'blocked')) securityStatus = RS.BLOCKED;
   else if (securityExecuted.length && securityExecuted.length < securityCases.length) securityStatus = RS.PENDING;
+  else if (securityCases.some((c) => c.latest?.status === 'warning')) securityStatus = RS.WARNING;
   else if (securityExecuted.length) securityStatus = RS.PASS;
   const reqPriority = new Map(requirements.map((r) => [r.id, r.priority]));
   const criticalFailures = failedCases.filter((c) => c.requirementIds.some((id) => reqPriority.get(id) === 'critical'));
@@ -187,6 +195,7 @@ function buildSummary(store, { scope = 'all', env = process.env } = {}) {
   if (counts.failed) reasons.push(`${counts.failed} acceptance requirement(s) failing`);
   if (counts.notRun + counts.pending) reasons.push(`${counts.notRun + counts.pending} acceptance requirement(s) not fully tested`);
   if (counts.blocked) reasons.push(`${counts.blocked} acceptance requirement(s) blocked`);
+  if (counts.warning) reasons.push(`${counts.warning} acceptance requirement(s) passing with known limitations (WARNING)`);
   if (criticalFailures.length) reasons.push(`${criticalFailures.length} critical test case(s) failing`);
   if (securityStatus !== RS.PASS) reasons.push(`security tests ${securityStatus}`);
   if (latestAutomated && latestAutomated.totals.fail) reasons.push(`latest automated run has ${latestAutomated.totals.fail} failing test(s)`);
@@ -200,6 +209,7 @@ function buildSummary(store, { scope = 'all', env = process.env } = {}) {
     testCasesTotal: testCases.length,
     failedTestCases: failedCases.map((c) => ({ id: c.id, name: c.name })),
     blockedTestCases: blockedCases.map((c) => ({ id: c.id, name: c.name })),
+    warningTestCases: warningCases.map((c) => ({ id: c.id, name: c.name, reasons: [...new Set(c.latest.results.flatMap((r) => r.warnings || []))].slice(0, 3) })),
     securityStatus,
     criticalFailures: criticalFailures.map((c) => ({ id: c.id, name: c.name })),
     latestRegression: latestAutomated ? {

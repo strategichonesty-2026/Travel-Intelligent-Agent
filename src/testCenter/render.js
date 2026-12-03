@@ -26,6 +26,8 @@ const STATUS_STYLE = {
   [RS.BLOCKED]: { cls: 'st-blocked', label: 'BLOCKED' },
   [RS.PENDING]: { cls: 'st-pending', label: 'PENDING' },
   [RS.NOT_RUN]: { cls: 'st-notrun', label: 'NOT RUN' },
+  [RS.WARNING]: { cls: 'st-warning', label: 'WARNING' },
+  warning: { cls: 'st-warning', label: 'WARNING' },
   pass: { cls: 'st-pass', label: 'PASS' },
   fail: { cls: 'st-fail', label: 'FAIL' },
   blocked: { cls: 'st-blocked', label: 'BLOCKED' },
@@ -37,6 +39,7 @@ const FILTERS = [
   { id: 'pass', label: 'Passed', status: RS.PASS },
   { id: 'fail', label: 'Failed', status: RS.FAIL },
   { id: 'pending', label: 'Pending', status: RS.PENDING },
+  { id: 'warning', label: 'Warning', status: RS.WARNING },
   { id: 'blocked', label: 'Blocked', status: RS.BLOCKED },
   { id: 'not_run', label: 'Not run', status: RS.NOT_RUN },
   { id: 'automated', label: 'Automated' },
@@ -123,6 +126,10 @@ function renderActual(tc, admin) {
     if (r.actual != null) bits.push(`<pre>${json(r.actual)}</pre>`);
     if (r.error) bits.push(`<pre class="err">${esc(r.error.message || '')}${r.error.stack ? `\n\n${esc(r.error.stack)}` : ''}</pre>`);
     if (r.skipReason) bits.push(`<p class="small">Reason: ${esc(r.skipReason)}</p>`);
+    if (r.warnings && r.warnings.length) bits.push(`<p class="small warn">Known limitation: ${r.warnings.map(esc).join(' · ')}</p>`);
+    if (r.providerMode) bits.push(`<p class="small">Providers: <span class="mono">${esc(r.providerMode)}</span></p>`);
+    if (r.input != null) bits.push(`<p class="small">Input:</p><pre>${json(r.input)}</pre>`);
+    if (r.expected != null) bits.push(`<p class="small">Expected:</p><pre>${json(r.expected)}</pre>`);
     if (c.total > 1 || bits.length) {
       parts.push(`<div class="res-line">${pill(r.status)} <span class="mono small">${esc(r.file || '')}</span> ${esc(r.name)}${bits.join('')}</div>`);
     }
@@ -223,7 +230,7 @@ function renderRequirement(req, summary, admin) {
           <dt>Description</dt><dd>${esc(req.description)}</dd>
           <dt>Acceptance criteria</dt><dd><ul>${req.acceptanceCriteria.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></dd>
           <dt>Implementation status</dt><dd>${esc(req.implementationStatus.replace(/_/g, ' '))}${req.implementationNote ? ` <span class="muted small">(${esc(req.implementationNote)})</span>` : ''}</dd>
-          <dt>Test status</dt><dd>${pill(req.status)} <span class="small muted">${req.caseCounts.pass} passed, ${req.caseCounts.fail} failed, ${req.caseCounts.blocked} blocked, ${req.caseCounts.notRun} not run of ${req.caseCounts.total} test case(s)</span>${req.manualReviewers.length ? ` <span class="badge">Manually verified by ${esc(req.manualReviewers.join(', '))}</span>` : ''}</dd>
+          <dt>Test status</dt><dd>${pill(req.status)} <span class="small muted">${req.caseCounts.pass} passed, ${req.caseCounts.fail} failed, ${req.caseCounts.blocked} blocked, ${req.caseCounts.warning || 0} warning, ${req.caseCounts.notRun} not run of ${req.caseCounts.total} test case(s)</span>${req.manualReviewers.length ? ` <span class="badge">Manually verified by ${esc(req.manualReviewers.join(', '))}</span>` : ''}</dd>
           <dt>Priority</dt><dd>${esc(req.priority)}</dd>
           <dt>Module</dt><dd>${esc(req.module)}</dd>
           <dt>Code / API components</dt><dd>${req.components.map((c) => `<span class="mono chip">${esc(c)}</span>`).join(' ')}</dd>
@@ -259,6 +266,7 @@ function renderReadiness(summary) {
       ${cell('Acceptance completion', esc(r.acceptanceCompletion))}
       ${cell('Automated pass rate', r.automatedPassRate == null ? '—' : `${r.automatedPassRate}% <span class="small muted">of ${r.testCasesExecuted} executed case(s); ${r.testCasesTotal - r.testCasesExecuted} never run</span>`)}
       ${cell('Failed test cases', r.failedTestCases.length ? r.failedTestCases.map((c) => `<a href="#${esc(c.id)}" class="mono">${esc(c.id)}</a>`).join(' ') : '0')}
+      ${cell('Test cases with warnings', r.warningTestCases && r.warningTestCases.length ? r.warningTestCases.map((c) => `<span class="mono">${esc(c.id)}</span>`).join(' ') : '0')}
       ${cell('Blocked test cases', r.blockedTestCases.length ? r.blockedTestCases.map((c) => `<span class="mono">${esc(c.id)}</span>`).join(' ') : '0')}
       ${cell('Security tests', pill(r.securityStatus))}
       ${cell('Critical failing tests', r.criticalFailures.length ? `<span class="fail-text">${r.criticalFailures.length}</span>` : '0')}
@@ -297,7 +305,7 @@ function testCounts(summary) {
   for (const r of summary.requirements) for (const tc of r.testCases) if (!seen.has(tc.id)) seen.set(tc.id, tc.latest ? tc.latest.status : 'not_run');
   const all = [...seen.values()];
   const n = (st) => all.filter((x) => x === st).length;
-  return { total: all.length, pass: n('pass'), fail: n('fail'), blocked: n('blocked'), notRun: all.length - n('pass') - n('fail') - n('blocked') };
+  return { total: all.length, pass: n('pass'), fail: n('fail'), blocked: n('blocked'), warning: n('warning'), notRun: all.length - n('pass') - n('fail') - n('blocked') - n('warning') };
 }
 
 /** "Site owner only" page for visitors (2026-12): same shared header, no test data at all. */
@@ -389,7 +397,7 @@ ${shell.headAssets()}
   details[open] > summary .chev { transform:rotate(-135deg); margin-bottom:-2px; }
   .pill { flex:0 0 auto; font-size:.7rem; font-weight:700; letter-spacing:.05em; padding:3px 8px; border-radius:999px; white-space:nowrap; }
   .st-pass { background:var(--olive); color:#f4f1e8; } .st-fail { background:var(--red); color:#fff; }
-  .st-blocked { background:rgba(181,88,58,.18); color:var(--clay); } .st-pending { background:rgba(154,106,20,.15); color:var(--amber); }
+  .st-blocked { background:rgba(181,88,58,.18); color:var(--clay); } .st-warning { background:rgba(154,106,20,.22); color:var(--amber); } .tile.warning .tv { color:var(--amber); } .st-pending { background:rgba(154,106,20,.15); color:var(--amber); }
   .st-notrun { background:var(--border); color:var(--muted); }
   .req-body { border-top:1px solid var(--border); padding:6px 14px 14px; }
   .req-body h4 { margin:14px 0 6px; font-size:.95rem; } .req-body h5 { margin:12px 0 4px; font-size:.82rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
@@ -443,6 +451,7 @@ ${shell.pageHero({ eyebrow: admin ? 'Site owner only · signed in as admin' : 'S
     ${tile('Passed', tcount.pass, 'pass')}
     ${tile('Failed', tcount.fail, 'fail')}
     ${tile('Blocked', tcount.blocked, 'blocked')}
+    ${tile('Warning', tcount.warning, 'warning')}
     ${tile('Not run', tcount.notRun)}
     ${tile('Last execution', last ? fmtDate(last.finishedAt, { compact: true }) : 'Never', 'meta')}
     ${tile('App version', last ? `<span class="mono">${esc(shortCommit(last.commit))}</span>${summary.runningVersion.commit ? ` <span class="small muted">deployed ${esc(shortCommit(summary.runningVersion.commit))}</span>` : ''}` : (summary.runningVersion.commit ? `<span class="small muted">deployed</span> <span class="mono">${esc(shortCommit(summary.runningVersion.commit))}</span>` : '—'), 'meta')}
@@ -454,6 +463,7 @@ ${shell.pageHero({ eyebrow: admin ? 'Site owner only · signed in as admin' : 'S
     ${tile('Failed', c.failed, 'fail')}
     ${tile('Pending', c.pending, 'pending')}
     ${tile('Blocked', c.blocked, 'blocked')}
+    ${tile('Warning', c.warning || 0, 'warning')}
     ${tile('Not run', c.notRun)}
     ${tile('Complete', `${c.completionPercent}%`)}
   </section>
@@ -463,7 +473,7 @@ ${shell.pageHero({ eyebrow: admin ? 'Site owner only · signed in as admin' : 'S
   ${acceptanceHtml}
   ${shell.section({
     id: 'all-requirements', iconName: 'list', title: 'All requirements', open: filter !== 'all' || Boolean(q),
-    summary: `${c.passed} of ${c.total} passed${c.failed ? ` · ${c.failed} failing` : ''}${c.blocked ? ` · ${c.blocked} blocked` : ''}${c.notRun ? ` · ${c.notRun} not run` : ''}`,
+    summary: `${c.passed} of ${c.total} passed${c.failed ? ` · ${c.failed} failing` : ''}${c.blocked ? ` · ${c.blocked} blocked` : ''}${c.warning ? ` · ${c.warning} with warnings` : ''}${c.notRun ? ` · ${c.notRun} not run` : ''}`,
     pill: `${c.completionPercent}%`, pillCls: c.failed ? 'bad' : (c.completionPercent === 100 ? 'ok' : 'warn'),
     body: `<div class="controls">
     <nav class="chips" aria-label="Filter requirements">

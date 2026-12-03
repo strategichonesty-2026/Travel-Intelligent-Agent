@@ -14,6 +14,7 @@ const { createRateLimiters } = require('./middleware/rateLimits');
 const advisor = require('./routes/advisor');
 const { createTestCenterRouter } = require('./testCenter/router');
 const requestContext = require('./views/requestContext');
+const advisorViews = require('./views/advisorViews');
 
 function createApp(options = {}) {
   const app = express();
@@ -82,10 +83,24 @@ function createApp(options = {}) {
   app.locals.testCenter = testCenter.testCenter;
   app.use(testCenter);
 
+  // Unknown address: a plain page with the normal header (JSON for API calls), not Express's
+  // bare "Cannot GET" text (2026-12, TC-CRS-010).
+  app.use((req, res) => {
+    if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'Not found' });
+    return res.status(404).send(advisorViews.errorPage({ status: 404, message: 'Page not found' }));
+  });
+
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
+    // Client mistakes the body parser reports (broken JSON 400, body too large 413) are answered
+    // with their own status and a plain message, never as a server error (2026-12, TC-NEG-019).
+    const status = Number(err?.status || err?.statusCode);
+    if (status >= 400 && status < 500) {
+      const message = err.type === 'entity.too.large' ? 'The request is too large.' : err.type === 'entity.parse.failed' ? 'The request body could not be read.' : 'Bad request.';
+      return res.status(status).json({ error: message });
+    }
     console.error(err);
-    res.status(500).json({ error: 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   });
 
   return app;

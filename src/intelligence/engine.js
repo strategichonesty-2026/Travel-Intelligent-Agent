@@ -135,7 +135,7 @@ function understand(text, { today = new Date(), homeProfile = null } = {}) {
   const questions = routing.mode === MODE.CLARIFY
     ? [{ field: 'trip', question: routing.question }]
     : clarificationQuestions(profile).filter((q) => q.field !== 'origin');
-  return { request, profile, routing, questions, assumptions: profile.assumptions, summary: describeProfile(profile) };
+  return { request, profile, routing, questions, assumptions: profile.assumptions, conflicts: profile.conflicts || [], summary: describeProfile(profile) };
 }
 
 // Categories a DISCOVERY request also looks at beyond the Advisor's priced warm-weather options.

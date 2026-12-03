@@ -48,6 +48,31 @@ test('[TQC-01][TC-TQC-008] Reporter records real statuses, errors, durations and
   assert.ok(report.results.every((r) => typeof r.durationMs === 'number'));
 });
 
+test('[TQC-01][TC-TQC-016] Reporter records WARNING, input, expected outcome and provider mode', (t) => {
+  const dir = tempDir();
+  const sample = path.join(dir, 'sample.test.js');
+  fs.writeFileSync(sample, `
+    const { test } = require('node:test');
+    test('warns', (t) => { t.diagnostic('tc:case {"input":"TEST DATA input","expected":"asks one question","mode":"MOCKED"}'); t.diagnostic('tc:warning checked with MOCKED providers only'); });
+    test('fails even with a warning', (t) => { t.diagnostic('tc:warning should not hide a failure'); throw new Error('TEST DATA failure'); });
+    test('plain pass', () => {});
+  `);
+  const out = path.join(dir, 'report.json');
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  spawnSync(process.execPath, ['--test', `--test-reporter=${REPORTER}`, `--test-reporter-destination=${out}`, sample], { cwd: dir, encoding: 'utf8', env });
+  const report = JSON.parse(fs.readFileSync(out, 'utf8'));
+  const byName = Object.fromEntries(report.results.map((r) => [r.name, r]));
+  recordActual(t, report.results.map((r) => ({ name: r.name, status: r.status, warnings: r.warnings, input: r.input, expected: r.expected, providerMode: r.providerMode })));
+  assert.equal(byName.warns.status, 'warning');
+  assert.deepEqual(byName.warns.warnings, ['checked with MOCKED providers only']);
+  assert.equal(byName.warns.input, 'TEST DATA input');
+  assert.equal(byName.warns.expected, 'asks one question');
+  assert.equal(byName.warns.providerMode, 'MOCKED');
+  assert.equal(byName['fails even with a warning'].status, 'fail', 'a warning never hides a failure');
+  assert.equal(byName['plain pass'].status, 'pass');
+});
+
 test('[TQC-01][TC-TQC-005] Results are linked to requirements and test cases', (t) => {
   const mapped = mapResults([
     { name: '[REQ-06][TC-REQ06-002] taxes', file: 'test/advisor/cost.test.js', status: 'pass' },

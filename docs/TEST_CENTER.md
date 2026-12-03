@@ -54,8 +54,9 @@ report to that site instead (https only).
 
 ## Linking tests to requirements
 
-Requirement IDs are stable: `REQ-01` to `REQ-12` (spec 19C, same order) and `TQC-01` (the Test
-Center itself). Test case IDs are catalogued in `src/testCenter/catalog/testCases.js`.
+Requirement IDs are stable: `REQ-01` to `REQ-12` (spec 19C, same order), later additions
+`REQ-13` to `REQ-15`, Phase 1 from `REQ-16`, the pre-launch scenarios `REQ-40` to `REQ-46`
+(REQ-40 to REQ-49 are reserved for pre-launch and beta-readiness work), and `TQC-01` (the Test Center itself). Test case IDs are catalogued in `src/testCenter/catalog/testCases.js`.
 
 Put the IDs in the test name:
 
@@ -81,6 +82,24 @@ test('[REQ-12][TC-REQ12-004] advisor page at 390 px', (t) => {
   claimed by `TC-REQ12-006` (existing regression suite).
 - When you add a real test for a catalogued case, set `automated: true` on it.
 
+Two more helpers (2026-12):
+
+```js
+const { recordCase, warning } = require('../helpers/testCenter');
+
+test('[REQ-40][TC-INC-012] "Something cheap"', (t) => {
+  recordCase(t, { input: 'something cheap', expected: 'asks one question; no amount invented', mode: 'NONE' });
+  ...assertions...
+  warning(t, '"Cheap" is not yet kept as a price preference.'); // recorded as WARNING, not PASS
+});
+```
+
+- `recordCase` stores the input, the expected outcome and where provider data came from
+  (`MOCKED`, `LIVE`, `CACHED`, `STORED` or `NONE`) with that result.
+- `warning` marks a test whose assertions held but that has a known, written-down limitation.
+  It is stored as WARNING. A WARNING never counts as a pass for readiness, and it can never hide
+  a failure: a failed test stays FAIL.
+
 ## Status rules (spec 19F)
 
 For each test case the latest execution counts (several tests on one case: any fail = fail).
@@ -91,11 +110,15 @@ For each test case the latest execution counts (several tests on one case: any f
 | BLOCKED | otherwise any latest execution is blocked (`t.skip('BLOCKED: ...')`) |
 | NOT RUN | no associated test case has ever executed |
 | PENDING | some executed, at least one has no result yet |
+| WARNING | all executed, none failed or blocked, at least one WARNING (known limitation) |
 | PASS | every associated test case's latest execution passed |
 
 Implementation status ("in development", "partial", "implemented") is shown separately and never
 changes the test status. Release readiness says "Not production-ready" while any requirement is
-not PASS, any test fails or is blocked, or security tests are not all passing.
+not PASS (a WARNING counts as not PASS), any test fails or is blocked, or security tests are not
+all passing.
+
+Pre-launch scenarios (REQ-40 to REQ-46, 130 test cases) are described in `docs/PRE_LAUNCH_QA.md`.
 
 ## Report format `tia-test-report/v1`
 

@@ -37,10 +37,14 @@ async function getHistoricalAverage(lat, lon, { startDate, endDate, yearsBack = 
   const valid = samples.filter(Boolean);
   if (valid.length === 0) return { available: false };
 
-  const allMax = valid.flatMap((s) => s.daily?.temperature_2m_max || []);
-  const allMin = valid.flatMap((s) => s.daily?.temperature_2m_min || []);
-  const allPrecip = valid.flatMap((s) => s.daily?.precipitation_sum || []);
+  // Only real numbers count: a provider reply with text, nulls or no data must never turn into a
+  // made-up average (2026-12, TC-PRV-007/008).
+  const nums = (arr) => (Array.isArray(arr) ? arr.filter((v) => typeof v === 'number' && Number.isFinite(v)) : []);
+  const allMax = valid.flatMap((s) => nums(s?.daily?.temperature_2m_max));
+  const allMin = valid.flatMap((s) => nums(s?.daily?.temperature_2m_min));
+  const allPrecip = valid.flatMap((s) => nums(s?.daily?.precipitation_sum));
   const avg = (arr) => (arr.length ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10 : null);
+  if (!allMax.length && !allMin.length) return { available: false };
 
   return {
     available: true,

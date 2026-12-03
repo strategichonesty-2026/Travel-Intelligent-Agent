@@ -32,6 +32,7 @@ function emptyProfile() {
 
     constraints: { firstTimeCruiser: false, passport: 'unknown', mobility: false, seasickness: false, adultsOnly: false, maxDriveMinutes: null, notes: [] },
     assumptions: [],
+    conflicts: [], // requestChecks.js findings: { code, field, severity, message }
     extractedBy: 'rules',
   };
 }
