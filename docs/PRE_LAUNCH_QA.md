@@ -14,6 +14,8 @@ only, plus the small fixes those tests found. No analytics, no new services, no 
 | REQ-44 Recovery from crashes and bad data | TC-CRS-001 to 015 | `test/prelaunch/resilience.test.js` | MOCKED |
 | REQ-45 Each customer's data stays private and secure | TC-SEC-001 to 015 | `test/prelaunch/security.test.js` | MOCKED |
 | REQ-46 Request form easy to use on any device | TC-USE-001 to 010 | `test/prelaunch/usability.browser.test.js` | none (real Chromium) |
+| REQ-47 Customers can see, download and delete their data (Phase B) | TC-PRI-001 to 018 | `test/prelaunch/privacy.test.js` | none / MOCKED |
+| REQ-48 Data recovered after a damaged or lost file (Phase B) | TC-BAK-001 to 010 | `test/prelaunch/backup.test.js` | none / MOCKED |
 
 Scenario definitions (input, expected outcome, category) live in
 `src/testCenter/catalog/scenarios.js` and appear in the Quality & Test Center as test cases.
@@ -58,4 +60,28 @@ use it to check time-outs quickly.
 
 - The storage move for the dashboard profile, cache and weekly call budget (they still reset on
   deploy) touches the deal desk, which is out of scope for this work. Listed in the risk register.
-- Analytics, privacy page, data download/delete and backups come in Phase B and later.
+- Customer analytics (Phase C) and the Insights Center (Phase D) are not built. The release gate lists them as NOT BUILT.
+
+## Phase B: privacy, data rights, backups and the beta release gate
+
+- **Privacy page** at `/privacy` (redirects to `/advisor/privacy`), linked from every page footer.
+  Plain-English draft; not yet reviewed by a lawyer. A note under the request box asks customers
+  to leave out names, phone numbers, booking numbers and health details.
+- **Export**: "Export trip (JSON)" on a trip page (owner only) and "Download my data" on My
+  account. Password hash, salt and session hashes are never included.
+- **Delete**: a trip (owner only, confirmation box) or a whole account (password + confirmation).
+  An account delete removes the user, all sessions (every device is signed out), owned trips,
+  their share links, search history and feedback. Same-origin check on every delete.
+- **Retention** (`src/advisor/dataRights.js`, run daily from `src/index.js`): search text 90 days,
+  unsaved guest trips 180 days, expired sessions removed. Saved and account trips are kept.
+- **Privacy choices**: a usage-statistics opt-out cookie (`tia_privacy`), and Global Privacy
+  Control (`Sec-GPC: 1`) always means off. Analytics is not built; the switch exists first.
+- **Backups and recovery**: see [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md).
+- **One combined beta release gate** (`src/testCenter/releaseGate.js`, shown in the Test Center
+  and in `/api/test-center/summary` as `releaseGate`). It covers both workstreams: original
+  requirements, pre-launch QA, privacy, backups, vacation assistant phases 1 and 2 (REQ-16,
+  REQ-17 from the other thread), a live run on the deployed version, analytics, insights, the
+  privacy review and the owner's sign-off. Items pass only from recorded results; a requirement not
+  in the catalog shows NOT BUILT; person checks stay OPEN until Phase F records them. It also says
+  whether customer analytics may start (only when privacy and security pass).
+- Not changed: camping, getaways and the deal desk (only the shared footer gained a privacy link).

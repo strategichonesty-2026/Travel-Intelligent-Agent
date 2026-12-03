@@ -37,6 +37,7 @@ function publicSummary(s) {
     runningVersion: s.runningVersion,
     appliesTo: s.appliesTo,
     readiness: s.readiness,
+    releaseGate: s.releaseGate,
     requirements: s.requirements.map((r) => ({ ...r, testCases: r.testCases.map(stripCase) })),
     recentRuns: s.recentRuns.map((r) => ({ ...r, ciRunUrl: undefined, notes: undefined, runner: undefined })),
     fixtures: s.fixtures.map((f) => ({ id: f.id, label: f.label })),

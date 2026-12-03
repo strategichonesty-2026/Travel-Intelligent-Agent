@@ -291,7 +291,7 @@ const REQUIREMENTS = [
     title: 'Product Quality & Test Center works as specified',
     description: 'The Test Center itself (spec section 19J): requirements listed collapsed, expandable details, real results and history, filters, responsive layout, restricted evidence, derived counts and automatic updates.',
     acceptanceCriteria: [
-      'All 15 Test Center acceptance checks in section 19J pass, plus TC-TQC-016 (WARNING status and per-result details).',
+      'All 15 Test Center acceptance checks in section 19J pass, plus TC-TQC-016 (WARNING status and per-result details) and TC-TQC-017 (combined beta release gate).',
     ],
     priority: 'high',
     module: 'Product Quality & Test Center',

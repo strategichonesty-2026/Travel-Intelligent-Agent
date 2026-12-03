@@ -278,6 +278,26 @@ function renderReadiness(summary) {
   });
 }
 
+const GATE_CLS = { PASS: 'st-pass', FAIL: 'st-fail', OPEN: 'st-pending', 'NOT BUILT': 'st-notrun' };
+
+function renderReleaseGate(summary) {
+  const g = summary.releaseGate;
+  if (!g) return '';
+  const rows = g.items.map((i) => `<tr>
+      <td><span class="pill ${GATE_CLS[i.status] || ''}">${esc(i.status)}</span></td>
+      <td>${esc(i.title)}${i.requirementIds ? ` <span class="small muted mono">${esc(i.requirementIds.length > 3 ? `${i.requirementIds[0]} to ${i.requirementIds[i.requirementIds.length - 1]}` : i.requirementIds.join(', '))}</span>` : ''}</td>
+      <td class="small">${esc(i.detail || '')}${i.lastExecutedAt ? ` <span class="muted">Last tested ${fmtDate(i.lastExecutedAt)}.</span>` : ''}</td>
+      <td class="small muted">${esc({ automated: 'Automated tests', live: 'Live providers', later: 'Not built yet', manual: 'Person checks' }[i.kind] || i.kind)}</td>
+    </tr>`).join('');
+  return shell.section({
+    id: 'release-gate', iconName: 'shield', title: 'Beta release gate', cls: 'readiness',
+    summary: esc(g.verdict), pill: g.ready ? 'Ready' : 'Not ready', pillCls: g.ready ? 'ok' : 'bad',
+    body: `<div class="verdict ${g.ready ? 'ok' : 'no'}">${esc(g.verdict)}.</div>
+    <p class="small">One list for both workstreams. An item passes only from recorded test results; nothing is assumed complete. Customer analytics may start: <strong>${g.analyticsMayStart ? 'yes, privacy and security pass' : 'no, privacy and security must pass first'}</strong>.</p>
+    <div class="table-wrap"><table class="hist"><thead><tr><th>Status</th><th>Item</th><th>Evidence</th><th>Checked by</th></tr></thead><tbody>${rows}</tbody></table></div>`,
+  });
+}
+
 function renderRuns(summary, admin) {
   if (!summary.recentRuns.length) return '<p class="muted">No test runs have been recorded. Every requirement shows NOT RUN until real results are ingested.</p>';
   const rows = summary.recentRuns.map((run) => {
@@ -470,6 +490,7 @@ ${shell.pageHero({ eyebrow: admin ? 'Site owner only · signed in as admin' : 'S
   ${shell.sectionsBar('#tc-sections', self.length ? 5 : 4)}
   <div id="tc-sections">
   ${renderReadiness(summary)}
+  ${renderReleaseGate(summary)}
   ${acceptanceHtml}
   ${shell.section({
     id: 'all-requirements', iconName: 'list', title: 'All requirements', open: filter !== 'all' || Boolean(q),
