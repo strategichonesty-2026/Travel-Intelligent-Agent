@@ -182,7 +182,6 @@ async function main() {
     await f.locator('textarea[name="cancellation"]').fill('Refundable until Oct 12, then deposit lost');
     await f.locator('button[type="submit"]').click();
     await page.waitForLoadState('load');
-    console.log('G after submit:', page.url());
     const prop = await text('#proposals');
     await shot('G', '1-proposal', 'Linda\'s proposal next to TIA research, with costs TIA adds, missing prices, cancellation and total.', page.locator('#proposals .table-wrap').first());
     record('G', /Costs TIA adds/.test(prop) && /Refundable until Oct 12/.test(prop) ? 'pass' : 'fail', `Proposal compared: ${prop.match(/Total for the group[^A-Z]*/)?.[0]?.slice(0, 120) || 'see screenshot'}. Cancellation shown; price labeled ADVERTISED (a quote).`);

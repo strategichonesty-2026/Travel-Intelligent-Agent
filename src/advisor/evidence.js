@@ -71,9 +71,10 @@ function reconcile(observations, { now = Date.now() } = {}) {
   if (priced.length === 0) return { chosen: assessed[0] || null, discrepancy: null, all: assessed };
   const bestRank = Math.max(...priced.map((o) => STATUS_RANK[o.effectiveStatus]));
   const top = priced.filter((o) => STATUS_RANK[o.effectiveStatus] === bestRank);
-  // A quote the customer got for their own trip is more specific than a general advertised price
-  // of the same status, so it is used (newest first). Otherwise the higher amount is used.
-  const quotes = top.filter((o) => o.customerQuote);
+  // A quote the customer got for their own trip is more specific than any general price, so it
+  // is always used (newest first), even while it is CUSTOMER_PROVIDED and unverified (Customer
+  // Test 1, 2026-12-03). Its own label stays on the line. Otherwise the higher amount is used.
+  const quotes = priced.filter((o) => o.customerQuote);
   const chosen = quotes.length
     ? quotes.reduce((a, b) => (String(b.observedAt) > String(a.observedAt) ? b : a))
     : top.reduce((a, b) => (b.amount > a.amount ? b : a));

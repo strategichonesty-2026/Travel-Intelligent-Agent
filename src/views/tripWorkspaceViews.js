@@ -4,7 +4,7 @@
  * trips. Owner only: none of this is rendered on a share link. Every dynamic value goes through esc().
  */
 
-const { esc, money, statusBadge, safeHref } = require('./advisorViews');
+const { esc, money, statusBadge, safeHref, totalHtml } = require('./advisorViews');
 const { STAGES, TRIP_TYPES } = require('../advisor/tripWorkspace');
 
 const STATE_TEXT = { changed: 'Changed', same: 'No change', new: 'New option', gone: 'No longer offered', unavailable: 'Unavailable for these dates' };
@@ -39,7 +39,7 @@ function optionRow(trip, o) {
   const c = choiceOf(trip, o.id);
   return `<tr class="${c ? `choice-${c.key}` : ''}" data-option="${esc(o.id)}">
     <th scope="row">${esc(o.shortName)}<br><span class="small muted">${esc(TRIP_TYPES[o.type] || o.type)}${o.dates.start ? ` · ${esc(o.dates.start)} · ${esc(o.dates.nights)} nights` : ''}</span></th>
-    <td>${o.cost.totalLabel === 'at least' ? 'at least ' : ''}${money(o.cost.total)} ${statusBadge(o.cost.status)}</td>
+    <td>${totalHtml(o.cost)}</td>
     <td>${c ? `<span class="pill choice-pill">${esc(c.text)}</span>` : '<span class="muted small">No decision yet</span>'}</td>
     <td class="choice-actions">${choiceButtons(trip, o)}</td>
   </tr>`;
@@ -195,7 +195,7 @@ function tripsComparePage({ user, rows, layout }) {
   ${row('Option', (r) => (r.option ? esc(r.option.name) : '—'))}
   ${row('Dates', (r) => (r.option?.dates?.start ? `${esc(r.option.dates.start)} · ${esc(r.option.dates.nights)} nights` : '—'))}
   ${row('Room or cabin', (r) => esc(r.option?.accommodation || '—'))}
-  ${row('Total for the group', (r) => (r.option ? `${r.option.totalLabel === 'at least' ? 'at least ' : ''}${money(r.option.total)} ${statusBadge(r.option.status)}` : '—'))}
+  ${row('Total for the group', (r) => (r.option ? totalHtml(r.option) : '—'))}
   ${row('Potential range', (r) => (r.option?.range ? (r.option.range.high == null ? `at least ${money(r.option.range.low)}` : `${money(r.option.range.low)} to ${money(r.option.range.high)}`) : '—'))}
   ${row('Budget left', (r) => (r.option?.remaining == null ? '<span class="muted">unknown</span>' : `<span class="${r.option.remaining < 0 ? 'neg' : 'pos'}">${money(r.option.remaining)}</span>`))}
   ${row('Still needs a price', (r) => (r.option?.missing?.length ? `<span class="warn">${esc(r.option.missing.join(', '))}</span>` : 'nothing'))}

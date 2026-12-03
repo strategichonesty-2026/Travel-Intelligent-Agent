@@ -15,6 +15,7 @@ const { parseTravelRequest } = require('../advisor/intentParser');
 const { buildReport, assemble } = require('../advisor/planService');
 const quotes = require('../advisor/quotes');
 const proposals = require('../advisor/proposals');
+const { parseQuoteText } = require('../advisor/quoteText');
 const workspace = require('../advisor/tripWorkspace');
 const workspaceViews = require('../views/tripWorkspaceViews');
 const { handleMessage } = require('../advisor/conversation');
@@ -329,7 +330,26 @@ pages.post('/trips/:id/proposals', requireSameOrigin, (req, res) => {
   if (!trip.research) return back('Proposals can be compared on Advisor trip reports only.');
   const existing = trip.proposals || [];
   if (existing.length >= proposals.MAX_PROPOSALS_PER_TRIP) return back(`A trip can hold up to ${proposals.MAX_PROPOSALS_PER_TRIP} proposals. Remove one first.`);
-  const checked = proposals.validate(req.body, trip.research.results.map((r) => r.option));
+  const researchOptions = trip.research.results.map((r) => r.option);
+  let input = { ...req.body };
+  // A pasted quote (Customer Test 1): what it says fills the empty fields; the form wins.
+  const pastedText = String(req.body?.pasted || '').trim();
+  if (pastedText) {
+    const read = parseQuoteText(pastedText);
+    const blank = (v) => v == null || (Array.isArray(v) ? v.length === 0 : String(v).trim() === '');
+    for (const [k, v] of Object.entries(read.fields)) if (v !== undefined && blank(input[k])) input[k] = v;
+    // Match the quote to a researched option of the same kind (by cruise line or ship name).
+    if (blank(input.basedOn) || input.basedOn === 'auto') {
+      const words = [read.found.cruiseLine, read.found.ship].filter(Boolean).map((w) => w.toLowerCase());
+      const sameType = researchOptions.filter((o) => o.type === read.type);
+      const named = sameType.find((o) => words.length && words.every((w) => `${o.name} ${o.operator || ''}`.toLowerCase().includes(w)));
+      input.basedOn = named ? named.id : 'other';
+      if (!named && !input.arrivalAirport) input.arrivalAirport = read.found.port || sameType[0]?.arrivalAirport || '';
+    }
+    input = { ...input, pastedFound: read.found, pastedMissing: read.missing };
+    if (read.fields.amount === undefined && blank(req.body?.amount)) return back(`Proposal not saved: the price could not be read from the pasted text. Type it in the Price box. Missing: ${read.missing.join(', ')}.`);
+  }
+  const checked = proposals.validate(input, researchOptions);
   if (!checked.ok) return back(`Proposal not saved: ${checked.error}`);
   trip.proposals = [...existing, checked.proposal];
   trip.history = [...(trip.history || []), { at: new Date().toISOString(), kind: 'proposal_added', message: `Added a proposal from ${checked.proposal.provider}: ${checked.proposal.title}.`, changes: [] }];

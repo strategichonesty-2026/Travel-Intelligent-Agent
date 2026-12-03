@@ -75,9 +75,28 @@ function assemble(profile, rawResearch, { priceSensitive = false, quotes = [] } 
       map: buildMap(r, profile),
     };
   }).sort((a, b) => a.rank - b.rank);
+  // Cruises are never dropped silently (Customer Test 1, finding 2): the report says whether they
+  // were considered, and lists each kind of cruise evidence separately.
+  const categoryIds = researchResult.categories.map((c) => c.id || c);
+  const cruiseConsidered = categoryIds.includes('cruise');
+  const cruiseOptions = options.filter((o) => o.type === 'cruise');
+  const TYPE = { all_inclusive_resort: 'all-inclusive resorts', beach_hotel: 'beach hotels', cruise: 'cruises' };
+  const cruiseNote = !cruiseConsidered
+    ? `Cruises were not compared because you asked for ${categoryIds.map((c) => TYPE[c] || c).join(' and ')}. To compare one, open My Trip, choose "Change trip details" and tick Cruise, or add a cruise quote under Advisor Quotes.`
+    : cruiseOptions.length ? null : `Cruises were considered, but none of the researched sailings fits this trip${(researchResult.excluded || []).some((e) => /cruise/i.test(e.name || '')) ? ' (see Research & Sources for why)' : ''}. Live cruise inventory is not connected; you can add a cruise quote from a travel advisor to compare it.`;
+  const cruiseEvidence = cruiseConsidered ? {
+    live: 'Live cruise inventory: not connected (cruise booking systems are only open to travel agencies). No cruise price is shown as live.',
+    advertised: cruiseOptions.map((o) => {
+      const line = o.cost.lines.find((l) => l.key === 'accommodation');
+      return { optionId: o.id, name: o.shortName, cabin: o.cost.accommodationLabel, status: line?.status || 'UNVERIFIED', amount: line?.total ?? null, provider: line?.evidence?.provider || null, sourceUrl: line?.evidence?.sourceUrl || null, observedAt: line?.evidence?.observedAt || null, customerQuote: Boolean(line?.evidence?.customerQuote) };
+    }),
+    quotes: quotes.filter((q) => cruiseOptions.some((o) => o.id === q.optionId)).length,
+  } : null;
   return {
     profile,
     summary: describeProfile(profile),
+    cruiseNote,
+    cruiseEvidence,
     questions: clarificationQuestions(profile),
     categories: researchResult.categories,
     categoryReasons: researchResult.reasons,

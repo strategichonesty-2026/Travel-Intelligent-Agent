@@ -21,6 +21,9 @@ const DASHBOARD_TABS = [
   { id: 'history', label: 'History' },
 ];
 
+// The PDF keeps only the summary sections; evidence and source lists stay on the website.
+const PRINTED_TABS = ['overview', 'compare', 'budget'];
+
 const EXAMPLES = [
   'Find a quiet waterfront cabin within 90 minutes of Minneapolis for two adults, under $200 per night, in July.',
   'Compare Cancun, Florida and a Caribbean cruise for two adults in January, with a total budget of $2,000.',
@@ -49,9 +52,23 @@ function money(n, currency = 'USD') {
   return `${sign}${currency === 'USD' ? '$' : `${esc(currency)} `}${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 }
 
-function statusBadge(status, { stale = false } = {}) {
-  const label = STATUS_LABEL[status] || 'Unverified';
+function statusBadge(status, { stale = false, customer = false } = {}) {
+  // A price the customer entered or pasted is CUSTOMER_PROVIDED: unverified until they confirm it.
+  const label = customer ? `Customer-provided · ${status === 'UNVERIFIED' ? 'unverified' : 'confirmed by you'}` : (STATUS_LABEL[status] || 'Unverified');
   return `<span class="badge st-${esc(String(status || 'UNVERIFIED').toLowerCase())}" title="Price status: ${esc(label)}">${esc(label)}${stale ? ' · needs refresh' : ''}</span>`;
+}
+
+/**
+ * The total for an option, honestly (Customer Test 1, 2026-12-03). When the main price (hotel,
+ * cabin or flights) is missing, the total is shown as unknown and the partial sum only as
+ * "known so far", never as the vacation's cost. Works on a cost, a proposal summary or a snapshot.
+ */
+function totalHtml(c, { badge = true } = {}) {
+  if (!c) return '—';
+  if (c.headline?.state === 'unknown') {
+    return `<span class="total-unknown"><strong>${esc(c.headline.text)}</strong></span><br><span class="small muted">Known so far: ${money(c.total, c.currency)} (not the full cost)</span>`;
+  }
+  return `${c.totalLabel === 'at least' ? 'at least ' : ''}${money(c.total, c.currency)}${badge && c.status ? ` ${statusBadge(c.status)}` : ''}`;
 }
 
 function layout({ title, body, user, active = '', bodyClass = '' }) {
@@ -184,8 +201,8 @@ function optionCard(o, report, { featured = false } = {}) {
     </div>
     <div class="price-block">
       <div><span class="muted small">${esc(acc?.label || '')}</span>
-      <div class="price">${c.totalLabel === 'at least' ? '<small>at least</small> ' : ''}${money(c.total, c.currency)} <small>for ${people}</small></div>
-      <div class="muted small">${money(c.perPerson, c.currency)} per traveler ${statusBadge(c.status)}</div></div>
+      ${c.headline?.state === 'unknown' ? `<div class="price price-unknown">${totalHtml(c)}</div>` : `<div class="price">${c.totalLabel === 'at least' ? '<small>at least</small> ' : ''}${money(c.total, c.currency)} <small>for ${people}</small></div>
+      <div class="muted small">${money(c.perPerson, c.currency)} per traveler ${statusBadge(c.status)}</div>`}</div>
       ${c.budget != null && c.coreMissing ? `<div class="small warn">Budget fit unknown: the ${esc(c.missing.filter((m) => m.key === 'accommodation' || m.key === 'flights').map((m) => m.label.toLowerCase()).join(' and '))} is not priced yet.</div>` : ''}
       ${c.budget != null && !c.coreMissing ? `<div class="budget-meter" aria-label="Budget used"><div class="bar"><span style="width:${budgetPct}%" class="${c.remaining < 0 ? 'over' : ''}"></span></div><span class="small">${c.remaining >= 0 ? `${c.remainingLabel === 'at most' ? 'at most ' : ''}${money(c.remaining, c.currency)} left of ${money(c.budget, c.currency)}` : `${money(-c.remaining, c.currency)} over budget`}</span></div>` : ''}
     </div>
@@ -211,8 +228,8 @@ function compareTable(report, { trip = null, picks = [] } = {}) {
 ${row('Match score', (o) => `<strong>${esc(o.score)}</strong>/100`)}
 ${row('Type', (o) => esc({ cruise: 'Cruise', all_inclusive_resort: 'All-inclusive resort', beach_hotel: 'Flight + hotel' }[o.type]))}
 ${row('Dates', (o) => (o.dates.start ? `${esc(o.dates.start)} · ${esc(o.dates.nights)} nights` : '—') + (o.dates.dateFit === false ? ' <span class="warn">outside window</span>' : ''))}
-${row('Total for group', (o) => `${o.cost.totalLabel === 'at least' ? 'at least ' : ''}${money(o.cost.total, o.cost.currency)} ${statusBadge(o.cost.status)}`)}
-${row('Per traveler', (o) => money(o.cost.perPerson, o.cost.currency))}
+${row('Total for group', (o) => totalHtml(o.cost))}
+${row('Per traveler', (o) => (o.cost.headline?.state === 'unknown' ? '<span class="muted">unknown</span>' : money(o.cost.perPerson, o.cost.currency)))}
 ${row('Budget left', (o) => (o.cost.remaining == null ? (o.cost.coreMissing ? '<span class="muted">unknown — main price not verified</span>' : '—') : `<span class="${o.cost.remaining < 0 ? 'neg' : 'pos'}">${money(o.cost.remaining, o.cost.currency)}</span>`))}
 ${row('Room / cabin', (o) => esc(o.accommodation.find((a) => a.id === o.recommendedAccommodationId)?.label))}
 ${row('Weather (typical)', (o) => (o.climate?.available ? `${esc(o.climate.avgHighF)}°F high${o.climate.seaTempF ? ` · sea ${esc(o.climate.seaTempF)}°F` : ''}` : '<span class="muted">not loaded</span>'))}
@@ -238,15 +255,28 @@ function flightsPanel(report) {
   }).join('');
 }
 
+/** Cruise evidence, each kind listed separately (Customer Test 1, finding 2). */
+function cruiseEvidencePanel(report) {
+  const ev = report.cruiseEvidence;
+  if (!ev && !report.cruiseNote) return '';
+  return `<section class="panel-block" id="cruise-evidence"><h3>Cruises: what we know and how</h3>
+  ${report.cruiseNote ? `<p>${esc(report.cruiseNote)}</p>` : ''}
+  ${ev ? `<ul class="small">
+    <li><b>Live cruise prices:</b> ${esc(ev.live.replace(/^Live cruise inventory: /, ''))}</li>
+    <li><b>Advertised fares we researched:</b> ${ev.advertised.length ? ev.advertised.map((a) => `${esc(a.name)} (${esc(a.cabin)}): ${a.amount == null ? 'no fare found' : money(a.amount)} ${statusBadge(a.status)}${a.customerQuote ? ' from your quote' : a.provider ? ` from ${esc(a.provider)}` : ''}${a.observedAt ? `, seen ${esc(String(a.observedAt).slice(0, 10))}` : ''}${a.sourceUrl && safeHref(a.sourceUrl) ? ` <a href="${safeHref(a.sourceUrl)}" target="_blank" rel="noopener">source</a>` : ''}`).join('; ') : 'none fit this trip'}</li>
+    <li><b>Quotes you entered for cruises:</b> ${ev.quotes ? ev.quotes : 'none yet'}. <a href="?tab=quotes#proposals">Add or paste a travel advisor's cruise quote</a> to compare it with a resort.</li>
+  </ul>` : ''}</section>`;
+}
+
 function staysPanel(report) {
-  return report.options.map((o) => `<section class="panel-block"><h3>${esc(o.name)}</h3>
+  return cruiseEvidencePanel(report) + report.options.map((o) => `<section class="panel-block"><h3>${esc(o.name)}</h3>
   ${gallery(o)}
   <div class="table-wrap"><table class="simple"><thead><tr><th>Room / cabin</th><th>Price seen</th><th>Status</th><th>Trip total for group</th><th>vs. recommended</th></tr></thead><tbody>
   ${o.accommodation.map((a) => {
     const line = a.cost.lines.find((l) => l.key === 'accommodation');
     const rec = o.accommodation.find((x) => x.id === o.recommendedAccommodationId);
     const diff = line?.total != null && rec.cost.lines.find((l) => l.key === 'accommodation')?.total != null ? a.cost.total - rec.cost.total : null;
-    return `<tr class="${a.id === o.recommendedAccommodationId ? 'rec' : ''}"><td>${esc(a.label)}${a.tags.includes('balcony') ? ' <span class="pill soft">balcony</span>' : ''}${a.tags.includes('ocean_view') ? ' <span class="pill soft">ocean view</span>' : ''}</td><td>${line?.unitAmount != null ? `${money(line.unitAmount)} ${esc((line.basis || '').replace(/_/g, ' '))}` : '—'}</td><td>${statusBadge(line?.status, { stale: line?.evidence?.stale })}</td><td>${a.cost.totalLabel === 'at least' ? 'at least ' : ''}${money(a.cost.total)}</td><td>${a.id === o.recommendedAccommodationId ? 'recommended' : diff == null ? '—' : `${diff >= 0 ? '+' : ''}${money(diff)}`}</td></tr>`;
+    return `<tr class="${a.id === o.recommendedAccommodationId ? 'rec' : ''}"><td>${esc(a.label)}${a.tags.includes('balcony') ? ' <span class="pill soft">balcony</span>' : ''}${a.tags.includes('ocean_view') ? ' <span class="pill soft">ocean view</span>' : ''}</td><td>${line?.unitAmount != null ? `${money(line.unitAmount)} ${esc((line.basis || '').replace(/_/g, ' '))}` : '—'}</td><td>${statusBadge(line?.status, { stale: line?.evidence?.stale })}</td><td>${totalHtml(a.cost, { badge: false })}</td><td>${a.id === o.recommendedAccommodationId ? 'recommended' : diff == null ? '—' : `${diff >= 0 ? '+' : ''}${money(diff)}`}</td></tr>`;
   }).join('')}
   </tbody></table></div>
   ${o.accommodation.map((a) => a.cost.lines.find((l) => l.key === 'accommodation')?.note).filter(Boolean).slice(0, 1).map((n) => `<p class="muted small">${esc(n)}</p>`).join('')}
@@ -288,10 +318,11 @@ function budgetPanel(report) {
   return report.options.map((o) => {
     const c = o.cost;
     return `<section class="panel-block" id="budget-${esc(o.id)}"><h3>${esc(o.shortName)} · ${esc(c.accommodationLabel)}</h3>
-    <div class="budget-summary"><div><span class="muted small">Total for ${esc(c.party.adults + c.party.children)}</span><strong>${c.totalLabel === 'at least' ? 'at least ' : ''}${money(c.total)}</strong></div><div><span class="muted small">Per traveler</span><strong>${money(c.perPerson)}</strong></div><div><span class="muted small">Budget</span><strong>${money(c.budget)}</strong></div><div><span class="muted small">Remaining</span><strong class="${c.remaining < 0 ? 'neg' : 'pos'}">${c.remaining == null ? '—' : `${c.remainingLabel === 'at most' && c.remaining >= 0 ? 'at most ' : ''}${money(c.remaining)}`}</strong></div></div>
+    <div class="budget-summary"><div><span class="muted small">Total for ${esc(c.party.adults + c.party.children)}</span><strong>${totalHtml(c, { badge: false })}</strong></div><div><span class="muted small">Per traveler</span><strong>${c.headline?.state === 'unknown' ? 'unknown' : money(c.perPerson)}</strong></div><div><span class="muted small">Budget</span><strong>${money(c.budget)}</strong></div><div><span class="muted small">Remaining</span><strong class="${c.remaining < 0 ? 'neg' : 'pos'}">${c.remaining == null ? '—' : `${c.remainingLabel === 'at most' && c.remaining >= 0 ? 'at most ' : ''}${money(c.remaining)}`}</strong></div></div>
+    <div class="cost-split"><span><b>Known</b> (verified or advertised): ${money(c.knownTotal)}</span> <span><b>Estimated</b>: ${money(c.estimatedTotal)}</span> <span><b>Missing</b>: ${c.missing.length ? `<span class="warn">${esc(c.missing.map((m) => m.label).join(', '))}</span>` : 'nothing'}</span></div>
     <div class="status-split">${Object.entries(c.byStatus).map(([s, v]) => `<span>${statusBadge(s)} ${money(v)}</span>`).join(' ')}</div>
     <div class="table-wrap"><table class="simple lines"><thead><tr><th>Item</th><th>How it's counted</th><th>Status</th><th class="num">Amount</th></tr></thead><tbody>
-    ${c.lines.map((l) => `<tr><td>${esc(l.label)}${l.discrepancy ? `<br><span class="warn small">${esc(l.discrepancy.note)}</span>` : ''}${l.note ? `<br><span class="muted small">${esc(l.note)}</span>` : ''}${l.evidence?.sourceUrl && safeHref(l.evidence.sourceUrl) ? ` <a class="small" href="${safeHref(l.evidence.sourceUrl)}" target="_blank" rel="noopener">source</a>${l.evidence.partnerLink ? ' <a class="small muted" href="#affiliate-disclosure">(partner link)</a>' : ''}` : ''}</td><td class="small">${l.unitAmount != null ? `${money(l.unitAmount)} ${esc((l.basis || '').replace(/_/g, ' '))} × ${esc(l.multiplier)}` : esc(l.quantityNote || '')}</td><td>${statusBadge(l.status, { stale: l.evidence?.stale })}</td><td class="num">${l.total == null ? '<span class="warn">not priced</span>' : money(l.total)}</td></tr>`).join('')}
+    ${c.lines.map((l) => `<tr><td>${esc(l.label)}${l.discrepancy ? `<br><span class="warn small">${esc(l.discrepancy.note)}</span>` : ''}${l.note ? `<br><span class="muted small">${esc(l.note)}</span>` : ''}${l.evidence?.sourceUrl && safeHref(l.evidence.sourceUrl) ? ` <a class="small" href="${safeHref(l.evidence.sourceUrl)}" target="_blank" rel="noopener">source</a>${l.evidence.partnerLink ? ' <a class="small muted" href="#affiliate-disclosure">(partner link)</a>' : ''}` : ''}</td><td class="small">${l.unitAmount != null ? `${money(l.unitAmount)} ${esc((l.basis || '').replace(/_/g, ' '))} × ${esc(l.multiplier)}` : esc(l.quantityNote || '')}</td><td>${statusBadge(l.status, { stale: l.evidence?.stale, customer: Boolean(l.evidence?.customerProvided) })}</td><td class="num">${l.total == null ? '<span class="warn">not priced</span>' : money(l.total)}</td></tr>`).join('')}
     </tbody></table></div>
     ${c.range ? `<p class="small"><b>Potential total:</b> ${c.range.high == null ? `at least ${money(c.range.low)}; the top of the range is unknown until every item has a price` : `${money(c.range.low)} to ${money(c.range.high)} (the higher figure adds every optional extra below)`}.</p>` : ''}
     <h4>Optional</h4><ul class="small">${c.optionalLines.map((l) => `<li>${esc(l.label)}: ${l.total == null ? 'not priced' : money(l.total)} ${statusBadge(l.status, { stale: l.evidence?.stale })} — <span class="muted">${esc(l.note || '')}</span>${l.evidence?.sourceUrl && safeHref(l.evidence.sourceUrl) ? ` <a href="${safeHref(l.evidence.sourceUrl)}" target="_blank" rel="noopener">source</a>` : ''}</li>`).join('')}</ul>
@@ -309,7 +340,7 @@ const INCLUDE_LABELS = {
 };
 
 function totalText(sm) {
-  return `${sm.totalLabel === 'at least' ? 'at least ' : ''}${money(sm.total)}`;
+  return totalHtml(sm, { badge: false });
 }
 
 function rangeText(sm) {
@@ -326,6 +357,13 @@ function addedList(sm) {
   return sm.addedByTia.length ? `<ul class="small">${sm.addedByTia.map((a) => `<li>${esc(a.label)}: ${money(a.total)} ${statusBadge(a.status)}</li>`).join('')}</ul>` : '<span class="muted">none</span>';
 }
 
+function pastedFound(f) {
+  const bits = [f.cruiseLine && `${f.cruiseLine}${f.ship ? ` ${f.ship}` : ''}`, f.cabin && `cabin or room: ${f.cabin}`, f.nights && `${f.nights} nights`, f.startDate && `starts ${f.startDate}`]
+    .filter(Boolean).map(esc);
+  const parts = Object.values(f.parts || {}).map((p) => `${esc(p.label)} ${money(p.amount)}${p.perPerson ? ' per person' : ''}`);
+  return `<span class="small">${[...bits, ...parts].join('; ') || 'nothing recognised'}</span>`;
+}
+
 /** Travel advisor proposals next to TIA's own research (Phase 1). */
 function proposalComparison(view) {
   if (!view || !view.rows.length) return '<p class="small">No travel advisor proposals yet. Add one below to compare it with TIA\'s research.</p>';
@@ -337,7 +375,9 @@ function proposalComparison(view) {
   if (view.recommended && !cols.some((c) => c.kind === 'tia' && c.head.includes(esc(view.recommended.name)))) cols.push({ head: `TIA recommended: ${esc(view.recommended.name)}`, sm: view.recommended.summary, kind: 'tia' });
   const row = (label, fn) => `<tr><th scope="row">${label}</th>${cols.map((c) => `<td>${fn(c)}</td>`).join('')}</tr>`;
   return `<div class="table-wrap"><table class="simple compare-quotes"><thead><tr><th></th>${cols.map((c) => `<th scope="col">${c.head}</th>`).join('')}</tr></thead><tbody>
-  ${row('Main price', (c) => (c.kind === 'proposal' ? `${money(c.r.proposal.amount, c.r.proposal.currency)} ${c.r.proposal.basis === 'per_person' ? 'per person' : 'total'} ${statusBadge('ADVERTISED')}` : '<span class="muted">see Budget tab</span>'))}
+  ${row('Main price', (c) => (c.kind === 'proposal' ? `${money(c.r.proposal.amount, c.r.proposal.currency)} ${c.r.proposal.basis === 'per_person' ? 'per person' : 'total'} ${statusBadge(c.r.proposal.confirmed ? 'ADVERTISED' : 'UNVERIFIED', { customer: true })}` : '<span class="muted">see Budget tab</span>'))}
+  ${row('Read from the pasted quote', (c) => (c.kind === 'proposal' && c.r.proposal.pasted?.found ? pastedFound(c.r.proposal.pasted.found) : '—'))}
+  ${row('Missing from the quote', (c) => (c.kind === 'proposal' && c.r.proposal.pasted ? (c.r.proposal.pasted.missing.length ? `<ul class="small warn">${c.r.proposal.pasted.missing.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : 'nothing') : '—'))}
   ${row('Included in the package', (c) => (c.kind === 'proposal' ? (c.r.proposal.includes.length ? esc(c.r.proposal.includes.map((k) => INCLUDE_LABELS[k] || k).join(', ')) : '<span class="muted">nothing extra stated</span>') : esc(c.sm.includedByPackage.join(', ') || '—')))}
   ${row('Costs TIA adds', (c) => addedList(c.sm))}
   ${row('Still needs a price', (c) => (c.sm.missing.length ? `<span class="warn">${esc(c.sm.missing.map((m) => m.label).join(', '))}</span>` : 'nothing'))}
@@ -349,21 +389,22 @@ function proposalComparison(view) {
   ${row('Budget left', (c) => remainingText(c.sm))}
   ${row('Things to ask', (c) => (c.kind === 'proposal' && c.r.warnings.length ? `<ul class="small warn">${c.r.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '—'))}
   </tbody></table></div>
-  <p class="small muted">Every column uses the same cost rules. The advisor's price counts as ADVERTISED (a quote, not a live price). Items the proposal includes cost nothing extra; everything else is added with its own label.</p>`;
+  <p class="small muted">Every column uses the same cost rules. The advisor's price is customer-provided: unverified until you tick "I confirmed this price", and never a live price. Items the proposal includes cost nothing extra; everything else is added with its own label.</p>`;
 }
 
 function proposalForm(report, tripId) {
   const today = new Date().toISOString().slice(0, 10);
   return `<details><summary>Add a travel advisor proposal</summary>
   <form method="post" action="/advisor/trips/${esc(tripId)}/proposals" class="stack quote-form">
-    <label>Short name <input name="title" required maxlength="120" placeholder="Carnival Breeze balcony, Jan 11"></label>
+    <label>Paste the quote (optional) <textarea name="pasted" rows="6" maxlength="6000" placeholder="Paste the email or text from your travel advisor. TIA reads the price, cabin or room, dates, taxes, gratuities, flights, transfers, what is included and the cancellation terms. Fill in only what it cannot read."></textarea></label>
+    <label>Short name <input name="title" maxlength="120" placeholder="Carnival Breeze balcony, Jan 11"></label>
     <label>Who made it <input name="provider" required maxlength="80" placeholder="Linda (travel agent)"></label>
-    <label>Matches this TIA option <select name="basedOn">${report.options.map((o) => `<option value="${esc(o.id)}">${esc(o.shortName)}</option>`).join('')}<option value="other">Something else</option></select></label>
+    <label>Matches this TIA option <select name="basedOn"><option value="auto">Work it out from the pasted quote</option>${report.options.map((o) => `<option value="${esc(o.id)}">${esc(o.shortName)}</option>`).join('')}<option value="other">Something else</option></select></label>
     <label>If something else: kind of trip <select name="type"><option value="cruise">Cruise</option><option value="all_inclusive_resort">All-inclusive resort</option><option value="beach_hotel">Hotel stay</option></select></label>
     <label>If something else: airport you fly to <input name="arrivalAirport" maxlength="3" placeholder="MIA"></label>
     <label>Nights <input name="nights" inputmode="numeric" maxlength="2" placeholder="5"></label>
     <label>Start date (optional) <input type="date" name="startDate"></label>
-    <label>Price <input name="amount" inputmode="decimal" required maxlength="12" placeholder="2300"></label>
+    <label>Price <input name="amount" inputmode="decimal" maxlength="12" placeholder="2300 (or leave empty when pasted)"></label>
     <label>Currency <select name="currency">${['USD', 'CAD', 'EUR', 'MXN'].map((c) => `<option>${c}</option>`).join('')}</select></label>
     <label>The price is <select name="basis"><option value="total">Total for everyone</option><option value="per_person">Per person</option></select></label>
     <fieldset><legend>The price includes</legend>${Object.entries(INCLUDE_LABELS).map(([k, v]) => `<label class="check"><input type="checkbox" name="includes" value="${k}"> ${esc(v)}</label>`).join('')}</fieldset>
@@ -373,6 +414,7 @@ function proposalForm(report, tripId) {
     <label>Date of the proposal <input type="date" name="quotedOn" value="${today}" max="${today}"></label>
     <label>Link (optional) <input name="sourceUrl" type="url" maxlength="500" placeholder="https://"></label>
     <label>Note for yourself (optional) <input name="note" maxlength="300"></label>
+    <label class="check"><input type="checkbox" name="confirmed" value="yes"> I confirmed this price with the seller (otherwise it stays customer-provided and unverified)</label>
     <button type="submit" class="btn-primary">Compare this proposal</button>
   </form></details>`;
 }
@@ -458,11 +500,11 @@ function categoryItemCard(it) {
   </article>`;
 }
 
-function categoryOverview(report) {
+function categoryOverview(report, { max = 6 } = {}) {
   return categoryResultsOf(report).map((r) => `<section class="cat-result"><h2 class="section-title">${esc(r.label)}</h2><p>${esc(r.summary)}</p>
     ${(r.followUps || []).length ? `<p class="warn small">To make this exact: ${esc(r.followUps.join(' '))}</p>` : ''}
-    <div class="card-grid">${r.items.slice(0, 6).map(categoryItemCard).join('')}</div>
-    ${r.items.length > 6 ? `<p class="muted small">${r.items.length - 6} more on the <a href="/?tab=${esc(r.categoryId)}">${esc(r.label)} page</a>.</p>` : ''}</section>`).join('');
+    <div class="card-grid">${r.items.slice(0, max).map(categoryItemCard).join('')}</div>
+    ${r.items.length > max ? `<p class="muted small">${r.items.length - max} more on the <a href="/?tab=${esc(r.categoryId)}">${esc(r.label)} page</a>.</p>` : ''}</section>`).join('');
 }
 
 function categoryItinerary(report) {
@@ -492,7 +534,23 @@ function categorySources(report) {
 
 function unifiedComparison(report) {
   if (!report.unified || !report.options.length) return '';
-  return `<section class="recommend"><h2>Compared with the same assumptions</h2><p>${esc(report.summary)}. Every option below uses these same travelers, dates and budget.</p></section>`;
+  const left = report.unified.leftOut || [];
+  return `<section class="recommend"><h2>Compared with the same assumptions</h2><p>${esc(report.summary)}. Every option below uses these same travelers, dates and budget.</p>${left.length ? `<p class="small muted">Left out because they do not fit your request: ${esc(left.map((l) => `${l.label} (${l.reason.replace(/\.$/, '').toLowerCase()})`).join('; '))}.</p>` : ''}</section>`;
+}
+
+const TYPE_NAME = { cruise: 'Cruise', all_inclusive_resort: 'All-inclusive resort', beach_hotel: 'Flight + hotel' };
+
+/**
+ * Your choices at a glance (Customer Test 1, finding 5): one short table of every option, most
+ * relevant first, so the main choices are clear without reading the detailed sections.
+ */
+function choicesAtGlance(report) {
+  return `<section class="glance"><h2 class="section-title">Your choices at a glance</h2>
+  <div class="table-wrap"><table class="simple glance-table"><thead><tr><th>Option</th><th>Type</th><th>Total for the group</th><th>Budget</th><th>Match</th></tr></thead><tbody>
+  ${report.options.map((o) => `<tr><th scope="row"><a href="#card-${esc(o.id)}">${esc(o.shortName)}</a>${o.badges.length ? `<br>${o.badges.map((b) => `<span class="pill">${esc(b)}</span>`).join(' ')}` : ''}</th><td>${esc(TYPE_NAME[o.type] || o.type)}</td><td>${totalHtml(o.cost)}</td><td>${o.cost.remaining == null ? (o.cost.budget == null ? '—' : '<span class="muted">unknown</span>') : o.cost.remaining < 0 ? `<span class="neg">${money(-o.cost.remaining)} over</span>` : `<span class="pos">${money(o.cost.remaining)} left</span>`}</td><td>${esc(o.score)}</td></tr>`).join('')}
+  </tbody></table></div>
+  ${!report.options.some((o) => o.type === 'cruise') && (report.cruiseNote) ? `<p class="small">${esc(report.cruiseNote)}</p>` : ''}
+  <p class="small muted">Options with every main cost priced come first. Prices, sources and calculations are in the Compare Trips and Budget tabs.</p></section>`;
 }
 
 function chatPanel(trip, { readOnly }) {
@@ -522,9 +580,10 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
   const cats = categoryResultsOf(report);
   const panels = {
     overview: `${unifiedComparison(report)}${report.recommendation ? `<section class="recommend"><h2>My recommendation</h2><p>${esc(report.recommendation.text)}</p></section>` : ''}
+      ${hasOptions ? choicesAtGlance(report) : ''}
       ${rec ? optionCard(rec, report, { featured: true }) : (cats.length ? '' : '<p>No options found for this request.</p>')}
-      ${others.length ? `<h2 class="section-title">Other options</h2><div class="card-grid">${others.map((o) => optionCard(o, report)).join('')}</div>` : ''}
-      ${cats.length ? `${hasOptions ? '<h2 class="section-title">Other kinds of trips</h2>' : ''}${categoryOverview(report)}` : ''}`,
+      ${others.length ? `<details class="more-options"><summary>See the ${others.length} other option${others.length === 1 ? '' : 's'} in detail</summary><div class="card-grid">${others.map((o) => optionCard(o, report)).join('')}</div></details>` : ''}
+      ${cats.length ? (hasOptions ? `<details class="more-options"><summary>Other kinds of trips: ${esc(cats.map((r) => r.label).join(', '))}</summary>${categoryOverview(report, { max: 3 })}</details>` : categoryOverview(report)) : ''}`,
     // My Trip and History are the owner's workspace (Phase 2): never on a share link.
     mytrip: hasOptions && !readOnly && trip.research ? ws.myTripPanel(trip, { lastDiff }) : '',
     compare: hasOptions ? compareTable(report, { trip: readOnly ? null : trip, picks }) : '',
@@ -563,7 +622,7 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
     ${tabs.map((t) => `<a role="tab" id="tab-${t.id}" href="?tab=${t.id}" data-tab="${t.id}" aria-controls="panel-${t.id}" aria-selected="${t.id === activeTab}" class="${t.id === activeTab ? 'on' : ''}">${esc(t.label)}</a>`).join('')}
   </nav>
   <div class="panels">
-    ${tabs.map((t) => `<section role="tabpanel" id="panel-${t.id}" aria-labelledby="tab-${t.id}" class="panel ${t.id === activeTab ? 'on' : ''}" data-panel="${t.id}"><h2 class="print-only">${esc(t.label)}</h2>${panels[t.id]}</section>`).join('')}
+    ${tabs.map((t) => `<section role="tabpanel" id="panel-${t.id}" aria-labelledby="tab-${t.id}" class="panel ${t.id === activeTab ? 'on' : ''}${PRINTED_TABS.includes(t.id) ? '' : ' no-print'}" data-panel="${t.id}"><h2 class="print-only">${esc(t.label)}</h2>${panels[t.id]}</section>`).join('')}
   </div>
   ${hasOptions ? chatPanel(trip, { readOnly }) : ''}
   ${readOnly ? '' : `<section class="feedback"><details><summary>Was this helpful? Send feedback</summary><form method="post" action="/advisor/trips/${esc(trip.id)}/feedback"><label>Rating <select name="rating"><option value="">—</option>${[5, 4, 3, 2, 1].map((n) => `<option>${n}</option>`).join('')}</select></label><label for="fb">Comments</label><textarea id="fb" name="message" maxlength="2000" rows="3"></textarea><button class="btn-outline" type="submit">Send feedback</button></form></details></section>`}
@@ -675,4 +734,4 @@ function errorPage({ status, message, user }) {
   return layout({ title: `Error ${status}`, body: `<main class="narrow"><h1>${esc(message)}</h1><p><a href="/">Back to the Advisor</a></p></main>`, user });
 }
 
-module.exports = { landingPage, dashboardPage, authPage, accountPage, adminPage, errorPage, tripsPage, layout, tripTile, esc, money, statusBadge, safeHref, DASHBOARD_TABS, EXAMPLES, __test: { gallery, imageFigure } };
+module.exports = { landingPage, dashboardPage, authPage, accountPage, adminPage, errorPage, tripsPage, layout, tripTile, esc, money, statusBadge, safeHref, totalHtml, DASHBOARD_TABS, EXAMPLES, __test: { gallery, imageFigure } };

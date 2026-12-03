@@ -72,6 +72,7 @@ function validate(input, options, { now = new Date() } = {}) {
       quotedOn,
       sourceUrl: cleanUrl(b.sourceUrl),
       note: String(b.note || '').trim().slice(0, 300),
+      confirmed: b.confirmed === 'yes' || b.confirmed === true,
       enteredAt: now.toISOString(),
     },
   };
@@ -82,8 +83,11 @@ function observationFor(q) {
     amount: q.amount,
     currency: q.currency,
     basis: q.basis,
-    status: STATUS.ADVERTISED,
+    // CUSTOMER_PROVIDED: unverified until the customer says they confirmed it with the seller;
+    // even then it is an advertised quote, never a live price.
+    status: q.confirmed ? STATUS.ADVERTISED : STATUS.UNVERIFIED,
     provider: `Your quote from ${q.provider}`,
+    customerProvided: true,
     sourceUrl: q.sourceUrl,
     observedAt: `${q.quotedOn}T12:00:00.000Z`,
     maxAgeDays: 14,

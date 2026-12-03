@@ -18,7 +18,7 @@ const { FIXTURES } = require('../../src/testCenter/catalog/fixtures');
 const { createStore } = require('../../src/testCenter/store');
 const { migrate, MIGRATIONS } = require('../../src/testCenter/migrations');
 
-const DOD_IDS = [...Array.from({ length: 17 }, (_, i) => `REQ-${String(i + 1).padStart(2, '0')}`), ...Array.from({ length: 7 }, (_, i) => `REQ-${40 + i}`)];
+const DOD_IDS = [...Array.from({ length: 18 }, (_, i) => `REQ-${String(i + 1).padStart(2, '0')}`), ...Array.from({ length: 7 }, (_, i) => `REQ-${40 + i}`)];
 const casesFor = (reqId) => TEST_CASES.filter((tc) => tc.requirementIds.includes(reqId));
 // 2026-12: the Test Center is for the site owner only, so page and API reads sign in as admin;
 // VISITOR marks the reads that check what a visitor (no sign-in) gets.
@@ -36,7 +36,7 @@ test('[TQC-01][TC-TQC-001] All acceptance requirements appear (15 original + 2 v
     recordActual(t, { pageRequirementIds: ids, apiTotal: api.body.counts.total });
     assert.equal(page.status, 200);
     assert.deepEqual(ids, DOD_IDS);
-    assert.equal(api.body.counts.total, 24);
+    assert.equal(api.body.counts.total, 25);
     for (const r of REQUIREMENTS.filter((x) => x.id.startsWith('REQ-'))) assert.ok(page.text.includes(r.title.replace(/&/g, '&amp;').replace(/'/g, '&#39;')), r.id);
   } finally {
     await app.close();
@@ -306,7 +306,7 @@ test('[TQC-01][TC-TQC-014] Counts and completion percentages are derived from ac
   const app = await startApp();
   try {
     const empty = (await getJson(app.base, '/api/test-center/summary', adminHeader())).body.counts;
-    assert.deepEqual(empty, { total: 24, passed: 0, failed: 0, pending: 0, blocked: 0, notRun: 24, warning: 0, completionPercent: 0 });
+    assert.deepEqual(empty, { total: 25, passed: 0, failed: 0, pending: 0, blocked: 0, notRun: 25, warning: 0, completionPercent: 0 });
 
     await ingest(app.base, makeReport({ results: [...casesFor('REQ-03').map((tc) => pass(tc.id)), { ...pass('TC-REQ06-001'), status: 'fail' }, pass('TC-REQ07-001')] }));
     const after = (await getJson(app.base, '/api/test-center/summary', adminHeader())).body.counts;
@@ -314,8 +314,8 @@ test('[TQC-01][TC-TQC-014] Counts and completion percentages are derived from ac
     const storedFiles = fs.readdirSync(app.dataDir).filter((f) => f.endsWith('.json') || f.endsWith('.jsonl'));
     const countsPersisted = storedFiles.some((f) => /completionPercent|"passed"/.test(fs.readFileSync(path.join(app.dataDir, f), 'utf8')));
     recordActual(t, { empty, after, countsPersisted });
-    // REQ-03 all passed; REQ-06 failed; REQ-07 one of four executed -> pending; 21 never run.
-    assert.deepEqual(after, { total: 24, passed: 1, failed: 1, pending: 1, blocked: 0, notRun: 21, warning: 0, completionPercent: 4 });
+    // REQ-03 all passed; REQ-06 failed; REQ-07 one of four executed -> pending; 22 never run.
+    assert.deepEqual(after, { total: 25, passed: 1, failed: 1, pending: 1, blocked: 0, notRun: 22, warning: 0, completionPercent: 4 });
     assert.ok(text.includes('<div class="tv">4%</div>'));
     assert.equal(countsPersisted, false, 'counts are computed, never stored');
   } finally {

@@ -8,7 +8,8 @@
  * and the total, next to TIA's own research for the same trip and TIA's recommended trip.
  *
  * Rules:
- *   - The advisor's price is ADVERTISED (a quote), never VERIFIED_LIVE.
+ *   - The advisor's price is CUSTOMER_PROVIDED: UNVERIFIED until the customer confirms it, then
+ *     ADVERTISED (a quote). Never VERIFIED_LIVE. A pasted quote is read by quoteText.js.
  *   - Items the proposal says are included cost nothing extra and say so; everything else is
  *     added with its own status, exactly as in the trip report.
  *   - Missing cancellation terms are shown as "not stated", never assumed.
@@ -56,7 +57,7 @@ function validate(input, researchOptions, { now = new Date() } = {}) {
   const provider = text(b.provider, 80);
   if (!provider) return { ok: false, error: 'Say who made the proposal.' };
   const base = (researchOptions || []).find((o) => o.id === b.basedOn) || null;
-  if (b.basedOn && b.basedOn !== 'other' && !base) return { ok: false, error: 'Pick which TIA option it matches, or "Something else".' };
+  if (b.basedOn && !['other', 'auto'].includes(b.basedOn) && !base) return { ok: false, error: 'Pick which TIA option it matches, or "Something else".' };
   const type = base ? base.type : b.type;
   if (!TYPES[type]) return { ok: false, error: 'Pick the kind of trip.' };
   const arrivalAirport = base ? base.arrivalAirport : String(b.arrivalAirport || '').trim().toUpperCase();
@@ -86,6 +87,9 @@ function validate(input, researchOptions, { now = new Date() } = {}) {
       quotedOn,
       sourceUrl: cleanUrl(b.sourceUrl),
       note: text(b.note, 300),
+      confirmed: b.confirmed === 'yes' || b.confirmed === true,
+      // From a pasted quote: what was read from it and what it does not say (Customer Test 1).
+      pasted: b.pasted ? { text: text(b.pasted, 4000), found: b.pastedFound || null, missing: Array.isArray(b.pastedMissing) ? b.pastedMissing.slice(0, 20) : [] } : null,
       enteredAt: now.toISOString(),
     },
   };
@@ -110,9 +114,9 @@ function genericOption(p) {
 
 function proposalObservation(p) {
   return {
-    amount: p.amount, currency: p.currency, basis: p.basis, status: STATUS.ADVERTISED,
+    amount: p.amount, currency: p.currency, basis: p.basis, status: p.confirmed ? STATUS.ADVERTISED : STATUS.UNVERIFIED,
     provider: `Proposal from ${p.provider}`, sourceUrl: p.sourceUrl,
-    observedAt: `${p.quotedOn}T12:00:00.000Z`, maxAgeDays: 14, customerQuote: true,
+    observedAt: `${p.quotedOn}T12:00:00.000Z`, maxAgeDays: 14, customerQuote: true, customerProvided: true,
     taxesIncluded: p.includes.includes('port_taxes') ? true : null,
     note: `Package price quoted on ${p.quotedOn}. Confirm it is still valid before paying.`,
   };
@@ -146,6 +150,7 @@ function summarize(cost) {
     remaining: cost.remaining,
     remainingLabel: cost.remainingLabel,
     complete: cost.complete,
+    headline: cost.headline,
     missing: cost.missing,
     byStatus: cost.byStatus,
     includedByPackage: counted.filter((l) => l.included).map((l) => l.label),

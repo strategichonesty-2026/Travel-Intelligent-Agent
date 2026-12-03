@@ -149,6 +149,28 @@ const SCENARIOS = [
     products: [],
     automated: ['TC-REQ17-011', 'TC-REQ17-006', 'TC-REQ17-008', 'TC-REQ11-001'],
   },
+  {
+    id: 'I',
+    title: 'Customer Test 1 retest: warm January trip with a pasted cruise quote',
+    request: 'I am evaluating a trip to warm place on Jan 2nd and 3rd week, what shall I do cruise or trip to mexico. if cruise what are the best rated cruise like norwegen or carnival, how about mexico trip cancun or more? my budget is around $1500 for two person, I am in Minnesota',
+    steps: [
+      'Open the Advisor home page, paste the request shown under Test data and press the plan button.',
+      'Read the Overview: the "choices at a glance" table and the badges.',
+      'Open Advisor Quotes, open "Add a travel advisor proposal", paste the quote into "Paste the quote", type "Linda (travel agent)" as the name and press "Compare this proposal".',
+      'Open My Trip, change the budget to 1800 and press "Update my trip". Go back to Advisor Quotes.',
+    ],
+    expected: [
+      'Cruise and warm beach or resort options are shown first. No camping, Minnesota cabins or cold places (Colorado, Niagara).',
+      'A short table shows the main choices; other options are folded under "More options".',
+      'If an option has no hotel or cabin price it says "not priced — total vacation cost unknown", shows "Known so far", and is never "Best overall".',
+      'Every price shows its label (ADVERTISED, ESTIMATED, UNVERIFIED). Nothing is called live unless it is.',
+      'The quote is read: ship, cabin, nights, date, price, what is included and what is missing (flights, transfers). It is labelled "Customer-provided · unverified".',
+      'After the budget change, Linda\'s quote is still there.',
+    ],
+    testData: 'Request above. Quote: "Carnival Breeze, 5-night Western Caribbean from Galveston, sailing January 11, 2027. Balcony stateroom for 2 guests. Cruise fare: $1,640 total. Taxes and port fees: $310. Gratuities are included. Flights and transfers are not included. Deposit $200 per person. Fully refundable until October 12, then penalties apply."',
+    products: ['flights', 'hotels', 'resorts', 'cruises'],
+    automated: ['TC-REQ18-001', 'TC-REQ18-003', 'TC-REQ18-005', 'TC-REQ18-006', 'TC-REQ18-007', 'TC-REQ18-009'],
+  },
 ];
 
 const RESULT_STATUSES = ['pass', 'fail', 'blocked'];

@@ -85,6 +85,7 @@ function snapshotOf(report, { reason, profile }) {
       totalLabel: o.cost?.totalLabel || null,
       status: o.cost?.status || null,
       complete: Boolean(o.cost?.complete),
+      headline: o.cost?.headline || null,
       range: o.cost?.range ? { low: o.cost.range.low, high: o.cost.range.high } : null,
       lines: (o.cost?.lines || []).map((l) => ({
         key: l.key, label: l.label, total: l.total ?? null, status: l.status,
@@ -352,7 +353,7 @@ function compareTrips(trips) {
       basis: t.chosenOptionId ? 'chosen' : t.shortlist.length ? 'shortlisted' : 'recommended',
       option: o ? {
         name: o.shortName, type: o.type, dates: o.dates, accommodation: o.cost?.accommodationLabel,
-        total: o.cost?.total, totalLabel: o.cost?.totalLabel, status: o.cost?.status, range: o.cost?.range,
+        total: o.cost?.total, totalLabel: o.cost?.totalLabel, status: o.cost?.status, range: o.cost?.range, headline: o.cost?.headline || null,
         remaining: o.cost?.remaining, missing: (o.cost?.missing || []).map((m) => m.label),
       } : null,
     };

@@ -29,6 +29,16 @@ function matchCategories(text, profile) {
   if (profile?.constraints?.maxDriveMinutes && !hits.some((h) => h.id === 'getaways' || h.id === 'camping')) {
     hits.push({ id: 'getaways', label: getCategory('getaways').label, reason: `The request sets a drive limit of ${profile.constraints.maxDriveMinutes} minutes from home.` });
   }
+  // Customer Test 1 (2026-12-03): "getaway" is an everyday word for any trip. When the request
+  // asks for warm weather, a near-home or cool category matched only by such a generic word
+  // (for example "a warm getaway") is not what the traveler meant.
+  if (profile?.preferences?.weather === 'warm') {
+    const generic = /^The request mentions "(getaways?)"\.$/i;
+    for (let i = hits.length - 1; i >= 0; i -= 1) {
+      const climate = getCategory(hits[i].id)?.climate;
+      if ((climate === 'near_home' || climate === 'cool') && generic.test(hits[i].reason)) hits.splice(i, 1);
+    }
+  }
   // "Desert" alone points to Arizona & Nevada, but not when another place is named
   // (for example a Mexico resort with a desert excursion).
   const others = hits.filter((h) => h.id !== 'southwest');

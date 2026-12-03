@@ -231,6 +231,8 @@ table { border-collapse: collapse; width: 100%; }
 @media print {
   .site-header, .tabs, .chat, .dash-actions, .feedback, .card-actions, .chat-suggest, .foot form { display: none !important; }
   .panel { display: block !important; break-before: page; }
+  .panel.no-print, .gallery, .more-options > summary { display: none !important; }
+  .more-options { display: block; }
   .print-only { display: block; }
   body { background: #fff; }
   .dash-hero { min-height: 0; color: var(--ink); }
@@ -261,3 +263,12 @@ table { border-collapse: collapse; width: 100%; }
 .quote-form label.check input { width: auto; }
 .compare-quotes th[scope="row"] { text-align: left; white-space: nowrap; }
 .compare-quotes td, .compare-quotes th { vertical-align: top; }
+
+/* Customer Test 1 (2026-12-03): honest totals and a short overview */
+.total-unknown strong { color: #9a3412; }
+.price-unknown { font-size: 1rem; line-height: 1.35; }
+.cost-split { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0; font-size: .9rem; }
+.glance { margin: 12px 0 18px; }
+.glance-table th[scope="row"] { text-align: left; }
+.more-options { margin: 14px 0; }
+.more-options > summary { cursor: pointer; font-weight: 600; padding: 10px 0; }

@@ -227,6 +227,19 @@ function calculateTripCost({ option, accommodationId, profile, flightObservation
     byStatus[l.status] = round2((byStatus[l.status] || 0) + l.total);
   }
 
+  // Customer Test 1 (2026-12-03): never let a partial sum read like the vacation's cost. Known
+  // (verified or advertised), estimated and missing amounts are kept apart, and a missing main
+  // price (hotel, cabin or flights) makes the total unknown, not "at least" a small number.
+  const known = round2((byStatus[STATUS.VERIFIED_LIVE] || 0) + (byStatus[STATUS.ADVERTISED] || 0));
+  const estimated = round2(byStatus[STATUS.ESTIMATED] || 0);
+  const mainName = (key) => (key === 'flights' ? 'Flights' : option.type === 'cruise' ? 'Cruise fare' : 'Hotel');
+  const coreNames = [...new Set(missing.filter((l) => l.key === 'accommodation' || l.key === 'flights').map((l) => mainName(l.key)))];
+  const headline = coreMissing
+    ? { state: 'unknown', text: `${coreNames.join(' and ')} not priced — total vacation cost unknown`, knownSoFar: total }
+    : missing.length
+      ? { state: 'partial', text: `At least ${total} ${currency}; still needs a price: ${missing.map((l) => l.label).join(', ')}`, knownSoFar: total }
+      : { state: 'complete', text: `About ${total} ${currency} in total`, knownSoFar: total };
+
   return {
     optionId: option.id,
     accommodationId: accommodation.id,
@@ -245,6 +258,9 @@ function calculateTripCost({ option, accommodationId, profile, flightObservation
     missing: missing.map((l) => ({ key: l.key, label: l.label, note: l.note })),
     status: statusOfTotal,
     byStatus,
+    knownTotal: known,
+    estimatedTotal: estimated,
+    headline,
     budget: budgetTotal,
     remaining,
     // When something is missing, the real total is higher than shown.

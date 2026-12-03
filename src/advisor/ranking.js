@@ -174,14 +174,29 @@ function explain(winner, runnerUp, r, profile) {
 /** Ranks research results. Returns { ranked: [...], recommendation }. */
 function rank(researchResults, profile, opts = {}) {
   const scored = researchResults.map((r) => ({ r, s: scoreResult(r, profile, opts) }));
-  scored.sort((a, b) => b.s.score - a.s.score);
+  // Customer Test 1 (2026-12-03): an option whose main price (hotel, cabin or flights) is unknown
+  // cannot be compared on cost, so it is listed after every option with its main costs priced and
+  // can never be called "Best overall". Within each group the score decides.
+  const priced = (x) => !x.s.cost.coreMissing;
+  scored.sort((a, b) => (priced(b) - priced(a)) || (b.s.score - a.s.score));
   const ranked = scored.map(({ r, s }, i) => ({ rank: i + 1, ...s, name: r.option.shortName }));
   if (!ranked.length) return { ranked, recommendation: null };
   const top = scored[0];
+  const topPriced = priced(top);
   const runnerUp = ranked[1] || null;
   const completes = ranked.filter((x) => x.cost.complete);
   const bestValue = completes.length ? completes.reduce((a, b) => (b.cost.total < a.cost.total ? b : a)) : null;
-  const badges = { [top.s.optionId]: ['Best overall'] };
+  const badges = { [top.s.optionId]: [topPriced ? 'Best overall' : 'Closest match (price unknown)'] };
+  // One best option per trip type, so a cruise, a resort and a beach hotel are never hidden
+  // behind each other (Customer Test 1, finding 2).
+  const TYPE_BADGE = { cruise: 'Best cruise', all_inclusive_resort: 'Best resort', beach_hotel: 'Best beach hotel' };
+  const types = new Set(scored.map((x) => x.r.option.type));
+  if (types.size > 1) {
+    for (const type of types) {
+      const first = scored.find((x) => x.r.option.type === type);
+      if (first && first !== top && TYPE_BADGE[type]) badges[first.s.optionId] = [...(badges[first.s.optionId] || []), TYPE_BADGE[type]];
+    }
+  }
   if (bestValue) badges[bestValue.optionId] = [...(badges[bestValue.optionId] || []), 'Lowest known total'];
   if (profile.constraints?.firstTimeCruiser) {
     const cruise = ranked.find((x) => scored.find((y) => y.s.optionId === x.optionId).r.option.type === 'cruise');
@@ -193,8 +208,11 @@ function rank(researchResults, profile, opts = {}) {
     recommendation: {
       optionId: top.s.optionId,
       accommodationId: top.s.accommodationId,
-      text: explain(top.s, runnerUp, top.r, profile),
+      text: topPriced
+        ? explain(top.s, runnerUp, top.r, profile)
+        : `No option has its main price yet, so there is no best overall choice. ${top.r.option.shortName} matches your request most closely, but its ${top.s.cost.headline.text.toLowerCase()}. Add a quote or check the provider before comparing costs.`,
       score: top.s.score,
+      complete: topPriced,
     },
     weights: WEIGHTS,
     factorLabels: FACTOR_LABEL,

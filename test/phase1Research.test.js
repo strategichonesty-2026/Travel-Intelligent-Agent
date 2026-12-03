@@ -287,7 +287,8 @@ test('[REQ-16][TC-REQ16-007] quotes are validated, used for the trip, and only t
     const restoredLine = removed.report.options.find((o) => o.id === 'riu-cancun-ai').accommodation.find((a) => a.id === 'ocean_view').cost.lines.find((l) => l.key === 'accommodation');
 
     recordActual(t, { before: { status: beforeLine.status, total: beforeLine.total }, withQuote: { status: afterLine.status, total: afterLine.total, provider: afterLine.evidence.provider }, sharedShowsNote: shared.includes('private note'), sharedShowsQuoteForm: shared.includes('Prices you were quoted'), afterRemoval: { status: restoredLine.status, total: restoredLine.total }, history: removed.history.map((h) => h.kind) });
-    assert.equal(afterLine.status, 'ADVERTISED');
+    assert.equal(afterLine.status, 'UNVERIFIED', 'a customer quote stays unverified until the customer confirms it');
+    assert.equal(afterLine.evidence.customerProvided, true);
     assert.equal(afterLine.total, 1980);
     assert.match(afterLine.evidence.provider, /Your quote from Linda/);
     assert.equal(saved.quotes.length, 1);
@@ -413,7 +414,8 @@ test('[REQ-16][TC-REQ16-013] a travel advisor proposal is compared fairly with T
   const [ra, rb] = view.rows;
   recordActual(t, { a: { total: ra.summary.total, label: ra.summary.totalLabel, status: ra.summary.status, included: ra.summary.includedByPackage, added: ra.summary.addedByTia.map((x) => `${x.label} ${x.total} ${x.status}`), missing: ra.summary.missing.map((m) => m.label), warnings: ra.warnings, sameTrip: ra.sameTrip?.summary.total }, b: { total: rb.summary.total, status: rb.summary.status, included: rb.summary.includedByPackage, missing: rb.summary.missing.map((m) => m.label), warnings: rb.warnings }, recommended: view.recommended?.name });
   const accA = ra.cost.lines.find((l) => l.key === 'accommodation');
-  assert.equal(accA.status, 'ADVERTISED', 'the advisor price is a quote, never verified live');
+  assert.equal(accA.status, 'UNVERIFIED', 'the advisor price is customer-provided and unverified, never live');
+  assert.equal(accA.evidence.customerProvided, true);
   assert.equal(accA.total, 1890);
   assert.ok(ra.summary.includedByPackage.some((l) => /Taxes and port fees/.test(l)));
   assert.ok(ra.summary.includedByPackage.some((l) => /gratuities/i.test(l)));
