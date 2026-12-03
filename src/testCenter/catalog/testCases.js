@@ -13,6 +13,8 @@
  * real result arrives. Never flip a case to automated without adding the test.
  */
 
+const { SCENARIOS } = require('./scenarios');
+
 const MSP = 'FX-MSP-JAN-2027';
 
 const c = (id, requirementIds, name, category, purpose, expected, extra = {}) => ({
@@ -257,6 +259,9 @@ const TEST_CASES = [
     return c(`TC-TQC-${n}`, ['TQC-01'], name, category,
       `Section 19J check ${i + 1}.`, expected, { automated: true, input: 'Temporary Test Center storage with sample runs created by the test itself (labelled TEST DATA)' });
   }),
+
+  // 2026-12 pre-launch customer-reality and resilience scenarios (REQ-16 to REQ-22).
+  ...SCENARIOS.map((sc) => c(sc.id, sc.requirementIds, sc.name, sc.category, `Pre-launch scenario (${sc.category.replace('_', ' ')}).`, sc.expected, { automated: true, input: sc.input })),
 ];
 
 module.exports = { TEST_CASES, BENCHMARK_FIXTURE_ID: MSP };
