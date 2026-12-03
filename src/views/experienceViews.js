@@ -263,58 +263,79 @@ ${dataNote('Every item is a real finding: a test result, a release-gate item, a 
 
 const CATEGORY_NAMES = { camping: 'Camping', getaways: 'Getaways', cruises: 'Cruises', cruise: 'Cruises', resorts: 'Resorts', all_inclusive_resort: 'Resorts', beach_hotel: 'Hotels', hotels: 'Hotels' };
 const TESTER_STATUS = { active: ['Active', 'green'], revoked: ['Access revoked', 'red'], deleted: ['Account deleted', 'gray'] };
-const INVITE_STATUS = { waiting: ['Invited, not joined yet', 'amber'], expired: ['Link expired', 'gray'], cancelled: ['Link cancelled', 'gray'] };
+const INVITE_STATUS = { pending: ['Pending', 'amber'], registered: ['Registered', 'green'], expired: ['Expired', 'gray'], revoked: ['Revoked', 'red'] };
+const EVENT_NAMES = { registered: 'Registered', trip_created: 'Created a trip', trip_saved: 'Saved a trip', feedback: 'Sent feedback', reset_self: 'Reset their test data', reset_owner: 'Trip data reset by you', revoked: 'Access revoked', restored: 'Access given back' };
 
-/** Private beta: invite form, settings, testers and open invites. Owner only. No tokens are listed. */
+/** Private beta: summary, journey, invite form, testers, invitations and settings. Owner only. No secrets. */
 function deskTesters(d) {
   const st = d.settings;
+  const sm = d.summary;
   const post = (action, label, cls = 'ui-btn ui-btn-ghost ui-btn-sm', confirmText = '') => `<form method="post" action="${esc(action)}" class="lgs-inline"${confirmText ? ` data-confirm="${esc(confirmText)}"` : ''}><button class="${cls}" type="submit">${esc(label)}</button></form>`;
-  const cats = (list) => (list.length ? [...new Set(list.map((c) => CATEGORY_NAMES[c] || c))].join(', ') : 'none yet');
+  const nice = (c) => CATEGORY_NAMES[c] || String(c).replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
+  const cats = (list) => (list.length ? [...new Set(list.map(nice))].join(', ') : 'none yet');
+  const date = (iso) => (iso ? when(iso).slice(0, 10) : 'never');
   const created = d.created ? `<div class="lgs-panel lgs-invite-ok" role="status">
-  <p><b>Invitation ready for ${esc(d.created.nickname)}</b> (${esc(d.created.email)})</p>
-  <p class="ui-small">Copy this link and send it yourself, by email or text. It works once and expires on ${esc(when(d.created.expiresAt))}. For safety it is shown only now.</p>
+  <p><b>${d.created.replaced ? 'New link ready' : 'Invitation ready'} for ${esc(d.created.nickname)}</b> (${esc(d.created.email)})</p>
+  <p class="ui-small">Copy this link and send it yourself, by email or text. It works once, only for this email, and expires on ${esc(when(d.created.expiresAt))}. For safety it is shown only now.${d.created.replaced ? ' The old link no longer works.' : ''}</p>
   <div class="lgs-copy"><input readonly value="${esc(d.created.link)}" aria-label="Invitation link" data-copy-src><button type="button" class="ui-btn ui-btn-primary ui-btn-sm" data-copy>Copy link</button></div>
 </div>` : '';
-  const testers = d.testers.length ? d.testers.map((t) => {
+  const max = Math.max(1, ...d.journey.map((j) => j.n));
+  const journey = `<section class="lgs-panel" aria-labelledby="jr-title"><h2 id="jr-title" class="lgs-panel-h">Tester journey</h2>
+<ol class="lgs-funnel">${d.journey.map((j) => `<li><span>${esc(j.step)}</span><span class="lgs-bar" aria-hidden="true"><span style="width:${Math.round((j.n / max) * 100)}%"></span></span><b>${esc(j.n)}</b></li>`).join('')}</ol>
+<p class="ui-tiny ui-muted">People who reached each step, counted from stored invitations, accounts, trips and feedback.</p></section>`;
+  const rows = d.testers.map((t) => {
     const [label, cls] = TESTER_STATUS[t.status] || [t.status, 'gray'];
     const base = `/planning-desk/testers/${encodeURIComponent(t.userId)}`;
-    return `<li class="lgs-panel lgs-tester">
-  <div class="lgs-row"><b>${esc(t.nickname)}</b> <span class="lgs-tag ${cls}">${esc(label)}</span></div>
-  <p class="ui-small">${esc(t.email)}</p>
-  <dl class="lgs-tester-facts">
-    <div><dt>Joined</dt><dd>${esc(when(t.joinedAt))}</dd></div>
-    <div><dt>Last active</dt><dd>${esc(when(t.lastActiveAt))}</dd></div>
-    <div><dt>Trips made</dt><dd>${esc(t.tripsCreated)} of ${esc(st.tripLimit)} (${esc(t.tripsNow)} kept, ${esc(t.savedTrips)} saved)</dd></div>
-    <div><dt>Explored</dt><dd>${esc(cats(t.categories))}</dd></div>
-    <div><dt>Feedback</dt><dd>${esc(t.feedback)} message${t.feedback === 1 ? '' : 's'}</dd></div>
-  </dl>
-  ${t.status === 'deleted' ? '' : `<div class="lgs-row">
-    ${post(`${base}/reset`, 'Reset trip data', 'ui-btn ui-btn-ghost ui-btn-sm', `Delete all of ${t.nickname}'s trips and tasks and give back their free trips? Their account stays.`)}
-    ${t.status === 'active' ? post(`${base}/revoke`, 'Revoke access', 'ui-btn ui-btn-ghost ui-btn-sm lgs-danger', `End ${t.nickname}'s access now? They will be signed out.`) : post(`${base}/restore`, 'Give access back')}
-  </div>`}
-</li>`;
-  }).join('') : '<li class="ui-empty">No testers have joined yet.</li>';
-  const invites = d.invites.length ? `<ul class="lgs-deskl">${d.invites.map((i) => {
+    const actions = t.status === 'deleted' ? '' : `${t.status === 'active' ? post(`${base}/revoke`, 'Revoke access', 'ui-btn ui-btn-ghost ui-btn-sm lgs-danger', `End ${t.nickname}'s access now? They will be signed out.`) : post(`${base}/restore`, 'Give access back')}
+      ${post(`${base}/reset`, 'Reset trip data', 'ui-btn ui-btn-ghost ui-btn-sm', `Delete all of ${t.nickname}'s trips and tasks and give back their free trips? Their account stays.`)}`;
+    const activity = `<details class="lgs-activity"><summary>Activity</summary>${t.activity.length ? `<ul>${t.activity.map((a) => `<li>${esc(EVENT_NAMES[a.type] || a.type)} <span class="ui-muted">${esc(when(a.at))}</span></li>`).join('')}</ul>` : '<p class="ui-small ui-muted">No activity recorded yet.</p>'}
+      <p class="ui-tiny ui-muted">Trips used toward the limit: ${esc(t.tripsCreated)} of ${esc(st.tripLimit)}. Trips kept now: ${esc(t.tripsNow)}.</p></details>`;
+    return `<tr>
+  <td data-label="Tester"><b>${esc(t.nickname)}</b><br><span class="ui-small">${esc(t.email)}</span></td>
+  <td data-label="Registered">${esc(date(t.joinedAt))}</td>
+  <td data-label="Last active">${esc(date(t.lastActiveAt))}</td>
+  <td data-label="Status"><span class="lgs-tag ${cls}">${esc(label)}</span></td>
+  <td data-label="Trips created">${esc(t.tripsTotal)}</td>
+  <td data-label="Saved trips">${esc(t.savedTrips)}</td>
+  <td data-label="Explored">${esc(cats(t.categories))}</td>
+  <td data-label="Feedback">${esc(t.feedback)}</td>
+  <td data-label="Actions" class="lgs-tactions">${actions}${activity}</td>
+</tr>`;
+  }).join('');
+  const table = d.testers.length ? `<div class="lgs-table-wrap"><table class="lgs-table lgs-testers-table">
+<thead><tr><th scope="col">Tester</th><th scope="col">Registered</th><th scope="col">Last active</th><th scope="col">Status</th><th scope="col">Trips created</th><th scope="col">Saved trips</th><th scope="col">Explored</th><th scope="col">Feedback</th><th scope="col">Actions</th></tr></thead>
+<tbody>${rows}</tbody></table></div>` : '<div class="ui-empty"><p>No testers have registered yet.</p></div>';
+  const invites = d.invites.length ? `<ul class="lgs-deskl lgs-invites">${d.invites.map((i) => {
     const [label, cls] = INVITE_STATUS[i.status] || [i.status, 'gray'];
-    return `<li><b>${esc(i.nickname)}</b> · ${esc(i.email)} <span class="lgs-tag ${cls}">${esc(label)}</span> <span class="ui-tiny ui-muted">sent ${esc(when(i.createdAt))}${i.status === 'waiting' ? `, expires ${esc(when(i.expiresAt))}` : ''}</span>
-      ${i.status === 'waiting' ? post(`/planning-desk/testers/invites/${encodeURIComponent(i.id)}/cancel`, 'Cancel link') : ''}</li>`;
-  }).join('')}</ul>` : '<p class="ui-small ui-muted">No open invitations.</p>';
+    const base = `/planning-desk/testers/invites/${encodeURIComponent(i.id)}`;
+    const acts = [
+      i.status === 'pending' ? post(`${base}/cancel`, 'Revoke', 'ui-btn ui-btn-ghost ui-btn-sm lgs-danger', `Revoke ${i.nickname}'s invitation? The link will stop working.`) : '',
+      i.status === 'pending' || i.status === 'expired' ? post(`${base}/replace`, 'Replace link') : '',
+    ].join(' ');
+    return `<li><span><b>${esc(i.nickname)}</b> · ${esc(i.email)}</span> <span class="lgs-tag ${cls}">${esc(label)}</span> <span class="ui-tiny ui-muted">created ${esc(date(i.createdAt))}${i.status === 'pending' ? `, expires ${esc(when(i.expiresAt))}` : ''}${i.usedAt ? `, registered ${esc(date(i.usedAt))}` : ''}</span> ${acts}</li>`;
+  }).join('')}</ul>` : '<p class="ui-small ui-muted">No invitations yet.</p>';
   return `${d.flash ? `<p class="flash" role="status">${esc(d.flash)}</p>` : ''}${d.error ? `<p class="error" role="alert">${esc(d.error)}</p>` : ''}
 ${created}
-<div class="ui-tiles lgs-stats">
-${tile('Testers and open invites', `${d.seatsUsed} of ${st.maxTesters}`)}
-${tile('Free trips per tester', st.tripLimit)}
-${tile('Sign-up', st.inviteOnly ? 'Invite only' : 'Open to anyone', st.inviteOnly ? 'Only invited testers can plan trips' : 'Anyone can sign up and plan')}
-</div>
+<section aria-label="Beta activity summary"><div class="ui-tiles lgs-stats lgs-beta-stats">
+${tile('Maximum testers', st.maxTesters, `${sm.placesUsed} of ${st.maxTesters} places used`)}
+${tile('Invitations pending', sm.pending)}
+${tile('Registered testers', sm.registered, sm.registered !== sm.active ? `${sm.active} active` : '')}
+${tile('Testers with a trip', sm.withTrip)}
+${tile('Trips created', sm.totalTrips)}
+${tile('Active in last 7 days', sm.active7d)}
+${tile('Feedback received', sm.feedback)}
+</div></section>
+${journey}
 <section class="lgs-panel" aria-labelledby="inv-title"><h2 id="inv-title" class="lgs-panel-h">Invite a tester</h2>
+${sm.placesUsed >= st.maxTesters ? `<p class="error" role="alert">The beta is full: all ${esc(st.maxTesters)} places are taken by testers and pending invitations. Revoke someone or raise the maximum in Beta settings to invite more.</p>` : ''}
 <form method="post" action="/planning-desk/testers/invite" class="stack lgs-invite-form">
   <label>Nickname or first name<input name="nickname" required maxlength="40" autocomplete="off"></label>
   <label>Email<input name="email" type="email" required maxlength="254" autocomplete="off"></label>
   <button class="ui-btn ui-btn-primary" type="submit">Create invitation link</button>
 </form>
-<p class="ui-tiny ui-muted">No email is sent. You get a one-time link to copy and send yourself. Links expire after 7 days.</p></section>
-<section aria-labelledby="tst-title"><h2 id="tst-title" class="lgs-panel-h">Testers</h2><ul class="lgs-testers">${testers}</ul></section>
-<section class="lgs-panel" aria-labelledby="open-title"><h2 id="open-title" class="lgs-panel-h">Invitations not used yet</h2>${invites}</section>
+<p class="ui-tiny ui-muted">No email is sent. You get a one-time link to copy and send yourself. It works only for this email and expires after 7 days. One pending invitation per email.</p></section>
+<section aria-labelledby="tst-title"><h2 id="tst-title" class="lgs-panel-h">Testers</h2>${table}</section>
+<section class="lgs-panel" aria-labelledby="open-title"><h2 id="open-title" class="lgs-panel-h">Invitations</h2>${invites}</section>
 <section class="lgs-panel" aria-labelledby="set-title"><h2 id="set-title" class="lgs-panel-h">Beta settings</h2>
 <form method="post" action="/planning-desk/testers/settings" class="stack">
   <label>Free trips per tester<input name="tripLimit" type="number" min="0" max="100" required value="${esc(st.tripLimit)}"></label>
@@ -322,7 +343,7 @@ ${tile('Sign-up', st.inviteOnly ? 'Invite only' : 'Open to anyone', st.inviteOnl
   <label><input type="checkbox" name="inviteOnly" value="on"${st.inviteOnly ? ' checked' : ''}> Invite only (recommended for the private beta)</label>
   <button class="ui-btn ui-btn-ocean" type="submit">Save settings</button>
 </form></section>
-${dataNote('Shows counts and dates only. No passwords, invitation links or conversations are stored or shown here. Your own owner account is never limited.')}`;
+${dataNote('Counted from stored records only. Activity is limited to sign-up, trips, saves, feedback, resets and access changes: no page tracking, no keystrokes, no conversations, no passwords or invitation links. Your own owner account is never limited.')}`;
 }
 
 /** The page an invited tester opens from their link. */
@@ -331,7 +352,7 @@ function betaJoinPage({ state, invite = null, error = null, signedInEmail = null
     invalid: ['This invitation link does not work', 'Please check you copied the whole link, or ask the person who invited you for a new one.'],
     used: ['This invitation has already been used', 'Each link works once. If it was you, just sign in. Otherwise ask for a new link.'],
     expired: ['This invitation has expired', 'Links work for 7 days. Ask the person who invited you for a new one.'],
-    cancelled: ['This invitation was replaced', 'A newer link was made for you. Please use that one, or ask for a new one.'],
+    revoked: ['This invitation is no longer valid', 'It was revoked or replaced by a newer link. Please use the newest link you were sent, or ask for a new one.'],
   };
   let body;
   if (state !== 'ok') {

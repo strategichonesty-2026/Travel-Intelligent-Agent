@@ -122,7 +122,16 @@ router.post('/planning-desk/testers/settings', requireOwner, requireSameOrigin, 
 });
 
 router.post('/planning-desk/testers/invites/:id/cancel', requireOwner, requireSameOrigin, (req, res) => {
-  testersBack(res, beta.cancelInvite(req.params.id).ok ? 'Invitation link cancelled.' : 'That invitation could not be cancelled.');
+  testersBack(res, beta.cancelInvite(req.params.id).ok ? 'Invitation revoked. The link no longer works.' : 'That invitation could not be revoked.');
+});
+
+// Revoke an unused (pending or expired) invitation and show a replacement link once.
+router.post('/planning-desk/testers/invites/:id/replace', requireOwner, requireSameOrigin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const r = beta.replaceInvite(req.params.id);
+  const data = beta.overview();
+  if (!r.ok) return res.status(400).send(views.deskPage('testers', { ...data, error: r.error }));
+  return res.send(views.deskPage('testers', { ...data, created: { nickname: r.invite.nickname, email: r.invite.email, expiresAt: r.invite.expiresAt, link: beta.linkFor(r.token, originOf(req)), replaced: true } }));
 });
 
 router.post('/planning-desk/testers/:userId/:action', requireOwner, requireSameOrigin, (req, res, next) => {
