@@ -313,8 +313,10 @@ pages.post('/trips/:id/save', requireSameOrigin, (req, res) => {
   const plan = planFor(req.user);
   const savedCount = accounts.listTrips(req.ownerKey, { savedOnly: true, limit: 10000 }).length;
   if (!trip.saved && !limitsPaused() && savedCount >= plan.savedTrips) return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent(`Your plan allows ${plan.savedTrips} saved trips.`)}`);
+  const firstSave = !trip.saved;
   trip.saved = true;
   accounts.saveTrip(trip);
+  if (firstSave) beta.recordEvent(req.user.id, 'trip_saved');
   return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Your trip is saved. Find it any time in My Trips.')}`);
 });
 
@@ -521,6 +523,7 @@ pages.post('/account/feedback', requireSameOrigin, (req, res) => {
   const message = String(req.body?.message || '').trim();
   if (!message && !req.body?.rating) return res.redirect(303, `/advisor/account?data=${encodeURIComponent('Please write a few words or pick a rating.')}#beta`);
   accounts.addFeedback({ userId: req.user.id, tripId: null, rating: req.body?.rating, message });
+  beta.recordEvent(req.user.id, 'feedback');
   return res.redirect(303, `/advisor/account?data=${encodeURIComponent('Thank you. Your feedback was sent to the site owner.')}#beta`);
 });
 
@@ -565,6 +568,7 @@ pages.post('/trips/:id/feedback', requireSameOrigin, (req, res) => {
   const trip = loadTripFor(req, res);
   if (!trip) return;
   accounts.addFeedback({ userId: req.user?.id, tripId: trip.id, rating: req.body?.rating, message: req.body?.message });
+  if (req.user) beta.recordEvent(req.user.id, 'feedback');
   return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Thank you for the feedback.')}`);
 });
 
