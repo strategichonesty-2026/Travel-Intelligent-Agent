@@ -23,11 +23,12 @@ const STATUS = {
 };
 
 const STATUS_LABEL = {
-  VERIFIED_LIVE: 'Verified live',
-  ADVERTISED: 'Advertised',
-  ESTIMATED: 'Estimated',
-  UNVERIFIED: 'Unverified',
-  UNAVAILABLE: 'Unavailable',
+  // Test 5.1 (2026-12-03): plain words for customers; the status codes stay the same.
+  VERIFIED_LIVE: 'Live price',
+  ADVERTISED: 'Advertised price',
+  ESTIMATED: 'Our estimate',
+  UNVERIFIED: 'Price not confirmed',
+  UNAVAILABLE: 'Not available',
 };
 
 // Higher = more trustworthy. Used to compute the weakest link of a total.

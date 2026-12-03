@@ -59,6 +59,7 @@ function assemble(profile, rawResearch, { priceSensitive = false, quotes = [] } 
       quoteTargets: targetsFor(r.option),
       advisories: r.advisories,
       documents: r.documents,
+      regions: r.option.regions || [],
       highlights: r.option.highlights,
       limitations: r.option.limitations,
       included: r.option.included,

@@ -462,8 +462,8 @@ test('[REQ-16][TC-REQ16-014] proposals through the real pages: owner only, never
     const shared = await (await fetch(`${base}/advisor/s/${token}`)).text();
     recordActual(t, { addStatus: add.status, redirect: decodeURIComponent(add.headers.get('location')), pageHasComparison: page.includes('Travel advisor proposals vs TIA research'), pageHasCosts: page.includes('Costs TIA adds'), strangerStatus: stranger.status, sharedHasProposal: shared.includes('Breeze balcony Jan 11') || shared.includes('secret note') });
     assert.match(decodeURIComponent(add.headers.get('location')), /Proposal saved and compared/);
-    assert.match(page, /Travel advisor proposals vs TIA research/);
-    assert.match(page, /Costs TIA adds/);
+    assert.match(page, /Travel advisor proposals vs our research/);
+    assert.match(page, /Costs we add/);
     assert.match(page, /Refundable until Oct 12/);
     assert.match(page, /Linda \(travel agent\)/);
     assert.equal(stranger.status, 404);

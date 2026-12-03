@@ -71,7 +71,7 @@ test('[REQ-08][TC-REQ08-002] recommendation explains why it wins and its comprom
   recordActual(t, { text });
   assert.match(text, /My recommendation is /);
   assert.match(text, /Trade-offs:/);
-  assert.match(text, /runner-up/i);
+  assert.match(text, /next best/i);
   assert.match(text, /\$[\d,]+/);
 });
 

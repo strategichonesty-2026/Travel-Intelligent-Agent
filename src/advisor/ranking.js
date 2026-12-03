@@ -167,7 +167,7 @@ function explain(winner, runnerUp, r, profile) {
   if (r.dates.dateFit === false) compromises.push('no sailing or stay fits your exact window');
   for (const l of r.option.limitations || []) if (compromises.length < 5) compromises.push(l.charAt(0).toLowerCase() + l.slice(1));
   if (compromises.length) parts.push(`Trade-offs: ${compromises.join('; ')}.`);
-  if (runnerUp) parts.push(`The runner-up is ${runnerUp.name} (score ${runnerUp.score}).`);
+  if (runnerUp) parts.push(`The next best is ${runnerUp.name} (matches your preferences ${runnerUp.score} out of 100).`);
   return parts.join(' ');
 }
 
@@ -234,8 +234,8 @@ function rank(researchResults, profile, opts = {}) {
       text: topPriced
         ? explain(top.s, runnerUp, top.r, profile)
         : over(top)
-          ? `No fully priced option fits your ${money(top.s.cost.budget, top.s.cost.currency)} budget, so there is no best overall choice. The closest is ${top.r.option.shortName} at about ${money(top.s.cost.total, top.s.cost.currency)}, ${money(top.s.cost.total - top.s.cost.budget, top.s.cost.currency)} over. See the ways to stay within budget, or tell me if the budget can stretch.`
-          : `No option has its main price yet, so there is no best overall choice. ${top.r.option.shortName} matches your request most closely, but its ${top.s.cost.headline.text.toLowerCase()}. Add a quote or check the provider before comparing costs.`,
+          ? `Nothing we priced fits your ${money(top.s.cost.budget, top.s.cost.currency)} budget yet, so there is no best overall choice. The closest is ${top.r.option.shortName} at about ${money(top.s.cost.total, top.s.cost.currency)}, about ${money(top.s.cost.total - top.s.cost.budget, top.s.cost.currency)} above your budget. You can look at ways to spend less, or tell us if the budget can stretch.`
+          : `None of the options has its main price yet, so there is no best overall choice. ${top.r.option.shortName} matches your request most closely, but ${top.s.cost.headline.text.charAt(0).toLowerCase()}${top.s.cost.headline.text.slice(1)} Add a quote or check the provider before comparing costs.`,
       score: top.s.score,
       complete: topPriced,
       withinBudget: topPriced && top.s.cost.budget != null,

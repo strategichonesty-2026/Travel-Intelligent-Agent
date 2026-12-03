@@ -188,7 +188,7 @@ function pickForm(report, picks) {
 function tripsComparePage({ user, rows, layout }) {
   const row = (label, fn) => `<tr><th scope="row">${esc(label)}</th>${rows.map((r) => `<td>${fn(r)}</td>`).join('')}</tr>`;
   const body = rows.length < 2 ? '<main class="narrow"><h1>Compare saved trips</h1><p>Tick at least two trips on <a href="/advisor/trips">My Trips</a>.</p></main>' : `<main class="narrow wide"><h1>Compare saved trips</h1>
-  <p class="small muted">Each column shows the option you chose, else your first shortlisted option, else TIA's recommendation for that trip.</p>
+  <p class="small muted">Each column shows the option you chose, else your first shortlisted option, else our recommendation for that trip.</p>
   <div class="table-wrap"><table class="simple compare trips-compare"><thead><tr><th></th>${rows.map((r) => `<th scope="col"><a href="/advisor/trips/${esc(r.id)}">${esc(r.title)}</a></th>`).join('')}</tr></thead><tbody>
   ${row('Stage', (r) => esc(STAGES[r.stage] || r.stage))}
   ${row('Based on', (r) => esc(r.basis))}

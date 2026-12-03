@@ -196,8 +196,8 @@ test('[REQ-18][TC-REQ18-006] a missing hotel price prevents claiming a complete 
   assert.equal(item.cost.coreMissing, true);
   assert.equal(item.cost.complete, false);
   assert.equal(item.cost.headline.state, 'unknown');
-  assert.match(item.cost.headline.text, /Hotel not priced — total vacation cost unknown/);
-  assert.match(html, /total vacation cost unknown/);
+  assert.equal(item.cost.headline.text, 'We still need the hotel price to calculate the full cost.');
+  assert.match(html, /We still need the hotel price to calculate the full cost/);
   assert.match(html, /Known so far/);
 });
 

@@ -134,8 +134,8 @@ function parseQuoteText(raw) {
   if (!startDate) missing.push(type === 'cruise' ? 'Sailing date' : 'Travel dates');
   if (type === 'cruise' && unmentioned('port_taxes', 'taxes')) missing.push('Whether taxes and port fees are included');
   if (type === 'cruise' && unmentioned('service_charge', 'gratuities')) missing.push('Whether gratuities are included');
-  if (unmentioned('flights', 'flights')) missing.push('Flights (not mentioned, so TIA adds an estimate)');
-  if (unmentioned('transfers', 'transfers')) missing.push('Transfers (not mentioned, so TIA adds an estimate)');
+  if (unmentioned('flights', 'flights')) missing.push('Flights (not mentioned, so we add an estimate)');
+  if (unmentioned('transfers', 'transfers')) missing.push('Transfers (not mentioned, so we add an estimate)');
   if (!cancellation) missing.push('Cancellation terms');
   if (!deposit) missing.push('Deposit');
 

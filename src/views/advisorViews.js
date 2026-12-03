@@ -52,6 +52,21 @@ function money(n, currency = 'USD') {
   return `${sign}${currency === 'USD' ? '$' : `${esc(currency)} `}${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 }
 
+/** A unit price with its cents when it has any ($18.50, never a rounded $19). */
+function unitMoney(n, currency = 'USD') {
+  if (n == null || !Number.isFinite(n)) return '—';
+  const { exactMoney } = require('../advisor/costCalculator');
+  return esc(exactMoney(n, currency));
+}
+
+/** How a line is counted: exactly the calculation used for its total (Test 5.1 fix). */
+function calcHtml(l, currency = 'USD') {
+  if (l.calc) return esc(l.calc);
+  if (l.unitAmount == null) return esc(l.quantityNote || '');
+  // Reports saved before the fix have no calc text: rebuild it from the same numbers.
+  return `${unitMoney(l.unitAmount, currency)} ${esc((l.basis || '').replace(/_/g, ' '))} × ${esc(l.multiplier)}${l.total != null ? ` = ${unitMoney(l.total, currency)}` : ''}`;
+}
+
 function statusBadge(status, { stale = false, customer = false } = {}) {
   // A price the customer entered or pasted is CUSTOMER_PROVIDED: unverified until they confirm it.
   const label = customer ? `Customer-provided · ${status === 'UNVERIFIED' ? 'unverified' : 'confirmed by you'}` : (STATUS_LABEL[status] || 'Unverified');
@@ -80,7 +95,7 @@ function layout({ title, body, user, active = '', bodyClass = '' }) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)} · Travel Intelligence Agent</title>
+<title>${esc(title)} · Let's Go Somewhere</title>
 <meta name="description" content="Your personal AI travel advisor. Tell us what vacation you want, and we research destinations, flights, cruises, resorts and hotels, calculate the complete cost, and recommend the best option.">
 ${shell.headAssets()}
 <link rel="stylesheet" href="/advisor/assets/advisor.css">
@@ -198,7 +213,7 @@ function optionCard(o, report, { featured = false } = {}) {
         <p class="muted">${o.dates.start ? `${esc(o.dates.start)} → ${esc(o.dates.end)} · ${esc(o.dates.nights)} nights` : 'Dates to be chosen'}${o.type === 'cruise' ? ' · Miami/Galveston departure'.replace('Miami/Galveston', o.portsOfCall.length || o.id.includes('msc') ? 'Miami' : 'Galveston') : ''}</p>
         ${o.dates.dateFit === false ? `<p class="warn">${esc(o.dates.note)}</p>` : o.dates.note ? `<p class="muted small">${esc(o.dates.note)}</p>` : ''}
       </div>
-      <div class="score" title="Match score out of 100"><strong>${esc(o.score)}</strong><span>match</span></div>
+      <div class="score" title="How well this matches your preferences, out of 100. Not a customer rating."><strong>${esc(o.score)}</strong><span>fits you</span></div>
     </div>
     <div class="price-block">
       <div><span class="muted small">${esc(acc?.label || '')}</span>
@@ -277,7 +292,7 @@ function staysPanel(report) {
     const line = a.cost.lines.find((l) => l.key === 'accommodation');
     const rec = o.accommodation.find((x) => x.id === o.recommendedAccommodationId);
     const diff = line?.total != null && rec.cost.lines.find((l) => l.key === 'accommodation')?.total != null ? a.cost.total - rec.cost.total : null;
-    return `<tr class="${a.id === o.recommendedAccommodationId ? 'rec' : ''}"><td>${esc(a.label)}${a.tags.includes('balcony') ? ' <span class="pill soft">balcony</span>' : ''}${a.tags.includes('ocean_view') ? ' <span class="pill soft">ocean view</span>' : ''}</td><td>${line?.unitAmount != null ? `${money(line.unitAmount)} ${esc((line.basis || '').replace(/_/g, ' '))}` : '—'}</td><td>${statusBadge(line?.status, { stale: line?.evidence?.stale })}</td><td>${totalHtml(a.cost, { badge: false })}</td><td>${a.id === o.recommendedAccommodationId ? 'recommended' : diff == null ? '—' : `${diff >= 0 ? '+' : ''}${money(diff)}`}</td></tr>`;
+    return `<tr class="${a.id === o.recommendedAccommodationId ? 'rec' : ''}"><td>${esc(a.label)}${a.tags.includes('balcony') ? ' <span class="pill soft">balcony</span>' : ''}${a.tags.includes('ocean_view') ? ' <span class="pill soft">ocean view</span>' : ''}</td><td>${line?.unitAmount != null ? `${unitMoney(line.unitAmount)} ${esc((line.basis || '').replace(/_/g, ' '))}` : '—'}</td><td>${statusBadge(line?.status, { stale: line?.evidence?.stale })}</td><td>${totalHtml(a.cost, { badge: false })}</td><td>${a.id === o.recommendedAccommodationId ? 'recommended' : diff == null ? '—' : `${diff >= 0 ? '+' : ''}${money(diff)}`}</td></tr>`;
   }).join('')}
   </tbody></table></div>
   ${o.accommodation.map((a) => a.cost.lines.find((l) => l.key === 'accommodation')?.note).filter(Boolean).slice(0, 1).map((n) => `<p class="muted small">${esc(n)}</p>`).join('')}
@@ -323,7 +338,7 @@ function budgetPanel(report) {
     <div class="cost-split"><span><b>Known</b> (verified or advertised): ${money(c.knownTotal)}</span> <span><b>Estimated</b>: ${money(c.estimatedTotal)}</span> <span><b>Missing</b>: ${c.missing.length ? `<span class="warn">${esc(c.missing.map((m) => m.label).join(', '))}</span>` : 'nothing'}</span></div>
     <div class="status-split">${Object.entries(c.byStatus).map(([s, v]) => `<span>${statusBadge(s)} ${money(v)}</span>`).join(' ')}</div>
     <div class="table-wrap"><table class="simple lines"><thead><tr><th>Item</th><th>How it's counted</th><th>Status</th><th class="num">Amount</th></tr></thead><tbody>
-    ${c.lines.map((l) => `<tr><td>${esc(l.label)}${l.discrepancy ? `<br><span class="warn small">${esc(l.discrepancy.note)}</span>` : ''}${l.note ? `<br><span class="muted small">${esc(l.note)}</span>` : ''}${l.evidence?.sourceUrl && safeHref(l.evidence.sourceUrl) ? ` <a class="small" href="${safeHref(l.evidence.sourceUrl)}" target="_blank" rel="noopener">source</a>${l.evidence.partnerLink ? ' <a class="small muted" href="#affiliate-disclosure">(partner link)</a>' : ''}` : ''}</td><td class="small">${l.unitAmount != null ? `${money(l.unitAmount)} ${esc((l.basis || '').replace(/_/g, ' '))} × ${esc(l.multiplier)}` : esc(l.quantityNote || '')}</td><td>${statusBadge(l.status, { stale: l.evidence?.stale, customer: Boolean(l.evidence?.customerProvided) })}</td><td class="num">${l.total == null ? '<span class="warn">not priced</span>' : money(l.total)}</td></tr>`).join('')}
+    ${c.lines.map((l) => `<tr><td>${esc(l.label)}${l.discrepancy ? `<br><span class="warn small">${esc(l.discrepancy.note)}</span>` : ''}${l.note ? `<br><span class="muted small">${esc(l.note)}</span>` : ''}${l.evidence?.sourceUrl && safeHref(l.evidence.sourceUrl) ? ` <a class="small" href="${safeHref(l.evidence.sourceUrl)}" target="_blank" rel="noopener">source</a>${l.evidence.partnerLink ? ' <a class="small muted" href="#affiliate-disclosure">(partner link)</a>' : ''}` : ''}</td><td class="small">${calcHtml(l, c.currency)}</td><td>${statusBadge(l.status, { stale: l.evidence?.stale, customer: Boolean(l.evidence?.customerProvided) })}</td><td class="num">${l.total == null ? '<span class="warn">not priced</span>' : money(l.total)}</td></tr>`).join('')}
     </tbody></table></div>
     ${c.range ? `<p class="small"><b>Potential total:</b> ${c.range.high == null ? `at least ${money(c.range.low)}; the top of the range is unknown until every item has a price` : `${money(c.range.low)} to ${money(c.range.high)} (the higher figure adds every optional extra below)`}.</p>` : ''}
     <h4>Optional</h4><ul class="small">${c.optionalLines.map((l) => `<li>${esc(l.label)}: ${l.total == null ? 'not priced' : money(l.total)} ${statusBadge(l.status, { stale: l.evidence?.stale })} — <span class="muted">${esc(l.note || '')}</span>${l.evidence?.sourceUrl && safeHref(l.evidence.sourceUrl) ? ` <a href="${safeHref(l.evidence.sourceUrl)}" target="_blank" rel="noopener">source</a>` : ''}</li>`).join('')}</ul>
@@ -367,20 +382,20 @@ function pastedFound(f) {
 
 /** Travel advisor proposals next to TIA's own research (Phase 1). */
 function proposalComparison(view) {
-  if (!view || !view.rows.length) return '<p class="small">No travel advisor proposals yet. Add one below to compare it with TIA\'s research.</p>';
+  if (!view || !view.rows.length) return '<p class="small">No travel advisor proposals yet. Add one below to compare it with our research.</p>';
   const cols = [];
   for (const r of view.rows) {
     cols.push({ head: `${esc(r.proposal.title)}<br><span class="small muted">Proposal from ${esc(r.proposal.provider)}, quoted ${esc(r.proposal.quotedOn)}</span>`, r, sm: r.summary, kind: 'proposal' });
-    if (r.sameTrip) cols.push({ head: `TIA research: ${esc(r.sameTrip.name)}`, sm: r.sameTrip.summary, kind: 'tia' });
+    if (r.sameTrip) cols.push({ head: `Our research: ${esc(r.sameTrip.name)}`, sm: r.sameTrip.summary, kind: 'tia' });
   }
-  if (view.recommended && !cols.some((c) => c.kind === 'tia' && c.head.includes(esc(view.recommended.name)))) cols.push({ head: `TIA recommended: ${esc(view.recommended.name)}`, sm: view.recommended.summary, kind: 'tia' });
+  if (view.recommended && !cols.some((c) => c.kind === 'tia' && c.head.includes(esc(view.recommended.name)))) cols.push({ head: `We recommended: ${esc(view.recommended.name)}`, sm: view.recommended.summary, kind: 'tia' });
   const row = (label, fn) => `<tr><th scope="row">${label}</th>${cols.map((c) => `<td>${fn(c)}</td>`).join('')}</tr>`;
   return `<div class="table-wrap"><table class="simple compare-quotes"><thead><tr><th></th>${cols.map((c) => `<th scope="col">${c.head}</th>`).join('')}</tr></thead><tbody>
   ${row('Main price', (c) => (c.kind === 'proposal' ? `${money(c.r.proposal.amount, c.r.proposal.currency)} ${c.r.proposal.basis === 'per_person' ? 'per person' : 'total'} ${statusBadge(c.r.proposal.confirmed ? 'ADVERTISED' : 'UNVERIFIED', { customer: true })}` : '<span class="muted">see Budget tab</span>'))}
   ${row('Read from the pasted quote', (c) => (c.kind === 'proposal' && c.r.proposal.pasted?.found ? pastedFound(c.r.proposal.pasted.found) : '—'))}
   ${row('Missing from the quote', (c) => (c.kind === 'proposal' && c.r.proposal.pasted ? (c.r.proposal.pasted.missing.length ? `<ul class="small warn">${c.r.proposal.pasted.missing.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : 'nothing') : '—'))}
   ${row('Included in the package', (c) => (c.kind === 'proposal' ? (c.r.proposal.includes.length ? esc(c.r.proposal.includes.map((k) => INCLUDE_LABELS[k] || k).join(', ')) : '<span class="muted">nothing extra stated</span>') : esc(c.sm.includedByPackage.join(', ') || '—')))}
-  ${row('Costs TIA adds', (c) => addedList(c.sm))}
+  ${row('Costs we add', (c) => addedList(c.sm))}
   ${row('Still needs a price', (c) => (c.sm.missing.length ? `<span class="warn">${esc(c.sm.missing.map((m) => m.label).join(', '))}</span>` : 'nothing'))}
   ${row('Price status of the total', (c) => statusBadge(c.sm.status))}
   ${row('Cancellation', (c) => (c.kind === 'proposal' ? (c.r.proposal.cancellation ? esc(c.r.proposal.cancellation) : '<span class="warn">Not stated</span>') : '<span class="muted">check the provider\'s terms</span>'))}
@@ -397,10 +412,10 @@ function proposalForm(report, tripId) {
   const today = new Date().toISOString().slice(0, 10);
   return `<details><summary>Add a travel advisor proposal</summary>
   <form method="post" action="/advisor/trips/${esc(tripId)}/proposals" class="stack quote-form">
-    <label>Paste the quote (optional) <textarea name="pasted" rows="6" maxlength="6000" placeholder="Paste the email or text from your travel advisor. TIA reads the price, cabin or room, dates, taxes, gratuities, flights, transfers, what is included and the cancellation terms. Fill in only what it cannot read."></textarea></label>
+    <label>Paste the quote (optional) <textarea name="pasted" rows="6" maxlength="6000" placeholder="Paste the email or text from your travel advisor. We read the price, cabin or room, dates, taxes, gratuities, flights, transfers, what is included and the cancellation terms. Fill in only what it cannot read."></textarea></label>
     <label>Short name <input name="title" maxlength="120" placeholder="Carnival Breeze balcony, Jan 11"></label>
     <label>Who made it <input name="provider" required maxlength="80" placeholder="Linda (travel agent)"></label>
-    <label>Matches this TIA option <select name="basedOn"><option value="auto">Work it out from the pasted quote</option>${report.options.map((o) => `<option value="${esc(o.id)}">${esc(o.shortName)}</option>`).join('')}<option value="other">Something else</option></select></label>
+    <label>Matches this option <select name="basedOn"><option value="auto">Work it out from the pasted quote</option>${report.options.map((o) => `<option value="${esc(o.id)}">${esc(o.shortName)}</option>`).join('')}<option value="other">Something else</option></select></label>
     <label>If something else: kind of trip <select name="type"><option value="cruise">Cruise</option><option value="all_inclusive_resort">All-inclusive resort</option><option value="beach_hotel">Hotel stay</option></select></label>
     <label>If something else: airport you fly to <input name="arrivalAirport" maxlength="3" placeholder="MIA"></label>
     <label>Nights <input name="nights" inputmode="numeric" maxlength="2" placeholder="5"></label>
@@ -422,8 +437,8 @@ function proposalForm(report, tripId) {
 
 function advisorQuotesPanel(report, trip, view) {
   const list = trip.proposals || [];
-  return `<section class="panel-block" id="proposals"><h3>Travel advisor proposals vs TIA research</h3>
-  <p class="small muted">Enter a whole package a travel advisor offered you. TIA adds what it leaves out (flights, transfers, gratuities, taxes and more), shows what still has no price, and compares the total with its own research. Only you can see this.</p>
+  return `<section class="panel-block" id="proposals"><h3>Travel advisor proposals vs our research</h3>
+  <p class="small muted">Enter a whole package a travel advisor offered you. We add what it leaves out (flights, transfers, gratuities, taxes and more), shows what still has no price, and compares the total with its own research. Only you can see this.</p>
   ${proposalComparison(view)}
   ${list.length ? `<ul class="small">${list.map((p, i) => `<li>${esc(p.title)} from ${esc(p.provider)}${p.note ? ` <span class="muted">— ${esc(p.note)}</span>` : ''}${p.sourceUrl && safeHref(p.sourceUrl) ? ` <a href="${safeHref(p.sourceUrl)}" target="_blank" rel="noopener">link</a>` : ''} <form method="post" action="/advisor/trips/${esc(trip.id)}/proposals/${i}/delete" class="inline"><button type="submit" class="btn-outline">Remove</button></form></li>`).join('')}</ul>` : ''}
   ${proposalForm(report, trip.id)}
@@ -554,7 +569,7 @@ function choicesAtGlance(report) {
     return `<span class="pos">${money(f.remaining, c.currency)} left${f.state === 'within_so_far' ? ' (so far)' : ''}</span>`;
   };
   return `<section class="glance"><h2 class="section-title">Your choices at a glance</h2>
-  <div class="table-wrap"><table class="simple glance-table"><thead><tr><th>Option</th><th>Nights</th><th>Total for everyone</th><th>Per person</th><th>Against your budget</th><th>TIA match<br><span class="small muted">(not a customer rating)</span></th></tr></thead><tbody>
+  <div class="table-wrap"><table class="simple glance-table"><thead><tr><th>Option</th><th>Nights</th><th>Total for everyone</th><th>Per person</th><th>Against your budget</th><th>How well this matches your preferences<br><span class="small muted">(out of 100; not a customer rating)</span></th></tr></thead><tbody>
   ${report.options.map((o) => `<tr><th scope="row"><a href="#card-${esc(o.id)}">${esc(o.shortName)}</a><br><span class="small muted">${esc(TYPE_NAME[o.type] || o.type)}</span>${o.badges.length ? `<br>${o.badges.map((b) => `<span class="pill">${esc(b)}</span>`).join(' ')}` : ''}</th><td>${esc(o.dates?.nights ?? '—')}${o.dates?.nights ? ` <span class="small muted">(${esc(o.dates.nights + 1)} days)</span>` : ''}</td><td>${totalHtml(o.cost)}</td><td>${o.cost.headline?.state === 'unknown' ? '<span class="muted">unknown</span>' : `${o.cost.totalLabel === 'at least' ? 'at least ' : ''}${money(o.cost.perPerson, o.cost.currency)}`}</td><td>${fitCell(o.cost)}</td><td>${esc(o.score)}</td></tr>`).join('')}
   </tbody></table></div>
   ${!report.options.some((o) => o.type === 'cruise') && (report.cruiseNote) ? `<p class="small">${esc(report.cruiseNote)}</p>` : ''}
@@ -588,18 +603,6 @@ function understoodBox(report) {
   <p class="small muted">Not right? Answer below, use "Ask your advisor", or change anything in My Trip. Your earlier answers are kept.</p></section>`;
 }
 
-/** The one question worth asking next, with quick answers and a skip (Personal assistant release). */
-function nextQuestionBox(trip, report) {
-  const { nextQuestion } = require('../advisor/nextQuestion');
-  const q = nextQuestion(trip.profile || report.profile || {}, report);
-  if (!q) return '';
-  const action = `/advisor/trips/${esc(trip.id)}/messages`;
-  return `<section class="next-question" aria-labelledby="nq-title"><h2 id="nq-title" class="section-title">One question</h2><p><strong>${esc(q.question)}</strong></p><p class="small muted">${esc(q.why)}</p>
-  <div class="nq-answers">${q.answers.map((a) => `<form method="post" action="${action}?tab=overview&from=question"><input type="hidden" name="message" value="${esc(a)}"><button class="btn-outline" type="submit">${esc(a)}</button></form>`).join('')}
-  <form method="post" action="${action}?tab=overview&from=question"><input type="hidden" name="message" value="${esc(q.skip)}"><button class="btn-link" type="submit">Skip</button></form></div>
-  <form class="nq-free" method="post" action="${action}?tab=overview&from=question"><label for="nq-input" class="sr-only">Your answer</label><input id="nq-input" name="message" maxlength="500" placeholder="Or type your answer in your own words"><button type="submit" class="btn-primary">Answer</button></form></section>`;
-}
-
 /** Choices, not sales pitches: stay within budget, optional upgrades, keep the plan, brands, ratings. */
 function choicesDetails(report) {
   const c = report.choices;
@@ -620,11 +623,109 @@ function choicesDetails(report) {
     <ul class="small">${c.keep.mustPay.map((l) => `<li>${esc(l.label)}: ${money(l.total, cur)} ${statusBadge(l.status)}</li>`).join('')}</ul>
     ${c.keep.unverified.length ? `<p class="small">Still to confirm: ${esc(c.keep.unverified.map((l) => `${l.label} (${l.status.toLowerCase().replace('_', ' ')})`).join('; '))}.</p>` : ''}</details>`);
   }
-  if (c.brands?.length) {
-    parts.push(`<details class="more-options" open><summary>Cruise lines you asked about</summary><ul>${c.brands.map((b) => `<li class="brand-${esc(b.state)}">${esc(b.text)}</li>`).join('')}</ul></details>`);
-  }
+  // Cruise lines asked about are shown on the first screen (Test 5.1).
   if (c.ratings?.asked) parts.push(`<p class="small ratings-note">${esc(c.ratings.text)}</p>`);
   return parts.join('\n');
+}
+
+/* ---------- Simple first screen (Test 5.1 refinement, 2026-12-03) ---------- */
+
+const FRIENDLY_STATUS = { VERIFIED_LIVE: 'Live price', ADVERTISED: 'Advertised price', ESTIMATED: 'Our estimate', UNVERIFIED: 'Price not confirmed', UNAVAILABLE: 'Not available' };
+
+/** "View price details": every line, exactly how it was counted, and the missing ones. */
+function priceDetails(o) {
+  const c = o.cost;
+  const cur = c.currency;
+  return `<div class="table-wrap"><table class="simple lines"><thead><tr><th>Item</th><th>How it is counted</th><th>Price</th><th class="num">Amount</th></tr></thead><tbody>
+  ${c.lines.map((l) => `<tr><td>${esc(l.label)}</td><td class="small">${l.included ? 'Included' : calcHtml(l, cur)}</td><td>${statusBadge(l.status, { stale: l.evidence?.stale, customer: Boolean(l.evidence?.customerProvided) })}</td><td class="num">${l.total == null ? '<span class="warn">Price needed</span>' : unitMoney(l.total, cur)}</td></tr>`).join('')}
+  <tr class="total-row"><th scope="row" colspan="3">${c.missing.length ? 'Total so far (not the full cost yet)' : 'Total'}</th><td class="num"><strong>${unitMoney(c.total, cur)}</strong></td></tr>
+  </tbody></table></div>
+  ${c.missing.length ? `<p class="warn small">${esc(c.headline.state === 'unknown' ? c.headline.text : `Still needs a price: ${c.missing.map((m) => m.label).join(', ')}.`)}</p>` : ''}
+  <p class="small"><a href="?tab=budget#budget-${esc(o.id)}" data-tab-link="budget">Full budget, with optional extras</a></p>`;
+}
+
+/** "Where did these prices come from?": who said it, how sure we are, and when we checked. */
+function priceSources(o) {
+  const rows = o.cost.lines.filter((l) => l.evidence && (l.evidence.provider || l.evidence.sourceUrl));
+  const seen = new Set();
+  const items = rows.filter((l) => { const k = `${l.evidence.provider}|${l.evidence.sourceUrl}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  return `<ul class="small">${items.map((l) => `<li><b>${esc(l.label)}</b>: ${esc(FRIENDLY_STATUS[l.status] || l.status)} from ${esc(l.evidence.planningAllowance ? 'our planning figures (not a quote)' : l.evidence.provider || 'an unknown source')}${l.evidence.observedAt ? `, checked ${esc(String(l.evidence.observedAt).slice(0, 10))}` : ''}${l.evidence.stale ? ' (needs a fresh check)' : ''}${safeHref(l.evidence.sourceUrl) ? ` <a href="${safeHref(l.evidence.sourceUrl)}" target="_blank" rel="noopener">source</a>` : ''}</li>`).join('')}</ul>
+  <p class="small muted">"Our estimate" is a planning figure, not a quote. No price here is a live booking price unless it says "Live price". All sources are on the <a href="?tab=sources" data-tab-link="sources">Research &amp; Sources</a> tab.</p>`;
+}
+
+function whyThisOption(o, x, report) {
+  const isRec = report.recommendation?.optionId === o.id;
+  return `${x.reasons.length ? `<ul class="small">${x.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+  ${isRec && report.recommendation?.text ? `<p class="small">${esc(report.recommendation.text)}</p>` : ''}
+  <p class="small">How well this matches your preferences: <b>${esc(o.score)} out of 100</b>. <span class="muted">This is our own measure of how well it fits what you asked for. It is not a customer rating.</span></p>
+  ${(o.limitations || []).length ? `<p class="small"><b>Things to know:</b> ${esc(o.limitations.join('; '))}.</p>` : ''}
+  <p class="small muted">Nothing is ranked by commission.</p>`;
+}
+
+function notIncludedList(o) {
+  const c = o.cost;
+  const missing = c.missing.map((m) => `${m.label} (price not found yet)`);
+  const optional = (c.optionalLines || []).filter((l) => !l.included).map((l) => `${l.label} (optional${l.total != null ? `, about ${money(l.total, c.currency)}` : ''})`);
+  const excluded = (o.excluded || []).filter((e) => !c.lines.some((l) => l.label.toLowerCase().includes(e.toLowerCase().split(' (')[0])));
+  return `${missing.length ? `<p class="small"><b>Still needs a price:</b> ${esc(missing.join('; '))}.</p>` : ''}
+  ${excluded.length ? `<p class="small"><b>Not included in the ${o.type === 'cruise' ? 'cruise fare' : 'room price'}</b> (we added our own figure where we could): ${esc(excluded.join(', '))}.</p>` : ''}
+  <p class="small"><b>Not in the total unless you add them:</b> ${esc(optional.join('; ') || 'nothing')}.</p>`;
+}
+
+function simpleOptionCard(x, report) {
+  const o = report.options.find((y) => y.id === x.id);
+  const t = x.total;
+  return `<article class="simple-option fit-${esc(x.fit.state)}" id="simple-${esc(o.id)}">
+    ${x.label ? `<p class="simple-label">${esc(x.label)}</p>` : ''}
+    <h3>${esc(x.name)}</h3>
+    <p class="muted small">${esc(x.type)}${x.nights ? ` · ${esc(x.nights)} nights` : ''}</p>
+    <p class="simple-total">${t.amount == null ? `<strong class="warn">${esc(t.text)}</strong>` : `<strong>${esc(t.text)}</strong>`}</p>
+    ${t.note ? `<p class="small warn">${esc(t.note)}</p>` : ''}
+    <p class="simple-fit ${x.fit.state === 'within' ? 'pos' : x.fit.state === 'over' ? 'neg' : 'muted'}">${esc(x.fit.text)}</p>
+    ${x.reasons.length ? `<ul class="simple-reasons">${x.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+    <details class="simple-more"><summary>View price details</summary>${priceDetails(o)}</details>
+    <details class="simple-more"><summary>What's included?</summary><ul class="small">${(o.included || []).map((i) => `<li>${esc(i)}</li>`).join('') || '<li>Not stated</li>'}</ul></details>
+    <details class="simple-more"><summary>What is not included?</summary>${notIncludedList(o)}</details>
+    <details class="simple-more"><summary>Where did these prices come from?</summary>${priceSources(o)}</details>
+    <details class="simple-more"><summary>Why did you recommend this option?</summary>${whyThisOption(o, x, report)}</details>
+  </article>`;
+}
+
+function nextStepHtml(trip, fs, readOnly) {
+  const n = fs.next;
+  if (readOnly) return '';
+  const action = `/advisor/trips/${esc(trip.id)}/messages`;
+  if (n.kind === 'question') {
+    const q = n.question;
+    return `<section class="next-step" aria-labelledby="ns-title"><h2 id="ns-title" class="section-title">Your next step</h2><p><strong>${esc(q.question)}</strong></p><p class="small muted">${esc(q.why)}</p>
+    <div class="nq-answers">${q.answers.map((a) => `<form method="post" action="${action}?tab=overview&from=question"><input type="hidden" name="message" value="${esc(a)}"><button class="btn-outline" type="submit">${esc(a)}</button></form>`).join('')}
+    <form method="post" action="${action}?tab=overview&from=question"><input type="hidden" name="message" value="${esc(q.skip)}"><button class="btn-link" type="submit">Skip</button></form></div>
+    <form class="nq-free" method="post" action="${action}?tab=overview&from=question"><label for="nq-input" class="sr-only">Your answer</label><input id="nq-input" name="message" maxlength="500" placeholder="Or type your answer in your own words"><button type="submit" class="btn-primary">Answer</button></form></section>`;
+  }
+  if (n.kind === 'closer' && n.message) {
+    return `<section class="next-step" aria-labelledby="ns-title"><h2 id="ns-title" class="section-title">Your next step</h2><p>${esc(n.text)}</p>
+    <form method="post" action="${action}?tab=overview&from=question"><input type="hidden" name="message" value="${esc(n.message)}"><button class="btn-primary" type="submit">Find something closer to my budget</button></form></section>`;
+  }
+  if (n.kind === 'review') {
+    return `<section class="next-step" aria-labelledby="ns-title"><h2 id="ns-title" class="section-title">Your next step</h2><p>${esc(n.text)}</p><p><a class="btn-primary" href="#simple-${esc(n.optionId)}">See it</a></p></section>`;
+  }
+  return `<section class="next-step" aria-labelledby="ns-title"><h2 id="ns-title" class="section-title">Your next step</h2><p>${esc(n.text)}</p><p><a class="btn-primary" href="#chat">Ask your advisor</a></p></section>`;
+}
+
+/** The first screen: understood in under a minute, every detail one click away. */
+function simpleFirstScreen(trip, report, { readOnly = false } = {}) {
+  const { buildFirstScreen } = require('../advisor/firstScreen');
+  const { nextQuestion } = require('../advisor/nextQuestion');
+  const question = readOnly ? null : nextQuestion(trip.profile || report.profile || {}, report);
+  const fs = buildFirstScreen(report, { question });
+  return `<section class="first-screen" id="first-screen" aria-labelledby="fs-title">
+  <h2 id="fs-title" class="section-title">Your trip</h2>
+  <p class="fs-request">${esc(fs.request)}</p>
+  <p class="fs-budget"><strong>${esc(fs.budgetText)}</strong></p>
+  <p class="fs-headline${fs.nothingFits ? ' fs-nofit' : ''}">${esc(fs.headline)}</p>
+  <div class="simple-options">${fs.options.map((x) => simpleOptionCard(x, report)).join('')}</div>
+  ${nextStepHtml(trip, fs, readOnly)}
+  </section>`;
 }
 
 function chatPanel(trip, { readOnly }) {
@@ -653,13 +754,18 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
   const hasOptions = report.options.length > 0;
   const cats = categoryResultsOf(report);
   const panels = {
-    overview: `${hasOptions ? understoodBox(report) : ''}${hasOptions && !readOnly ? nextQuestionBox(trip, report) : ''}
-      ${hasOptions ? choicesAtGlance(report) : ''}
+    // Test 5.1 (2026-12-03): a short first screen; the full report is one click away, never removed.
+    overview: `${hasOptions ? simpleFirstScreen(trip, report, { readOnly }) : ''}
+      ${hasOptions ? `<details class="more-options full-report"><summary>See all ${report.options.length} options and the full report</summary>
+      ${understoodBox(report)}
+      ${choicesAtGlance(report)}
       ${report.recommendation ? `<section class="recommend"><h2>My recommendation</h2><p>${esc(report.recommendation.text)}</p></section>` : ''}
-      ${hasOptions ? choicesDetails(report) : ''}
+      ${choicesDetails(report)}
       ${unifiedComparison(report) ? `<details class="more-options"><summary>How the options were compared</summary>${unifiedComparison(report)}</details>` : ''}
-      ${rec ? optionCard(rec, report, { featured: true }) : (cats.length ? '' : '<p>No options found for this request.</p>')}
+      ${rec ? optionCard(rec, report, { featured: true }) : ''}
       ${others.length ? `<details class="more-options"><summary>See the ${others.length} other option${others.length === 1 ? '' : 's'} in detail</summary><div class="card-grid">${others.map((o) => optionCard(o, report)).join('')}</div></details>` : ''}
+      </details>` : (cats.length ? '' : '<p>No options found for this request.</p>')}
+      ${hasOptions && (report.choices?.brands || []).length ? `<details class="more-options brands-box" open><summary>Cruise lines you asked about</summary><ul>${report.choices.brands.map((b) => `<li class="brand-${esc(b.state)}">${esc(b.text)}</li>`).join('')}</ul>${!readOnly && trip.research ? '<p class="small"><a href="?tab=quotes" data-tab-link="quotes">Add a quote to compare</a></p>' : ''}</details>` : ''}
       ${cats.length ? (hasOptions ? `<details class="more-options"><summary>Other kinds of trips: ${esc(cats.map((r) => r.label).join(', '))}</summary>${categoryOverview(report, { max: 3 })}</details>` : categoryOverview(report)) : ''}`,
     // My Trip and History are the owner's workspace (Phase 2): never on a share link.
     mytrip: hasOptions && !readOnly && trip.research ? ws.myTripPanel(trip, { lastDiff }) : '',
@@ -684,8 +790,8 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
     <div class="dash-hero-copy">
       <p class="eyebrow">${readOnly ? 'Shared trip report' : 'Your trip report'}</p>
       <h1>${esc(trip.title)}</h1>
-      <p>${esc(report.summary)}</p>
-      ${(report.questions || []).length ? `<p class="warn">Missing: ${esc(report.questions.map((q) => q.question).join(' '))}</p>` : ''}
+      ${hasOptions ? '' : `<p>${esc(report.summary)}</p>`}
+      ${readOnly && (report.questions || []).length ? `<p class="warn">Missing: ${esc(report.questions.map((q) => q.question).join(' '))}</p>` : ''}
       ${readOnly ? '' : `<div class="dash-actions">
         <form method="post" action="/advisor/trips/${esc(trip.id)}/save" class="inline"><button class="btn-light" type="submit">${trip.saved ? '✓ Saved' : 'Save trip'}</button></form>
         <form method="post" action="/advisor/trips/${esc(trip.id)}/share" class="inline"><button class="btn-light" type="submit">Share</button></form>

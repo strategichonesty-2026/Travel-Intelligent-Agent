@@ -177,8 +177,8 @@ const SCENARIOS = [
     request: 'I am evaluating a trip to warm place on Jan 2nd and 3rd week, what shall I do cruise or trip to mexico. if cruise what are the best rated cruise like norwegen or carnival, how about mexico trip cancun or more? my budget is around $1500 for two person, I am in Minnesota',
     steps: [
       'On the Advisor home page, type the request in your own words (or paste the one under Test data) and press the plan button.',
-      'Read "What I understood" and the one question under it. Answer it with a button, by typing, or press Skip.',
-      'Read "Your choices at a glance" and "My recommendation". Open "Ways to stay within your budget", "Optional upgrades and extras" and "Cruise lines you asked about".',
+      'Read "Your trip" and "Your next step". Answer the question with a button, by typing, or press Skip.',
+      'Open "See all options and the full report": read "What I understood", "Your choices at a glance" and "My recommendation". Open "Ways to stay within your budget", "Optional upgrades and extras" and "Cruise lines you asked about".',
       'In "Ask your advisor", type "No cruises", then "add cruises". Then try "what if our budget is $2,000, that is the max".',
     ],
     expected: [
@@ -187,11 +187,35 @@ const SCENARIOS = [
       'Options within budget come first. Nothing over your budget, or without its main price, is called "Best overall". If nothing fits, it says so and shows the closest option and how much over it is.',
       'Each option shows nights, the total for everyone, per person, and how much is left or over.',
       'Upgrades (for example a balcony) show what they add and what they cost, and are marked optional. There is no pressure to book or spend more.',
-      'Norwegian is shown as not available in TIA\'s sources (not silently missing); Carnival as researched. Ratings say "not available" and the match score is "not a customer rating".',
+      'Norwegian is explained simply as not researched (not silently missing, no invented price), with how to add a quote; Carnival as researched. Ratings say "not available" and "How well this matches your preferences" is "not a customer rating".',
     ],
     testData: 'Request above. Then: "No cruises", "add cruises", "what if our budget is $2,000, that is the max".',
     products: ['flights', 'hotels', 'resorts', 'cruises'],
     automated: ['TC-REQ19-001', 'TC-REQ19-006', 'TC-REQ19-010', 'TC-REQ19-014', 'TC-REQ19-017', 'TC-REQ19-018', 'TC-REQ19-021'],
+  },
+  {
+    id: 'K',
+    title: 'Test 5.1: a short, friendly first screen with exact prices',
+    request: 'We are two people from Minnesota. We want somewhere warm in January. Maybe a cruise or Mexico. Our budget is around $1,500.',
+    steps: [
+      'On the Advisor home page, paste the request under Test data and press the plan button.',
+      'Without scrolling far, read "Your trip": the summary, the budget, the 2 or 3 options and "Your next step". Time yourself: it should take less than a minute.',
+      'On one cruise option, open "View price details". Check the gratuities line, for example "$18.50 per person per night × 2 people × 7 nights = $259" on a Royal Caribbean cruise.',
+      'Open "What\'s included?", "What is not included?", "Where did these prices come from?" and "Why did you recommend this option?".',
+      'Open "See all options and the full report" and the Research & Sources tab, and check nothing is missing.',
+    ],
+    expected: [
+      'It says what you asked for and your budget ($1,500 for both of you) in one or two short sentences.',
+      'It shows 2 or 3 options, each with the total for both of you, whether it is within or above $1,500, and one or two reasons.',
+      'If nothing fits, it says "We haven\'t found a complete vacation within $1,500 yet. But we have a few ideas we can explore." and labels the cheapest priced option "Closest to your budget". "Best fit for your budget" only appears on an option that fits.',
+      'Missing prices are still shown, for example "Still needs a price: Taxes and port fees" or "We still need the hotel price to calculate the full cost".',
+      'Every price line adds up exactly: unit price × what it counts = amount, and the lines add up to the total.',
+      'The words are simple: "Price not confirmed", "Our estimate", "Advertised price". The site is called Let\'s Go Somewhere, and the score says "How well this matches your preferences", not a customer rating.',
+      'The full report, sources, links and dates are all still there, one click away.',
+    ],
+    testData: 'We are two people from Minnesota. We want somewhere warm in January. Maybe a cruise or Mexico. Our budget is around $1,500.',
+    products: ['flights', 'hotels', 'resorts', 'cruises'],
+    automated: ['TC-REQ20-001', 'TC-REQ20-002', 'TC-REQ20-003', 'TC-REQ20-004', 'TC-REQ20-005', 'TC-REQ20-006', 'TC-REQ20-007'],
   },
 ];
 

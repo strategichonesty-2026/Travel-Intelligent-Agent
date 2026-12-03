@@ -151,7 +151,7 @@ const OPTIONS = [
     })),
     feeObservations: [
       {
-        key: 'service_charge', label: 'Hotel service charge (gratuities)', amount: 17, currency: 'USD', basis: 'per_person_per_night', status: 'ESTIMATED',
+        key: 'service_charge', label: 'Daily gratuities (MSC calls this a hotel service charge)', amount: 17, currency: 'USD', basis: 'per_person_per_night', status: 'ESTIMATED',
         provider: 'CruiseDirect (MSC gratuity FAQ)', sourceUrl: 'https://www.cruisedirect.com/faq/gratuities-tipping/how-much-are-gratuities/msc-cruises',
         observedAt: RESEARCHED_AT, maxAgeDays: 120, mandatory: true,
         note: 'Published MSC rate for Caribbean sailings booked from May 11, 2026: $17 per person per night, age 2 and over.',

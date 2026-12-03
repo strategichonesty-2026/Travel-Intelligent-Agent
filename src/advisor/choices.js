@@ -96,7 +96,8 @@ function brandCoverage(report, profile, research) {
     const left = excluded.filter((e) => String(e.operator || e.name || '').toLowerCase().includes(key));
     if (shown.length) return { id, name, state: 'researched', text: `${name}: researched. ${shown.length} sailing${shown.length > 1 ? 's' : ''} shown (advertised fares, not live).` };
     if (left.length) return { id, name, state: 'no_fit', text: `${name}: researched, but no sailing fits your dates or trip (${left.map((e) => e.reason).filter(Boolean)[0] || 'see Research & Sources'}).` };
-    return { id, name, state: 'not_available', text: `${name}: not in TIA's researched sailings yet, and no free live cruise source is connected. Check their own website, or paste a quote under Advisor Quotes to compare it.` };
+    const short = name.replace(/ (Cruise Line|Cruises|International|Line)$/, '');
+    return { id, name, state: 'not_available', text: `${name}: we could not research ${short} sailings. We have no free source for their prices, and we will not guess one. If you have a quote from ${short} or a travel agent, add it under Advisor Quotes and we will compare it with the other options.` };
   });
 }
 
@@ -104,7 +105,7 @@ function ratingsNote(profile) {
   return {
     asked: Boolean(profile.preferences?.wantsRatings),
     available: false,
-    text: 'Customer ratings: not available. TIA has no free source of verified cruise or resort review scores yet. TIA\'s match score shows how well an option fits your request; it is not a customer rating, and a brand being popular is not proof that customers are satisfied.',
+    text: 'Customer ratings: not available. We have no free source of verified cruise or resort review scores yet. "How well this matches your preferences" shows how well an option fits your request; it is not a customer rating, and a popular brand is not proof that customers are happy.',
   };
 }
 
@@ -119,11 +120,12 @@ function buildChoices(report, profile, research = null) {
     flex: profile.budget?.flex || 'unknown',
     currency,
     nothingFits: budget != null && fitting.length === 0,
+    // Test 5.1 (2026-12-03): positive and plain, never hiding that nothing fits.
     summary: budget == null
-      ? 'No budget given yet, so options are ranked on fit alone.'
+      ? 'You have not given a budget yet, so these are the options that match your request best.'
       : fitting.length
-        ? `${fitting.length} option${fitting.length > 1 ? 's' : ''} with a known main price fit${fitting.length > 1 ? '' : 's'} your ${money(budget, currency)} budget.`
-        : `No option with a known main price fits your ${money(budget, currency)} budget. Here are ways to get closer, or tell me if the budget can stretch.`,
+        ? `Good news: ${fitting.length} vacation${fitting.length > 1 ? 's' : ''} with a known main price fit${fitting.length > 1 ? '' : 's'} your ${money(budget, currency)} budget.`
+        : `We haven't found a complete vacation within ${money(budget, currency)} yet. But we have a few ideas we can explore.`,
     stay,
     upgrades: upgradesFor(lead, profile, currency),
     keep: keepPlan(lead, currency),
