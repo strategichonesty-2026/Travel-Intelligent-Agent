@@ -123,7 +123,8 @@ test('[REQ-18][TC-REQ18-003] a warm request considers cruises and beach or resor
   recordActual(t, { types, categories: trip.report.categories });
   assert.ok(types.includes('cruise'), 'cruise options shown');
   assert.ok(types.includes('all_inclusive_resort') || types.includes('beach_hotel'), 'resort or beach options shown');
-  assert.match(janTrip.html, /Best cruise|Best overall[^<]*<[^>]*>[^<]*cruise/i);
+  const glance = /class="glance"[\s\S]*?<\/table>/.exec(janTrip.html)?.[0] || '';
+  assert.match(glance, /Cruise/, 'a cruise is among the main choices');
   assert.match(janTrip.html, /Your choices at a glance|class="glance"/);
 });
 

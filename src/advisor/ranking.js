@@ -148,7 +148,7 @@ function explain(winner, runnerUp, r, profile) {
   if (c.budget != null) {
     if (c.complete && c.total <= c.budget) parts.push(`The estimated total for your group is ${money(c.total, c.currency)}, which leaves about ${money(c.remaining, c.currency)} of your ${money(c.budget, c.currency)} budget.`);
     else if (!c.complete && c.total <= c.budget) parts.push(`The costs we could price come to at least ${money(c.total, c.currency)}; ${c.missing.length} item(s) still need a price (${c.missing.map((m) => m.label.toLowerCase()).join(', ')}), so check them before booking.`);
-    else parts.push(`It comes to ${c.totalLabel} ${money(c.total, c.currency)}, above your ${money(c.budget, c.currency)} budget — it is still the best overall match, but see the cheaper options.`);
+    else parts.push(`It comes to ${c.totalLabel} ${money(c.total, c.currency)}, which is ${money(c.total - c.budget, c.currency)} over your ${money(c.budget, c.currency)} budget. Nothing fully priced fits the budget, so see the ways to stay within it below before deciding.`);
   }
   if (r.option.type === 'cruise') parts.push(`Meals and entertainment are included${r.option.portsOfCall?.length ? `, with stops at ${r.option.portsOfCall.map((p) => p.label.split(' (')[0]).join(' and ')}` : ''}.`);
   if (r.option.type === 'all_inclusive_resort') parts.push('Food and drinks are included at the resort, so there are few surprise costs once you arrive.');
@@ -177,16 +177,39 @@ function rank(researchResults, profile, opts = {}) {
   // Customer Test 1 (2026-12-03): an option whose main price (hotel, cabin or flights) is unknown
   // cannot be compared on cost, so it is listed after every option with its main costs priced and
   // can never be called "Best overall". Within each group the score decides.
+  // Personal assistant release (2026-12-03): the budget decides the order before the score.
+  // Tier 0: main price known and within budget (or no budget). Tier 1: priced but over budget
+  // (closest to the budget first). Tier 2: main price unknown. Within a tier the score
+  // decides. Nothing over budget, and nothing without its main price, is ever "Best overall".
   const priced = (x) => !x.s.cost.coreMissing;
-  scored.sort((a, b) => (priced(b) - priced(a)) || (b.s.score - a.s.score));
+  const over = (x) => priced(x) && x.s.cost.budgetFit?.state === 'over';
+  const tier = (x) => (!priced(x) ? 2 : over(x) ? 1 : 0);
+  const firm = profile.budget?.flex === 'firm';
+  scored.sort((a, b) => (tier(a) - tier(b)) || (tier(a) === 1 ? a.s.cost.total - b.s.cost.total : 0) || (b.s.score - a.s.score));
   const ranked = scored.map(({ r, s }, i) => ({ rank: i + 1, ...s, name: r.option.shortName }));
   if (!ranked.length) return { ranked, recommendation: null };
   const top = scored[0];
-  const topPriced = priced(top);
+  const topPriced = priced(top) && !over(top);
+  const anyPriced = scored.some(priced);
   const runnerUp = ranked[1] || null;
   const completes = ranked.filter((x) => x.cost.complete);
   const bestValue = completes.length ? completes.reduce((a, b) => (b.cost.total < a.cost.total ? b : a)) : null;
-  const badges = { [top.s.optionId]: [topPriced ? 'Best overall' : 'Closest match (price unknown)'] };
+  const add = (id, label) => { badges[id] = [...new Set([...(badges[id] || []), label])]; };
+  const badges = {};
+  if (topPriced) { add(top.s.optionId, 'Best overall'); if (top.s.cost.budget != null) add(top.s.optionId, 'Best fit within budget'); }
+  else if (over(top)) add(top.s.optionId, 'Closest alternative above budget');
+  else add(top.s.optionId, 'Closest match (price unknown)');
+  const overs = scored.filter(over);
+  if (overs.length && topPriced) add(overs.reduce((a, b) => (b.s.cost.total < a.s.cost.total ? b : a)).s.optionId, 'Closest alternative above budget');
+  // Best experience for your preferences: the highest score without the budget factor.
+  const noBudget = (x) => x.s.score - (x.s.factors.budget * x.s.weights.budget * 100) / Object.values(x.s.weights).reduce((a, b) => a + b, 0);
+  const bestExperience = scored.filter(priced).sort((a, b) => noBudget(b) - noBudget(a))[0];
+  if (bestExperience && bestExperience !== top) add(bestExperience.s.optionId, 'Best experience for your preferences');
+  // A flexible or target budget: the best option within 25% over, shown with what it costs extra.
+  if (profile.budget?.amount != null && !firm) {
+    const stretch = overs.filter((x) => (x.s.cost.budgetFit.overPct ?? 100) <= 25).sort((a, b) => b.s.score - a.s.score)[0];
+    if (stretch && (!topPriced || stretch.s.score > top.s.score)) add(stretch.s.optionId, 'Best if you can stretch');
+  }
   // One best option per trip type, so a cruise, a resort and a beach hotel are never hidden
   // behind each other (Customer Test 1, finding 2).
   const TYPE_BADGE = { cruise: 'Best cruise', all_inclusive_resort: 'Best resort', beach_hotel: 'Best beach hotel' };
@@ -194,13 +217,13 @@ function rank(researchResults, profile, opts = {}) {
   if (types.size > 1) {
     for (const type of types) {
       const first = scored.find((x) => x.r.option.type === type);
-      if (first && first !== top && TYPE_BADGE[type]) badges[first.s.optionId] = [...(badges[first.s.optionId] || []), TYPE_BADGE[type]];
+      if (first && first !== top && TYPE_BADGE[type]) add(first.s.optionId, TYPE_BADGE[type]);
     }
   }
-  if (bestValue) badges[bestValue.optionId] = [...(badges[bestValue.optionId] || []), 'Lowest known total'];
+  if (bestValue) add(bestValue.optionId, 'Lowest known total');
   if (profile.constraints?.firstTimeCruiser) {
     const cruise = ranked.find((x) => scored.find((y) => y.s.optionId === x.optionId).r.option.type === 'cruise');
-    if (cruise) badges[cruise.optionId] = [...(badges[cruise.optionId] || []), 'Best first cruise'];
+    if (cruise) add(cruise.optionId, 'Best first cruise');
   }
   return {
     ranked,
@@ -210,9 +233,13 @@ function rank(researchResults, profile, opts = {}) {
       accommodationId: top.s.accommodationId,
       text: topPriced
         ? explain(top.s, runnerUp, top.r, profile)
-        : `No option has its main price yet, so there is no best overall choice. ${top.r.option.shortName} matches your request most closely, but its ${top.s.cost.headline.text.toLowerCase()}. Add a quote or check the provider before comparing costs.`,
+        : over(top)
+          ? `No fully priced option fits your ${money(top.s.cost.budget, top.s.cost.currency)} budget, so there is no best overall choice. The closest is ${top.r.option.shortName} at about ${money(top.s.cost.total, top.s.cost.currency)}, ${money(top.s.cost.total - top.s.cost.budget, top.s.cost.currency)} over. See the ways to stay within budget, or tell me if the budget can stretch.`
+          : `No option has its main price yet, so there is no best overall choice. ${top.r.option.shortName} matches your request most closely, but its ${top.s.cost.headline.text.toLowerCase()}. Add a quote or check the provider before comparing costs.`,
       score: top.s.score,
       complete: topPriced,
+      withinBudget: topPriced && top.s.cost.budget != null,
+      anyPriced,
     },
     weights: WEIGHTS,
     factorLabels: FACTOR_LABEL,

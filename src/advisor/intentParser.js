@@ -62,10 +62,49 @@ const DEPARTURE_REGIONS = [
   ['texas', /\b(texas|galveston|houston)\b/i],
 ];
 
-/** The request with "from <place>" and "within N minutes of <place>" removed. */
+// "I am in Minnesota", "we live in Chicago": where the traveler lives, never the destination.
+const HOME_PHRASE = /\b(?:i am|i'm|im|we are|we're|i live|we live|living|based|located)\s+in\s+([A-Za-z][A-Za-z .'-]{1,30}?)(?=[,.;!?]|\s+(?:and|but|so|with|for|in|on|area)\b|$)/gi;
+
+/** The request with "from <place>", "I am in <place>" and "within N minutes of <place>" removed. */
 function withoutDeparturePhrases(text) {
-  return String(text).replace(WITHIN_PHRASE, ' ').replace(DEPARTURE_PHRASE, ' ');
+  return String(text).replace(WITHIN_PHRASE, ' ').replace(HOME_PHRASE, ' ').replace(DEPARTURE_PHRASE, ' ');
 }
+
+// Common misspellings and shorthand, fixed before reading the request (rules only, no AI).
+// Each entry is a whole word, so real words are never changed.
+const TYPOS = [
+  [/\b(crusie|cruize|crouse|curise|cruse)(s?)\b/gi, 'cruise$2'], [/\b(norwegen|norweigan|norwegain|norwegien|norvegian)\b/gi, 'Norwegian'],
+  [/\b(carnaval|carnivel|carnivale)\b/gi, 'Carnival'], [/\b(carribean|carribbean|caribean|carib)\b/gi, 'Caribbean'],
+  [/\b(cancoon|cancum|cancon|cancunn)\b/gi, 'Cancun'], [/\b(mexcio|mexio|mexíco|mehico)\b/gi, 'Mexico'], [/\b(jamacia|jamica)\b/gi, 'Jamaica'],
+  [/\b(bahama)\b/gi, 'Bahamas'], [/\b(buget|budjet|budgit|bugdet)\b/gi, 'budget'], [/\b(vacaton|vaccation|vacation's|vacay)\b/gi, 'vacation'],
+  [/\b(ppl)\b/gi, 'people'], [/\b(pax)\b/gi, 'people'], [/\b(persons)\b/gi, 'people'], [/\b(janurary|januray|janaury)\b/gi, 'January'],
+  [/\b(febuary|feburary)\b/gi, 'February'], [/\b(all inclussive|all-inclussive|allinclusive|AI resort)\b/gi, 'all-inclusive'],
+  [/\b(minnesotta|minesota)\b/gi, 'Minnesota'], [/\b(balcany|balconey|balcoy)\b/gi, 'balcony'], [/\b(resorst|reosrt)\b/gi, 'resort'],
+];
+
+/** Fixes known misspellings; returns { text, fixed: [[from, to]] }. */
+function normalizeText(raw) {
+  let text = String(raw || '');
+  const fixed = [];
+  for (const [re, to] of TYPOS) {
+    text = text.replace(re, (m, ...g) => {
+      const out = to.replace('$2', typeof g[1] === 'string' ? g[1] : '');
+      if (out.toLowerCase() !== m.toLowerCase()) fixed.push([m, out]);
+      return out;
+    });
+  }
+  return { text, fixed };
+}
+
+// Cruise brands the customer can name. Each is reported as researched, not researched or
+// not available, so a requested brand is never dropped silently.
+const CRUISE_BRANDS = [
+  ['carnival', 'Carnival Cruise Line', /\bcarnival\b/i], ['norwegian', 'Norwegian Cruise Line', /\b(norwegian|ncl)\b/i],
+  ['royal_caribbean', 'Royal Caribbean International', /\broyal caribbean|\brccl\b/i], ['msc', 'MSC Cruises', /\bmsc\b/i],
+  ['princess', 'Princess Cruises', /\bprincess cruises?\b/i], ['celebrity', 'Celebrity Cruises', /\bcelebrity( cruises?)?\b/i],
+  ['virgin', 'Virgin Voyages', /\bvirgin voyages?\b/i], ['disney', 'Disney Cruise Line', /\bdisney cruises?\b/i],
+  ['holland_america', 'Holland America Line', /\bholland america\b/i], ['costa', 'Costa Cruises', /\bcosta cruises?\b/i],
+];
 
 const STAY_TYPES = [
   ['cabin', /\b(cabins?|cottages?|lake ?house|lake ?home)\b/i], ['campground', /\b(camp(ground|grounds|site|sites|ing)|tent)\b/i],
@@ -117,7 +156,7 @@ function lastDayOfMonth(y, m) {
 }
 
 function parseOrigin(text, profile) {
-  const from = /\b(?:from|leaving|departing|out of|fly(?:ing)? out of|based in|live in|we're in|we are in)\s+([A-Za-z .'-]{2,40})/i.exec(text);
+  const from = /\b(?:from|leaving|departing|out of|fly(?:ing)? out of|based in|live in|we're in|we are in|i am in|i'm in|im in|located in)\s+([A-Za-z .'-]{2,40})/i.exec(text);
   const within = /\bwithin\s+[\w .-]{1,25}?\s+(?:of|from)\s+([A-Za-z .'-]{2,40})/i.exec(text);
   const candidates = [from && from[1], within && within[1], text].filter(Boolean);
   for (const [i, chunk] of candidates.entries()) {
@@ -177,8 +216,32 @@ function parseTravelers(text, profile) {
   profile.travelers = { adults, children, childAges: [] };
 }
 
+/**
+ * How firm the budget is: 'firm' (a maximum), 'target' ("around $1,500"), 'flexible' ("can
+ * stretch") or 'unknown' (just a number). Only words near the amount or the word budget count.
+ */
+function budgetFlex(text, at = 0) {
+  const near = String(text).slice(Math.max(0, at - 45), at + 60).toLowerCase();
+  const all = String(text).toLowerCase();
+  if (/\b(can|could|willing to|happy to|ok to|okay to)\s+(stretch|go (a bit |a little |slightly )?(over|higher|above))|\bbudget (is )?(flexible|negotiable)|\bflexible (on|with) (the )?budget|\bgive or take\b/.test(all)) return 'flexible';
+  if (/\b(max(imum)?|no more than|not more than|at most|up to|hard limit|strict(ly)?|firm|can'?not exceed|can'?t exceed|can'?t go over|cannot go over|won'?t go over|absolute|cap(ped)?|limit)\b/.test(near)) return 'firm';
+  if (/\b(under|below|less than)\s*\$?\s?\d/.test(near)) return 'firm';
+  if (/(\b(around|about|roughly|approx\w*|ideally|target|aim(ing)? for|somewhere around|in the range|ish)\b|~)/.test(near)) return 'target';
+  return 'unknown';
+}
+
 function parseBudget(text, profile) {
-  const m = /(?:(us\$|c\$|ca\$|\$|€|£|usd|cad|eur|gbp)\s?)(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(\s?k\b)?|(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(\s?k\b)?\s?(dollars|usd|cad|euros?|eur|pounds|gbp)\b/i.exec(text);
+  let m = /(?:(us\$|c\$|ca\$|\$|€|£|usd|cad|eur|gbp)\s?)(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(\s?k\b)?|(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(\s?k\b)?\s?(dollars|usd|cad|euros?|eur|pounds|gbp)\b/i.exec(text);
+  if (!m) {
+    // "budget 3k", "budget is around 1800": a number right after the word budget (USD assumed).
+    const bare = /\bbudget\b[^.\d$]{0,25}?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(\s?k\b)?/i.exec(text);
+    const n = bare ? Number(bare[1].replace(/,/g, '')) * (bare[2] ? 1000 : 1) : 0;
+    if (n >= 100) {
+      const at = bare.index + bare[0].indexOf(bare[1]);
+      m = Object.assign(['', '', bare[1], bare[2]], { index: at, 0: bare[0].slice(bare[0].indexOf(bare[1])) });
+      profile.assumptions.push('Budget read as US dollars.');
+    }
+  }
   if (!m) return;
   const symbol = (m[1] || m[6] || '').toLowerCase();
   let amount = Number((m[2] || m[4]).replace(/,/g, ''));
@@ -194,7 +257,7 @@ function parseBudget(text, profile) {
     return;
   }
   const perPerson = /\b(per person|each|pp|per traveler|a head|per head|apiece)\b/.test(after);
-  profile.budget = { amount, currency, scope: perPerson ? 'per_person' : 'total_for_all_travelers' };
+  profile.budget = { amount, currency, scope: perPerson ? 'per_person' : 'total_for_all_travelers', flex: budgetFlex(text, m.index) };
   if (!perPerson && !/\b(total|for (both|all|the two|us)|altogether|combined|in all|maximum|max)\b/i.test(text)) {
     profile.assumptions.push('Budget read as the total for everyone travelling (say "per person" if you meant each).');
   }
@@ -221,7 +284,7 @@ function parseDates(text, profile, today) {
   let startDay = 1;
   let endDay = lastDayOfMonth(year, month);
   const t = text.toLowerCase();
-  const weeks = /\b(?:weeks?\s+(\d)(?:\s*(?:or|to|-|–|and)\s*(\d))?|(first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(?:or\s+(first|second|third|fourth|last|1st|2nd|3rd|4th)\s+)?week)/.exec(t);
+  const weeks = /\b(?:weeks?\s+(\d)(?:\s*(?:or|to|-|–|and)\s*(\d))?|(first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(?:(?:or|and|to|&|-|–)\s+(first|second|third|fourth|last|1st|2nd|3rd|4th)\s+)?weeks?)/.exec(t);
   const ord = { first: 1, '1st': 1, second: 2, '2nd': 2, third: 3, '3rd': 3, fourth: 4, '4th': 4, last: 4 };
   if (weeks) {
     const w1 = weeks[1] ? Number(weeks[1]) : ord[weeks[3]];
@@ -318,6 +381,34 @@ function parsePreferences(text, profile) {
     if (n) profile.constraints.maxDriveMinutes = /^h/i.test(drive[2]) ? Math.round(n * 60) : Math.round(n);
   }
 
+  // Explicit exclusions ("no cruises", "not Mexico", "don't want camping"). A word only counts as
+  // wanted when it also appears without a negation; otherwise it is left out and remembered.
+  const NEG = String.raw`\b(?:no|not|never|without|avoid|except|skip|hate|dislike|exclude|rather not|don'?t (?:want|like|need)|do not (?:want|like|need)|not interested in|nothing like)\s+(?:a\s+|an\s+|any\s+|the\s+|to\s+|going to\s+|go(?:ing)? on (?:a\s+)?)?`;
+  const EXCLUDABLE = [
+    ['type:cruise', /cruis(?:e|es|ing)\b/], ['type:all_inclusive_resort', /(?:all[- ]inclusive|resorts?)\b/], ['type:beach_hotel', /hotels?\b/],
+    ['stay:campground', /camp(?:ing|grounds?|sites?)?\b/], ['stay:cabin', /cabins?\b/],
+    ...DESTINATIONS.map(([id, re]) => [`dest:${id}`, new RegExp(re.source.replace(/^\\b/, ''), 'i')]),
+  ];
+  p.exclusions = [];
+  // Each negation covers the words after it up to the end of the clause ("no camping or cabins").
+  const CLAUSE = String.raw`(?:(?!\b(?:but|however|though|although|yet|instead|except|want|like|love|prefer)\b)[^.;!?,])`;
+  const negSpans = [...text.matchAll(new RegExp(`${NEG}(${CLAUSE}{0,40}(?:,\\s*(?:or|and|nor)\\s+${CLAUSE}{0,25})?)`, 'gi'))].map((m) => m[0]);
+  const negText = negSpans.join(' | ');
+  for (const [key, word] of EXCLUDABLE) {
+    const all = new RegExp(`\\b(?:${word.source})`, 'gi');
+    const negative = (negText.match(all) || []).length;
+    if (!negative) continue;
+    const positives = (text.match(all) || []).length - negative;
+    if (positives > 0) continue; // asked for and ruled out: requestChecks asks which one
+    const [kind, id] = key.split(':');
+    p.exclusions.push(id);
+    if (kind === 'type') p.vacationTypes = p.vacationTypes.filter((t) => t !== id);
+    if (kind === 'dest') p.destinations = p.destinations.filter((d) => d !== id);
+    if (kind === 'stay') p.stayTypes = p.stayTypes.filter((d) => d !== id);
+  }
+  p.cruiseLines = CRUISE_BRANDS.filter(([, , re]) => re.test(text)).map(([id]) => id);
+  p.wantsRatings = /\b(best|top|highest|well|good)[- ]rated\b|\b(ratings?|reviews?|rated)\b/i.test(text);
+  if (p.cruiseLines.length && !p.vacationTypes.includes('cruise')) p.vacationTypes.push('cruise');
   p.food = FOOD.filter(([, re]) => re.test(text)).map(([id]) => id);
   p.activities = ACTIVITIES.filter(([, re]) => re.test(text)).map(([id]) => id);
 }
@@ -335,8 +426,10 @@ function parseConstraints(text, profile) {
 /** Deterministic extraction. `today` is injectable for tests. */
 function parseWithRules(text, { today = new Date() } = {}) {
   const profile = emptyProfile();
-  const clean = String(text || '').slice(0, 2000);
-  profile.rawRequest = clean;
+  const raw = String(text || '').slice(0, 2000);
+  const { text: clean, fixed } = normalizeText(raw);
+  profile.rawRequest = raw;
+  if (fixed.length) profile.assumptions.push(`Read ${fixed.slice(0, 4).map(([a, b]) => `"${a}" as "${b}"`).join(', ')}.`);
   parseOrigin(clean, profile);
   parseTravelers(clean, profile);
   parseBudget(clean, profile);
@@ -351,7 +444,7 @@ function parseWithRules(text, { today = new Date() } = {}) {
     profile.assumptions.push('You named a land destination as well as cruises, so resorts there are compared too.');
   }
   if (profile.preferences.vacationTypes.length === 0 && profile.preferences.weather === 'warm') {
-    profile.preferences.vacationTypes = ['all_inclusive_resort', 'cruise', 'beach_hotel'];
+    profile.preferences.vacationTypes = ['all_inclusive_resort', 'cruise', 'beach_hotel'].filter((t) => !(profile.preferences.exclusions || []).includes(t));
     profile.assumptions.push('No trip type named, so cruises, all-inclusive resorts and beach hotels are all compared.');
   }
   checkRequest(profile, clean, { today });
@@ -367,8 +460,10 @@ function mergeProfiles(primary, fallback) {
   if (!out.dates?.month && !out.dates?.earliestDeparture) out.dates = fallback.dates;
   // Field by field: the primary's values win, the fallback fills anything left empty.
   out.dates = { ...(fallback.dates || {}), ...Object.fromEntries(Object.entries(out.dates || {}).filter(([, v]) => v != null && v !== '')) };
-  for (const k of ['vacationTypes', 'destinations', 'accommodation', 'food', 'activities']) {
-    out.preferences[k] = [...new Set([...(out.preferences[k] || []), ...(fallback.preferences[k] || [])])];
+  if (out.budget && fallback.budget && (!out.budget.flex || out.budget.flex === 'unknown') && fallback.budget.flex) out.budget.flex = fallback.budget.flex;
+  if (!out.preferences.wantsRatings && fallback.preferences?.wantsRatings) out.preferences.wantsRatings = true;
+  for (const k of ['vacationTypes', 'destinations', 'accommodation', 'food', 'activities', 'cruiseLines']) {
+    out.preferences[k] = [...new Set([...(out.preferences[k] || []), ...(fallback.preferences?.[k] || [])])];
   }
   if (!out.preferences.weather) out.preferences.weather = fallback.preferences.weather;
   out.constraints = { ...fallback.constraints, ...Object.fromEntries(Object.entries(out.constraints || {}).filter(([, v]) => v && v !== 'unknown')) };
@@ -401,4 +496,4 @@ async function parseTravelRequest(text, { today = new Date(), allowAi = true } =
   return { profile, questions: clarificationQuestions(profile), errors, ai };
 }
 
-module.exports = { parseTravelRequest, parseWithRules, mergeProfiles, withoutDeparturePhrases, ORIGINS };
+module.exports = { parseTravelRequest, parseWithRules, mergeProfiles, withoutDeparturePhrases, normalizeText, budgetFlex, ORIGINS, CRUISE_BRANDS };

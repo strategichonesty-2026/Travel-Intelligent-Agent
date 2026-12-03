@@ -124,7 +124,7 @@ function createTestCenterRouter(options = {}) {
 
   router.get('/test-center', readLimiter, siteAdminPage, pageHandler(true));
   router.get('/test-center/admin', readLimiter, siteAdminPage, pageHandler(true));
-  // Manual Test Center (Phase 1 + 2 release candidate): scenarios A to I, site owner only.
+  // Manual Test Center (Phase 1 + 2 release candidate): scenarios A to J, site owner only.
   addManualRoutes(router, { store, env, guard: (req, res, next) => (storage.error ? unavailable(res) : siteAdminPage(req, res, next)), readLimiter, requireSameOrigin });
 
   router.get('/test-center/admin/evidence/:id', requireSiteAdmin, (req, res) => {

@@ -546,12 +546,85 @@ const TYPE_NAME = { cruise: 'Cruise', all_inclusive_resort: 'All-inclusive resor
  * relevant first, so the main choices are clear without reading the detailed sections.
  */
 function choicesAtGlance(report) {
+  const fitCell = (c) => {
+    const f = c.budgetFit;
+    if (!f || f.state === 'no_budget') return '<span class="muted">No budget given</span>';
+    if (f.state === 'unknown') return `<span class="muted">${esc(f.text)}</span>`;
+    if (f.state === 'over') return `<span class="neg">${money(f.overBy, c.currency)} over</span>`;
+    return `<span class="pos">${money(f.remaining, c.currency)} left${f.state === 'within_so_far' ? ' (so far)' : ''}</span>`;
+  };
   return `<section class="glance"><h2 class="section-title">Your choices at a glance</h2>
-  <div class="table-wrap"><table class="simple glance-table"><thead><tr><th>Option</th><th>Type</th><th>Total for the group</th><th>Budget</th><th>Match</th></tr></thead><tbody>
-  ${report.options.map((o) => `<tr><th scope="row"><a href="#card-${esc(o.id)}">${esc(o.shortName)}</a>${o.badges.length ? `<br>${o.badges.map((b) => `<span class="pill">${esc(b)}</span>`).join(' ')}` : ''}</th><td>${esc(TYPE_NAME[o.type] || o.type)}</td><td>${totalHtml(o.cost)}</td><td>${o.cost.remaining == null ? (o.cost.budget == null ? '—' : '<span class="muted">unknown</span>') : o.cost.remaining < 0 ? `<span class="neg">${money(-o.cost.remaining)} over</span>` : `<span class="pos">${money(o.cost.remaining)} left</span>`}</td><td>${esc(o.score)}</td></tr>`).join('')}
+  <div class="table-wrap"><table class="simple glance-table"><thead><tr><th>Option</th><th>Nights</th><th>Total for everyone</th><th>Per person</th><th>Against your budget</th><th>TIA match<br><span class="small muted">(not a customer rating)</span></th></tr></thead><tbody>
+  ${report.options.map((o) => `<tr><th scope="row"><a href="#card-${esc(o.id)}">${esc(o.shortName)}</a><br><span class="small muted">${esc(TYPE_NAME[o.type] || o.type)}</span>${o.badges.length ? `<br>${o.badges.map((b) => `<span class="pill">${esc(b)}</span>`).join(' ')}` : ''}</th><td>${esc(o.dates?.nights ?? '—')}${o.dates?.nights ? ` <span class="small muted">(${esc(o.dates.nights + 1)} days)</span>` : ''}</td><td>${totalHtml(o.cost)}</td><td>${o.cost.headline?.state === 'unknown' ? '<span class="muted">unknown</span>' : `${o.cost.totalLabel === 'at least' ? 'at least ' : ''}${money(o.cost.perPerson, o.cost.currency)}`}</td><td>${fitCell(o.cost)}</td><td>${esc(o.score)}</td></tr>`).join('')}
   </tbody></table></div>
   ${!report.options.some((o) => o.type === 'cruise') && (report.cruiseNote) ? `<p class="small">${esc(report.cruiseNote)}</p>` : ''}
-  <p class="small muted">Options with every main cost priced come first. Prices, sources and calculations are in the Compare Trips and Budget tabs.</p></section>`;
+  <p class="small muted">Options that fit your budget with every main cost priced come first, then the ones closest above it, then those still missing a main price. Trips of different lengths are not equal: compare the nights. Nothing is ranked by commission.</p></section>`;
+}
+
+const FLEX_TEXT = { firm: 'a firm maximum', target: 'a target', flexible: 'a target you can stretch a little', unknown: 'not yet said if it is a maximum' };
+
+/** What TIA understood (Personal assistant release): the one trip profile, in plain words. */
+function understoodBox(report) {
+  const p = report.profile || {};
+  const c = report.choices || {};
+  const cur = p.budget?.currency || 'USD';
+  const people = (p.travelers?.adults || 0) + (p.travelers?.children || 0);
+  const budgetTotal = p.budget?.amount == null ? null : p.budget.scope === 'per_person' ? p.budget.amount * Math.max(1, people) : p.budget.amount;
+  const TYPES = { cruise: 'cruise', all_inclusive_resort: 'all-inclusive resort', beach_hotel: 'beach hotel', flight_hotel: 'flight + hotel' };
+  const rows = [
+    ['Who', p.travelers?.adults ? `${p.travelers.adults} adult${p.travelers.adults > 1 ? 's' : ''}${p.travelers.children ? ` and ${p.travelers.children} child${p.travelers.children > 1 ? 'ren' : ''}` : ''}` : 'Not said yet'],
+    ['From', p.origin ? `${p.origin.city || p.origin.airport} (${p.origin.airport})` : 'Not said yet'],
+    ['When', p.dates?.label ? `${p.dates.label}${p.dates.nights ? `, ${p.dates.nights} nights` : ''}` : 'Not said yet'],
+    ['Budget', budgetTotal == null ? 'Not said yet' : `${money(budgetTotal, cur)} for everyone${people ? ` (${money(budgetTotal / Math.max(1, people), cur)} per person)` : ''}, ${FLEX_TEXT[p.budget?.flex || 'unknown']}`],
+    ['Looking at', (p.preferences?.vacationTypes || []).map((t) => TYPES[t] || t).join(', ') || 'Any warm-weather trip'],
+  ];
+  const title = (d) => d.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+  if ((p.preferences?.destinations || []).length) rows.push(['Places', p.preferences.destinations.map(title).join(', ')]);
+  if ((p.preferences?.exclusions || []).length) rows.push(['Ruled out', p.preferences.exclusions.map((d) => TYPES[d] || title(d)).join(', ')]);
+  if ((p.preferences?.cruiseLines || []).length && c.brands?.length) rows.push(['Cruise lines asked about', c.brands.map((b) => b.name.replace(/ (Cruise Line|Cruises|International)$/, '')).join(', ')]);
+  if ((p.preferences?.accommodation || []).length) rows.push(['Room or cabin', p.preferences.accommodation.map((a) => a.replace(/_/g, ' ')).join(', ')]);
+  return `<section class="understood" id="understood"><h2 class="section-title">What I understood</h2><dl class="understood-list">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+  ${c.summary ? `<p class="budget-summary${c.nothingFits ? ' neg' : ''}"><strong>${esc(c.summary)}</strong></p>` : ''}
+  <p class="small muted">Not right? Answer below, use "Ask your advisor", or change anything in My Trip. Your earlier answers are kept.</p></section>`;
+}
+
+/** The one question worth asking next, with quick answers and a skip (Personal assistant release). */
+function nextQuestionBox(trip, report) {
+  const { nextQuestion } = require('../advisor/nextQuestion');
+  const q = nextQuestion(trip.profile || report.profile || {}, report);
+  if (!q) return '';
+  const action = `/advisor/trips/${esc(trip.id)}/messages`;
+  return `<section class="next-question" aria-labelledby="nq-title"><h2 id="nq-title" class="section-title">One question</h2><p><strong>${esc(q.question)}</strong></p><p class="small muted">${esc(q.why)}</p>
+  <div class="nq-answers">${q.answers.map((a) => `<form method="post" action="${action}?tab=overview&from=question"><input type="hidden" name="message" value="${esc(a)}"><button class="btn-outline" type="submit">${esc(a)}</button></form>`).join('')}
+  <form method="post" action="${action}?tab=overview&from=question"><input type="hidden" name="message" value="${esc(q.skip)}"><button class="btn-link" type="submit">Skip</button></form></div>
+  <form class="nq-free" method="post" action="${action}?tab=overview&from=question"><label for="nq-input" class="sr-only">Your answer</label><input id="nq-input" name="message" maxlength="500" placeholder="Or type your answer in your own words"><button type="submit" class="btn-primary">Answer</button></form></section>`;
+}
+
+/** Choices, not sales pitches: stay within budget, optional upgrades, keep the plan, brands, ratings. */
+function choicesDetails(report) {
+  const c = report.choices;
+  if (!c) return '';
+  const cur = c.currency;
+  const parts = [];
+  const stay = c.stay || {};
+  if (c.budget != null) {
+    parts.push(`<details class="more-options"><summary>Ways to stay within your ${money(c.budget, cur)} budget</summary>
+    ${stay.options?.length ? `<ul>${stay.options.map((x) => `<li>${esc(x.text)}${x.kind === 'fits' ? ` <span class="pos">${money(x.remaining, cur)} left</span>` : ''}</li>`).join('')}</ul>` : '<p>No researched option with a known main price fits yet.</p>'}
+    <ul class="small">${(stay.tips || []).map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul></details>`);
+  }
+  if (c.upgrades?.length) {
+    parts.push(`<details class="more-options"><summary>Optional upgrades and extras: what each adds and costs</summary><p class="small muted">All optional. None is needed, and none is included in the totals unless you add it.</p><ul>${c.upgrades.map((u) => `<li>${esc(u.text)}${u.status ? ` ${statusBadge(u.status)}` : ''}</li>`).join('')}</ul></details>`);
+  }
+  if (c.keep) {
+    parts.push(`<details class="more-options"><summary>Keep the leading plan: what you would pay</summary><p>${esc(c.keep.name)}: ${esc(c.keep.headline || '')}</p>
+    <ul class="small">${c.keep.mustPay.map((l) => `<li>${esc(l.label)}: ${money(l.total, cur)} ${statusBadge(l.status)}</li>`).join('')}</ul>
+    ${c.keep.unverified.length ? `<p class="small">Still to confirm: ${esc(c.keep.unverified.map((l) => `${l.label} (${l.status.toLowerCase().replace('_', ' ')})`).join('; '))}.</p>` : ''}</details>`);
+  }
+  if (c.brands?.length) {
+    parts.push(`<details class="more-options" open><summary>Cruise lines you asked about</summary><ul>${c.brands.map((b) => `<li class="brand-${esc(b.state)}">${esc(b.text)}</li>`).join('')}</ul></details>`);
+  }
+  if (c.ratings?.asked) parts.push(`<p class="small ratings-note">${esc(c.ratings.text)}</p>`);
+  return parts.join('\n');
 }
 
 function chatPanel(trip, { readOnly }) {
@@ -580,8 +653,11 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
   const hasOptions = report.options.length > 0;
   const cats = categoryResultsOf(report);
   const panels = {
-    overview: `${unifiedComparison(report)}${report.recommendation ? `<section class="recommend"><h2>My recommendation</h2><p>${esc(report.recommendation.text)}</p></section>` : ''}
+    overview: `${hasOptions ? understoodBox(report) : ''}${hasOptions && !readOnly ? nextQuestionBox(trip, report) : ''}
       ${hasOptions ? choicesAtGlance(report) : ''}
+      ${report.recommendation ? `<section class="recommend"><h2>My recommendation</h2><p>${esc(report.recommendation.text)}</p></section>` : ''}
+      ${hasOptions ? choicesDetails(report) : ''}
+      ${unifiedComparison(report) ? `<details class="more-options"><summary>How the options were compared</summary>${unifiedComparison(report)}</details>` : ''}
       ${rec ? optionCard(rec, report, { featured: true }) : (cats.length ? '' : '<p>No options found for this request.</p>')}
       ${others.length ? `<details class="more-options"><summary>See the ${others.length} other option${others.length === 1 ? '' : 's'} in detail</summary><div class="card-grid">${others.map((o) => optionCard(o, report)).join('')}</div></details>` : ''}
       ${cats.length ? (hasOptions ? `<details class="more-options"><summary>Other kinds of trips: ${esc(cats.map((r) => r.label).join(', '))}</summary>${categoryOverview(report, { max: 3 })}</details>` : categoryOverview(report)) : ''}`,

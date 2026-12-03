@@ -267,9 +267,30 @@ function calculateTripCost({ option, accommodationId, profile, flightObservation
     totalLabel: missing.length ? 'at least' : 'about',
     remainingLabel: missing.length ? 'at most' : 'about',
     withinBudget: budgetTotal == null ? null : missing.length ? (total > budgetTotal ? false : null) : total <= budgetTotal,
+    budgetFit: budgetFitOf({ budgetTotal, flex: profile.budget?.flex || 'unknown', total, people, coreMissing, missing: missing.length, currency }),
     includedItems: option.included || [],
     computedAt: new Date(now).toISOString(),
   };
 }
 
-module.exports = { calculateTripCost, multiplier, rooms, assessPrice: assess };
+/**
+ * Where a trip stands against the budget (Personal assistant release, 2026-12-03). Plain states:
+ *   no_budget, unknown (main price missing: never called affordable), within, within_so_far
+ *   (minor items still unpriced), over. `overBy` / `remaining` are for all travelers.
+ */
+function budgetFitOf({ budgetTotal, flex, total, people, coreMissing, missing, currency }) {
+  const perPerson = round2(total / Math.max(1, people));
+  if (budgetTotal == null) return { state: 'no_budget', flex, budget: null, total, perPerson, text: 'No budget given' };
+  const fmt = (n) => `${currency === 'USD' ? '$' : `${currency} `}${Math.round(n).toLocaleString('en-US')}`;
+  const base = { flex, budget: budgetTotal, budgetPerPerson: round2(budgetTotal / Math.max(1, people)), total, perPerson };
+  if (coreMissing) return { ...base, state: 'unknown', remaining: null, overBy: total > budgetTotal ? round2(total - budgetTotal) : null, text: total > budgetTotal ? `Already ${fmt(total - budgetTotal)} over your ${fmt(budgetTotal)} budget before the main price` : `Can't tell if it fits your ${fmt(budgetTotal)} budget: main price missing` };
+  if (total > budgetTotal) {
+    const overBy = round2(total - budgetTotal);
+    return { ...base, state: 'over', remaining: null, overBy, overPct: Math.round((overBy / budgetTotal) * 100), text: `${fmt(overBy)} over your ${fmt(budgetTotal)} budget${missing ? ' (and more once the missing costs are priced)' : ''}` };
+  }
+  const remaining = round2(budgetTotal - total);
+  if (missing) return { ...base, state: 'within_so_far', remaining, overBy: null, text: `Up to ${fmt(remaining)} left of your ${fmt(budgetTotal)} budget, but some costs are not priced yet` };
+  return { ...base, state: 'within', remaining, overBy: null, text: `${fmt(remaining)} left of your ${fmt(budgetTotal)} budget` };
+}
+
+module.exports = { budgetFitOf, calculateTripCost, multiplier, rooms, assessPrice: assess };

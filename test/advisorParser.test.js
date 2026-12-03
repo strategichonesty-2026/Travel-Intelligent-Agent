@@ -17,7 +17,7 @@ test('[REQ-01][TC-REQ01-001] benchmark request is parsed into a structured trip 
   recordActual(t, { origin: p.origin, travelers: p.travelers, budget: p.budget, dates: p.dates, preferences: p.preferences, constraints: p.constraints });
   assert.equal(p.origin.airport, 'MSP');
   assert.deepEqual([p.travelers.adults, p.travelers.children], [2, 0]);
-  assert.deepEqual(p.budget, { amount: 2000, currency: 'USD', scope: 'total_for_all_travelers' });
+  assert.deepEqual(p.budget, { amount: 2000, currency: 'USD', scope: 'total_for_all_travelers', flex: 'firm' });
   assert.equal(p.dates.month, 'January');
   assert.equal(p.dates.year, 2027);
   assert.equal(p.dates.earliestDeparture, '2027-01-01');
@@ -61,7 +61,7 @@ test('[REQ-01] per-person budgets, families, explicit nights and missing year ar
   const p = parseWithRules('Family of four from Chicago, 5 nights in March, $800 per person, beach hotel', { today: TODAY });
   assert.equal(p.origin.airport, 'ORD');
   assert.deepEqual([p.travelers.adults, p.travelers.children], [2, 2]);
-  assert.deepEqual(p.budget, { amount: 800, currency: 'USD', scope: 'per_person' });
+  assert.deepEqual(p.budget, { amount: 800, currency: 'USD', scope: 'per_person', flex: 'unknown' });
   assert.equal(p.dates.nights, 5);
   assert.equal(p.dates.year, 2027);
   assert.ok(p.assumptions.some((a) => a.includes('Family of 4')));
@@ -69,7 +69,7 @@ test('[REQ-01] per-person budgets, families, explicit nights and missing year ar
 });
 
 test('[REQ-01] currency symbols and "1.5k" budgets', () => {
-  assert.deepEqual(parseWithRules('from Toronto in February, C$3,000 total for two adults', { today: TODAY }).budget, { amount: 3000, currency: 'CAD', scope: 'total_for_all_travelers' });
+  assert.deepEqual(parseWithRules('from Toronto in February, C$3,000 total for two adults', { today: TODAY }).budget, { amount: 3000, currency: 'CAD', scope: 'total_for_all_travelers', flex: 'unknown' });
   assert.equal(parseWithRules('2 adults from MSP, March, budget $1.5k', { today: TODAY }).budget.amount, 1500);
 });
 
