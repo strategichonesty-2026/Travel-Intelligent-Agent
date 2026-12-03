@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { Buffer } = require('buffer');
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tia-phase2-'));
 process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'test-only-admin-password';
@@ -320,4 +321,32 @@ test('[REQ-17][TC-REQ17-011] leaving and returning keeps trips, shortlist, decis
   assert.deepEqual(afterTrip.snapshots, before.snapshots);
   assert.match(page, /Chosen/);
   assert.ok(list.includes(id));
+});
+
+test('[REQ-17][TC-REQ17-012] Manual Test Center: owner only, scenarios A to H collapsed, results append-only', async (t) => {
+  const auth = { Authorization: `Basic ${Buffer.from(`admin:${process.env.ADMIN_PASSWORD}`).toString('base64')}` };
+  const visitor = await fetch(`${base}/test-center/manual`);
+  const page = await (await fetch(`${base}/test-center/manual`, { headers: auth })).text();
+  const lines = (page.match(/<details class="ui-sec" id="scenario-[A-H]"/g) || []).length;
+  const openLines = (page.match(/<details class="ui-sec" id="scenario-[A-H]" open/g) || []).length;
+  const post = (form, headers = auth) => fetch(`${base}/test-center/manual/C/result`, { method: 'POST', redirect: 'manual', headers: { ...headers, Origin: base, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form).toString() });
+  const strangerPost = await post({ status: 'pass' }, {});
+  const first = await post({ status: 'fail', actual: 'Reject button did nothing', defects: 'Fix reject', tester: 'Owner' });
+  const second = await post({ status: 'pass', actual: 'Works now', tester: 'Owner' });
+  const bad = await post({ status: 'maybe' });
+  const after = await (await fetch(`${base}/test-center/manual`, { headers: auth })).text();
+  const scenarioC = after.split('id="scenario-C"')[1].split('</details>')[0];
+  recordActual(t, { visitorStatus: visitor.status, lines, openLines, strangerPostStatus: strangerPost.status, saved: [first.status, second.status], bad: decodeURIComponent(bad.headers.get('location')) });
+  assert.equal(visitor.status, 401);
+  assert.equal(lines, 8);
+  assert.equal(openLines, 0, 'every scenario starts collapsed');
+  assert.match(page, /Type this:/);
+  assert.match(page, /Data on this server right now/);
+  assert.match(page, /rehearsal/);
+  assert.equal(strangerPost.status, 401);
+  assert.equal(first.status, 303);
+  assert.match(decodeURIComponent(bad.headers.get('location')), /Pick pass, fail or blocked/);
+  assert.match(scenarioC, /Reject button did nothing/, 'the earlier result is kept');
+  assert.match(scenarioC, /Works now/);
+  assert.match(scenarioC, /ui-pill ok">Pass/, 'the latest result sets the line status');
 });

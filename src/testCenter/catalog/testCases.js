@@ -337,6 +337,10 @@ const TEST_CASES = [
     'Proves scenario H after a restart.',
     'After the store is reloaded from disk, the shortlist, chosen option, decisions and snapshots are the same.',
     { automated: true }),
+  c('TC-REQ17-012', ['REQ-17'], 'Manual Test Center lists scenarios A to H for the owner', 'integration',
+    'Proves the owner can follow and record the manual scenarios, and visitors cannot.',
+    'Visitors get 401; the page shows 8 collapsed scenarios with steps, expected results, test data, data modes and the rehearsal; results are appended, never replaced, and the latest sets the status.',
+    { automated: true }),
 
   // TQC-01 — section 19J, the Test Center's own acceptance checks
   ...[

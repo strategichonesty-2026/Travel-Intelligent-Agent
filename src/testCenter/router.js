@@ -11,6 +11,7 @@ const { isSiteAdmin, requireSiteAdmin, requireSiteAdminJson, requireIngest, REAL
 const { renderDenied } = require('./render');
 const { requireSameOrigin } = require('../middleware/adminAuth');
 const { renderAcceptanceSection, createAcceptanceRunner, STATUS_FILTERS, MODE_FILTERS } = require('./acceptance');
+const { addManualRoutes } = require('./manual');
 
 const CLIENT_JS = fs.readFileSync(path.join(__dirname, 'assets', 'testCenter.client.js'), 'utf8');
 const REPORT_CONTENT_TYPES = ['application/json', 'application/vnd.tia-test-report+json'];
@@ -122,6 +123,8 @@ function createTestCenterRouter(options = {}) {
 
   router.get('/test-center', readLimiter, siteAdminPage, pageHandler(true));
   router.get('/test-center/admin', readLimiter, siteAdminPage, pageHandler(true));
+  // Manual Test Center (Phase 1 + 2 release candidate): scenarios A to H, site owner only.
+  addManualRoutes(router, { store, env, guard: (req, res, next) => (storage.error ? unavailable(res) : siteAdminPage(req, res, next)), readLimiter, requireSameOrigin });
 
   router.get('/test-center/admin/evidence/:id', requireSiteAdmin, (req, res) => {
     if (storage.error) return unavailable(res);

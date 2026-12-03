@@ -11,7 +11,7 @@ const crypto = require('crypto');
  *     requirements.json, test_cases.json, fixtures.json
  *   History tables (JSON Lines, APPEND-ONLY; this module has no update or delete for them):
  *     test_runs.jsonl, test_results.jsonl, evidence.jsonl, app_versions.jsonl,
- *     schema_migrations.jsonl
+ *     schema_migrations.jsonl, manual_results.jsonl (owner's manual scenario results, 2026-12-03)
  *   Evidence files: evidence/<id>.<ext>
  *
  * Durability: the directory must be on a persistent volume in production (TEST_CENTER_DATA_DIR
@@ -19,7 +19,7 @@ const crypto = require('crypto');
  */
 
 const DEFINITION_TABLES = ['requirements', 'test_cases', 'fixtures'];
-const LOG_TABLES = ['test_runs', 'test_results', 'evidence', 'app_versions', 'schema_migrations'];
+const LOG_TABLES = ['test_runs', 'test_results', 'evidence', 'app_versions', 'schema_migrations', 'manual_results'];
 
 const DEFAULT_DIR = path.join(__dirname, '..', '..', 'data', 'test-center');
 
