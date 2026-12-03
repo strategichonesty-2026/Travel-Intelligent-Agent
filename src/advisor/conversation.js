@@ -14,7 +14,15 @@ const { assemble } = require('./planService');
 const { research, addDays } = require('./researchPlanner');
 const { money } = require('./ranking');
 const aiClient = require('./aiClient');
-const { parseWithRules } = require('./intentParser');
+const { nextQuestion } = require('./nextQuestion');
+const { parseWithRules, budgetFlex, ORIGINS } = require('./intentParser');
+
+const TYPE_WORDS = [['cruise', /\bcruis(e|es|ing)\b/], ['all_inclusive_resort', /\b(all[- ]inclusive|resorts?)\b/], ['beach_hotel', /\b(beach hotels?|hotels?|flight (and|\+) hotel)\b/]];
+const TYPE_TEXT = { cruise: 'cruises', all_inclusive_resort: 'all-inclusive resorts', beach_hotel: 'beach hotels' };
+
+function skip(p, field) {
+  p.skipped = [...new Set([...(p.skipped || []), field])];
+}
 
 const NUM = { one: 1, two: 2, three: 3, a: 1, an: 1 };
 
@@ -35,6 +43,74 @@ function findOptions(text, report) {
 function interpret(text, report) {
   const t = text.toLowerCase().trim();
 
+  // Personal assistant release (2026-12-03): answers to the one adaptive question, and changes of
+  // mind, all update the same trip profile. Nothing the customer said earlier is dropped.
+  const skipped = /^skip this question \(([a-z ]+)\)/.exec(t);
+  if (skipped) {
+    const field = skipped[1].trim().replace(' ', '_');
+    return { kind: 'skip', apply: (p) => { skip(p, field); return [{ field: 'question', from: field.replace('_', ' '), to: 'skipped (not asked again)' }]; } };
+  }
+
+  if (/\bno (fixed |set |real )?budget\b/.test(t)) {
+    return { kind: 'budget_flex', apply: (p) => { skip(p, 'budget'); skip(p, 'budget_flex'); const from = p.budget.amount == null ? 'not set' : money(p.budget.amount); p.budget.amount = null; p.budget.flex = 'unknown'; return [{ field: 'budget', from, to: 'no fixed budget' }]; } };
+  }
+
+  const hasAmount = /\b(budget|spend|afford|max(imum)?)\b[^$\d]*\$?\s?(\d{1,3}(?:,\d{3})+|\d{3,6})/.test(t) || /\$\s?(\d{1,3}(?:,\d{3})+|\d{3,6})\b.*\b(budget|total)\b/.test(t);
+  if (!hasAmount && /\b(budget|max(imum)?|stretch|target|firm|hard limit|can'?t go over|cannot go over)\b/.test(t)) {
+    const flex = budgetFlex(t) === 'unknown' ? (/\b(target|stretch|flexible|bit more|little more)\b/.test(t) ? 'flexible' : null) : budgetFlex(t);
+    if (flex) {
+      return {
+        kind: 'budget_flex',
+        apply: (p) => {
+          const from = p.budget.flex || 'unknown';
+          p.budget.flex = flex === 'target' ? 'flexible' : flex;
+          return [{ field: 'budget', from: from === 'unknown' ? 'not said' : from, to: p.budget.flex === 'firm' ? 'a firm maximum' : 'a target you can stretch a little' }];
+        },
+      };
+    }
+  }
+
+  // Trip types: "no cruises", "show me resorts", "open to both", "add cruises".
+  const typeHit = TYPE_WORDS.filter(([, re]) => re.test(t)).map(([id]) => id);
+  const negated = /\b(no|not|don'?t|do not|without|remove|drop|skip|rather not|not interested in)\b/.test(t);
+  if (/\bopen to (both|all|anything|everything)\b/.test(t) || (typeHit.length && /^(show me|only|just|add|also|include|what about|how about|no|not|remove|drop|without|don'?t|do not)\b/.test(t) && !/\b(balcon|ocean|sea[- ]?view|suite)\w*\b/.test(t))) {
+    return {
+      kind: 'types', research: true,
+      apply: (p) => {
+        const from = (p.preferences.vacationTypes || []).map((x) => TYPE_TEXT[x] || x).join(', ') || 'any';
+        let types = new Set(p.preferences.vacationTypes || []);
+        p.preferences.exclusions = p.preferences.exclusions || [];
+        if (/\bopen to (both|all|anything|everything)\b/.test(t)) {
+          types = new Set(['cruise', 'all_inclusive_resort', 'beach_hotel'].filter((x) => !p.preferences.exclusions.includes(x)));
+        } else if (negated) {
+          for (const x of typeHit) { types.delete(x); if (!p.preferences.exclusions.includes(x)) p.preferences.exclusions.push(x); }
+        } else if (/^(only|just)\b/.test(t)) {
+          types = new Set(typeHit);
+          p.preferences.exclusions = p.preferences.exclusions.filter((x) => !typeHit.includes(x));
+        } else {
+          for (const x of typeHit) types.add(x);
+          p.preferences.exclusions = p.preferences.exclusions.filter((x) => !typeHit.includes(x));
+        }
+        p.preferences.vacationTypes = [...types];
+        skip(p, 'trip_type');
+        return [{ field: 'trip types', from, to: p.preferences.vacationTypes.map((x) => TYPE_TEXT[x] || x).join(', ') || 'none' }];
+      },
+    };
+  }
+
+  if (/\b(simplest|cheapest|basic|any) (cabin|room)\b.*\b(fine|ok|okay|good)\b|\bno balcony\b/.test(t)) {
+    return { kind: 'accommodation', apply: (p) => { const from = (p.preferences.accommodation || []).join(', ') || 'none'; p.preferences.accommodation = []; skip(p, 'room'); return [{ field: 'room or cabin', from, to: 'simplest is fine' }]; } };
+  }
+
+  if (/\b(flexible|any time|anytime|open) (on|with|about)? ?(the )?dates?\b|\bdates? (are|is) flexible\b/.test(t)) {
+    return { kind: 'dates_flex', apply: (p) => { skip(p, 'dates'); p.dates.flexible = true; return [{ field: 'dates', from: p.dates.label || 'not set', to: `${p.dates.label || 'any time'} (flexible)` }]; } };
+  }
+
+  const origin = ORIGINS.find((o) => o.re.test(t));
+  if (origin && (/\b(from|leave|leaving|fly(ing)? out of|depart\w*|home airport|we live|i live|i am in|i'm in)\b/.test(t) || t.length <= 30)) {
+    return { kind: 'origin', research: true, apply: (p) => { const from = p.origin ? `${p.origin.city || ''} (${p.origin.airport})`.trim() : 'not set'; p.origin = { airport: origin.airport, city: origin.city, source: 'request' }; return [{ field: 'departure airport', from, to: `${origin.city} (${origin.airport})` }]; } };
+  }
+
   const budget = /\b(budget|spend|afford|max(imum)?)\b[^$\d]*\$?\s?(\d{1,3}(?:,\d{3})+|\d{3,6})/.exec(t) || /\$\s?(\d{1,3}(?:,\d{3})+|\d{3,6})\b.*\b(budget|total)\b/.exec(t);
   if (budget) {
     const amount = Number((budget[3] || budget[1]).replace(/,/g, ''));
@@ -43,6 +119,8 @@ function interpret(text, report) {
       apply: (p) => {
         const from = p.budget.amount;
         p.budget.amount = amount;
+        const flex = budgetFlex(text);
+        if (flex !== 'unknown') p.budget.flex = flex;
         return [{ field: 'budget', from: from == null ? 'not set' : money(from), to: money(amount) }];
       },
     };
@@ -222,6 +300,9 @@ async function handleMessage(trip, text, { fetchImpl = fetch } = {}) {
     reply = ai.ok ? ai.text : 'I can change the budget, dates ("one week later", "in February"), nights, travelers, room type ("show me balcony cabins"), find cheaper options, compare two trips, or answer questions about food, beaches and first cruises. I could not answer that one from verified data.';
   }
 
+  // One question at a time: after each answer, the next thing worth asking (never a repeat).
+  const next = nextQuestion(updated.profile, updated.report);
+  if (next && intent.apply) reply = `${reply} Next question: ${next.question}`;
   const after = snapshot(updated.report);
   const change = { at: new Date().toISOString(), message, kind: intent.kind, changes, before, after, reply };
   updated.history.push(change);

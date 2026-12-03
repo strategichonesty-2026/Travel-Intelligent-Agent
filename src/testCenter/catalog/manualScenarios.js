@@ -171,6 +171,28 @@ const SCENARIOS = [
     products: ['flights', 'hotels', 'resorts', 'cruises'],
     automated: ['TC-REQ18-001', 'TC-REQ18-003', 'TC-REQ18-005', 'TC-REQ18-006', 'TC-REQ18-007', 'TC-REQ18-009'],
   },
+  {
+    id: 'J',
+    title: 'Personal assistant: talk naturally, answer one question at a time, see honest budget choices',
+    request: 'I am evaluating a trip to warm place on Jan 2nd and 3rd week, what shall I do cruise or trip to mexico. if cruise what are the best rated cruise like norwegen or carnival, how about mexico trip cancun or more? my budget is around $1500 for two person, I am in Minnesota',
+    steps: [
+      'On the Advisor home page, type the request in your own words (or paste the one under Test data) and press the plan button.',
+      'Read "What I understood" and the one question under it. Answer it with a button, by typing, or press Skip.',
+      'Read "Your choices at a glance" and "My recommendation". Open "Ways to stay within your budget", "Optional upgrades and extras" and "Cruise lines you asked about".',
+      'In "Ask your advisor", type "No cruises", then "add cruises". Then try "what if our budget is $2,000, that is the max".',
+    ],
+    expected: [
+      'It understood 2 adults from Minneapolis (MSP), January weeks 2 to 3, $1,500 for everyone ($750 each), cruise or Mexico, and the cruise lines you named (spelling mistakes are fine).',
+      'Only one question at a time. A question you answered or skipped does not come back. Your other details stay the same after each answer.',
+      'Options within budget come first. Nothing over your budget, or without its main price, is called "Best overall". If nothing fits, it says so and shows the closest option and how much over it is.',
+      'Each option shows nights, the total for everyone, per person, and how much is left or over.',
+      'Upgrades (for example a balcony) show what they add and what they cost, and are marked optional. There is no pressure to book or spend more.',
+      'Norwegian is shown as not available in TIA\'s sources (not silently missing); Carnival as researched. Ratings say "not available" and the match score is "not a customer rating".',
+    ],
+    testData: 'Request above. Then: "No cruises", "add cruises", "what if our budget is $2,000, that is the max".',
+    products: ['flights', 'hotels', 'resorts', 'cruises'],
+    automated: ['TC-REQ19-001', 'TC-REQ19-006', 'TC-REQ19-010', 'TC-REQ19-014', 'TC-REQ19-017', 'TC-REQ19-018', 'TC-REQ19-021'],
+  },
 ];
 
 const RESULT_STATUSES = ['pass', 'fail', 'blocked'];

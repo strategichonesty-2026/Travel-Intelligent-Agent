@@ -272,3 +272,21 @@ table { border-collapse: collapse; width: 100%; }
 .glance-table th[scope="row"] { text-align: left; }
 .more-options { margin: 14px 0; }
 .more-options > summary { cursor: pointer; font-weight: 600; padding: 10px 0; }
+
+/* Personal assistant release (2026-12-03): what TIA understood, one question, budget-first choices. */
+.understood, .next-question { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; margin: 0 0 16px; }
+.understood-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 20px; margin: 8px 0; }
+.understood-list div { min-width: 0; }
+.understood-list dt { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.understood-list dd { margin: 2px 0 0; color: var(--ink); overflow-wrap: anywhere; }
+.budget-summary { margin: 12px 0 4px; }
+.budget-summary.neg strong { color: var(--red); }
+.next-question { border-color: var(--ocean); }
+.nq-answers { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.nq-answers form { margin: 0; }
+.nq-free { display: flex; gap: 8px; flex-wrap: wrap; }
+.nq-free input { flex: 1 1 220px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.btn-link { background: none; border: 0; color: var(--ocean); text-decoration: underline; cursor: pointer; padding: 8px 4px; font: inherit; }
+.brand-not_available { color: var(--amber); }
+.ratings-note { border-left: 3px solid var(--line); padding-left: 10px; }
+.budget-summary, .budget-summary strong { font: 600 1rem/1.45 var(--sans); max-width: none; display: block; }

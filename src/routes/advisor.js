@@ -272,7 +272,7 @@ pages.post('/trips/:id/messages', requireSameOrigin, async (req, res, next) => {
     const { trip: updated } = await handleMessage(trip, message, { fetchImpl: providerFetch(req) });
     if (updated.research) workspace.addSnapshot(workspace.ensure(updated), `Chat: ${message.slice(0, 80)}`);
     accounts.saveTrip(updated);
-    return res.redirect(303, `/advisor/trips/${trip.id}?tab=${encodeURIComponent(String(req.query.tab || 'overview'))}#chat`);
+    return res.redirect(303, `/advisor/trips/${trip.id}?tab=${encodeURIComponent(String(req.query.tab || 'overview'))}${req.query.from === 'question' ? '&answered=1#understood' : '#chat'}`);
   } catch (err) {
     return next(err);
   }

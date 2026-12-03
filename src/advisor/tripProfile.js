@@ -16,7 +16,7 @@ function emptyProfile() {
     origin: null, // { airport: 'MSP', city: 'Minneapolis', source: 'request' | 'assumed' }
     travelers: { adults: null, children: 0, childAges: [] },
     dates: { month: null, year: null, earliestDeparture: null, latestReturn: null, flexible: true, nights: null, label: null },
-    budget: { amount: null, currency: 'USD', scope: 'total_for_all_travelers' },
+    budget: { amount: null, currency: 'USD', scope: 'total_for_all_travelers', flex: 'unknown' }, // flex: firm | target | flexible | unknown
     preferences: {
       weather: null,
       vacationTypes: [],
@@ -25,12 +25,16 @@ function emptyProfile() {
       food: [],
       activities: [],
       stayTypes: [], // cabin, campground, rv, vacation_rental, farm_stay, hotel, resort
+      cruiseLines: [], // brands the customer named, e.g. ['carnival', 'norwegian']
+      wantsRatings: false, // asked for best-rated options
+      exclusions: [], // ruled out: trip types, destinations or stay types, e.g. ['cruise', 'mexico']
       features: [], // quiet, waterfront, near_lake, comfortable_stay, reasonable_stay
     },
     nightlyBudget: null, // { amount, currency } when the request gives a per-night limit
     departureRegion: null, // e.g. 'florida' for "a cruise departing from Florida"
 
     constraints: { firstTimeCruiser: false, passport: 'unknown', mobility: false, seasickness: false, adultsOnly: false, maxDriveMinutes: null, notes: [] },
+    skipped: [], // questions the customer chose to skip (never asked again)
     assumptions: [],
     conflicts: [], // requestChecks.js findings: { code, field, severity, message }
     extractedBy: 'rules',
@@ -81,10 +85,11 @@ function totalBudget(p) {
  */
 function clarificationQuestions(p) {
   const qs = [];
-  if (!p.origin) qs.push({ field: 'origin', question: 'Which city or airport will you leave from?' });
+  // Most useful first: when (prices and weather), who (every total), then where from.
   if (!p.dates?.month && !p.dates?.earliestDeparture) qs.push({ field: 'dates', question: 'Roughly when do you want to travel (a month is enough)?' });
   if (!p.travelers?.adults) qs.push({ field: 'travelers', question: 'How many people are travelling (adults and children)?' });
-  return qs.slice(0, 2);
+  if (!p.origin) qs.push({ field: 'origin', question: 'Which city or airport will you leave from?' });
+  return qs.slice(0, 1); // one question at a time (Personal assistant release, 2026-12-03)
 }
 
 function describeProfile(p) {

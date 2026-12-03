@@ -53,19 +53,21 @@ const TYPE_LABEL = { cruise: 'Cruises', all_inclusive_resort: 'All-inclusive res
 /** Which categories to research, with the reason. */
 function planCategories(profile) {
   const asked = profile.preferences?.vacationTypes || [];
-  const cats = new Set(asked.map((t) => (t === 'flight_hotel' ? 'beach_hotel' : t)));
+  const ruledOut = new Set(profile.preferences?.exclusions || []);
+  const cats = new Set(asked.map((t) => (t === 'flight_hotel' ? 'beach_hotel' : t)).filter((t) => !ruledOut.has(t)));
   const reasons = [];
   if (cats.size === 0) {
-    ['cruise', 'all_inclusive_resort', 'beach_hotel'].forEach((c) => cats.add(c));
+    ['cruise', 'all_inclusive_resort', 'beach_hotel'].filter((c) => !ruledOut.has(c)).forEach((c) => cats.add(c));
     reasons.push('No trip type given, so every warm-weather category is compared.');
   } else {
     reasons.push(`You asked about: ${[...cats].map((c) => TYPE_LABEL[c]).join(', ')}.`);
     // A warm-trip request should not get only cruises unless only cruises were asked for.
-    if (profile.preferences.weather === 'warm' && !cats.has('beach_hotel') && cats.size > 0) {
+    if (profile.preferences.weather === 'warm' && !cats.has('beach_hotel') && !ruledOut.has('beach_hotel') && cats.size > 0) {
       cats.add('beach_hotel');
       reasons.push('A beach-hotel alternative is included for comparison.');
     }
   }
+  if (ruledOut.size) reasons.push(`Left out because you ruled them out: ${[...ruledOut].map((c) => TYPE_LABEL[c] || c.replace(/_/g, ' ')).join(', ')}.`);
   return { categories: [...cats], reasons };
 }
 
@@ -102,6 +104,11 @@ function selectCandidates(profile) {
   candidates = candidates.filter((o) => {
     if (o.adultsOnly && (profile.travelers?.children || 0) > 0) {
       excluded.push({ id: o.id, name: o.name, reason: 'Adults-only resort; your group includes children.' });
+      return false;
+    }
+    const ruled = (profile.preferences?.exclusions || []).find((x) => o.type !== 'cruise' && o.regions.includes(x));
+    if (ruled) {
+      excluded.push({ id: o.id, name: o.name, operator: o.operator, reason: `You ruled out ${ruled.replace(/_/g, ' ')}.` });
       return false;
     }
     if (profile.constraints?.passport === 'none' && o.documentsKey === 'mexico_flight') {

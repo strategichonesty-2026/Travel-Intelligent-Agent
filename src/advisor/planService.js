@@ -92,7 +92,7 @@ function assemble(profile, rawResearch, { priceSensitive = false, quotes = [] } 
     }),
     quotes: quotes.filter((q) => cruiseOptions.some((o) => o.id === q.optionId)).length,
   } : null;
-  return {
+  const report = {
     profile,
     summary: describeProfile(profile),
     cruiseNote,
@@ -111,11 +111,15 @@ function assemble(profile, rawResearch, { priceSensitive = false, quotes = [] } 
     quotes: quotes.map((q, i) => ({ ...q, index: i })),
     generatedAt: new Date().toISOString(),
   };
+  report.choices = buildChoices(report, profile, researchResult);
+  return report;
 }
 
 async function buildReport(profile, { fetchImpl = fetch, priceSensitive = false } = {}) {
   const researchResult = await research(profile, { fetchImpl });
   return { report: assemble(profile, researchResult, { priceSensitive }), research: researchResult };
 }
+
+const { buildChoices } = require('./choices');
 
 module.exports = { buildReport, assemble, collectSources };
