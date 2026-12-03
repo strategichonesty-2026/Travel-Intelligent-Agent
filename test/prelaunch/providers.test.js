@@ -238,7 +238,7 @@ test('[REQ-43][TC-PRV-016] Stale live price', async (t) => {
   recordActual(t, a);
   assert.equal(a.effectiveStatus, 'ADVERTISED');
   assert.equal(a.stale, true);
-  assert.equal(a.label, 'Advertised');
+  assert.equal(a.label, 'Advertised price');
 });
 
 test('[REQ-43][TC-PRV-017] Missing price', async (t) => {

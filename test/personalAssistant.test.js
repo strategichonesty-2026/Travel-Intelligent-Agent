@@ -160,7 +160,7 @@ test('[REQ-19][TC-REQ19-012] remaining and over-budget amounts are calculated co
   assert.equal(over.state, 'over');
   assert.equal(over.overBy, 311.16);
   assert.equal(over.overPct, 21);
-  assert.match(over.text, /\$311 over your \$1,500 budget \(and more once the missing costs are priced\)/);
+  assert.match(over.text, /About \$311 above your \$1,500 budget \(a little more once the missing costs have a price\)/);
   const unknown = budgetFitOf({ budgetTotal: 1500, flex: 'firm', total: 900, people: 2, coreMissing: true, missing: 1, currency: 'USD' });
   assert.equal(unknown.state, 'unknown', 'never called affordable while the main price is missing');
   assert.equal(unknown.remaining, null);
@@ -182,10 +182,10 @@ test('[REQ-19][TC-REQ19-014] nothing fits: said honestly, no best overall, close
   const { report } = await reportFor(JANUARY);
   recordActual(t, { summary: report.choices.summary, rec: report.recommendation.text, badges: report.options.map((o) => [o.id, o.badges]) });
   assert.equal(report.choices.nothingFits, true);
-  assert.match(report.choices.summary, /No option with a known main price fits your \$1,500 budget/);
+  assert.match(report.choices.summary, /We haven't found a complete vacation within \$1,500 yet\. But we have a few ideas we can explore\./);
   assert.ok(!report.options.some((o) => o.badges.includes('Best overall')));
   assert.match(report.recommendation.text, /no best overall choice/);
-  assert.match(report.recommendation.text, /\$311 over/);
+  assert.match(report.recommendation.text, /about \$311 above your budget/);
   assert.equal(report.recommendation.complete, false);
 });
 
@@ -203,7 +203,7 @@ test('[REQ-19][TC-REQ19-016] missing main prices, taxes and optional expenses ar
   const unpriced = report.options.filter((o) => o.cost.coreMissing);
   const msc = report.options.find((o) => o.id === 'msc-seaside-bahamas-3n');
   recordActual(t, { unpriced: unpriced.map((o) => o.cost.headline.text), mscMissing: msc.cost.missing.map((m) => m.label), upgrades: report.choices.upgrades.map((u) => u.text) });
-  assert.ok(unpriced.every((o) => /not priced — total vacation cost unknown/.test(o.cost.headline.text)));
+  assert.ok(unpriced.every((o) => /^We still need the (hotel|flight|cruise fare)( and (hotel|flight|cruise fare))? prices? to calculate the full cost\.$/.test(o.cost.headline.text)));
   assert.ok(msc.cost.missing.some((m) => /tax|port/i.test(m.label)), 'unpriced taxes and port fees are listed as missing');
   assert.ok(report.choices.upgrades.length > 0 && report.choices.upgrades.every((u) => u.optional && u.extraCost > 0));
   assert.ok(report.choices.upgrades.every((u) => !msc.cost.lines.some((l) => l.label === u.label)), 'optional extras are not in the total');
@@ -229,7 +229,9 @@ test('[REQ-19][TC-REQ19-018] requested cruise lines are researched or marked una
   const byId = Object.fromEntries(report.choices.brands.map((b) => [b.id, b]));
   assert.equal(byId.carnival.state, 'researched');
   assert.equal(byId.norwegian.state, 'not_available');
-  assert.match(byId.norwegian.text, /not in TIA's researched sailings/);
+  assert.match(byId.norwegian.text, /we could not research Norwegian sailings/);
+  assert.match(byId.norwegian.text, /will not guess/);
+  assert.match(byId.norwegian.text, /add it under Advisor Quotes/);
 });
 
 test('[REQ-19][TC-REQ19-019] customer ratings are kept apart from TIA match scores', async (t) => {
@@ -237,7 +239,7 @@ test('[REQ-19][TC-REQ19-019] customer ratings are kept apart from TIA match scor
   recordActual(t, { ratings: report.choices.ratings });
   assert.equal(report.choices.ratings.asked, true);
   assert.equal(report.choices.ratings.available, false);
-  assert.match(report.choices.ratings.text, /match score .* is not a customer rating/);
+  assert.match(report.choices.ratings.text, /How well this matches your preferences.* not a customer rating/);
 });
 
 test('[REQ-19][TC-REQ19-020] trip lengths are shown, and no ranking input is commercial', async (t) => {
@@ -251,7 +253,7 @@ test('[REQ-19][TC-REQ19-020] trip lengths are shown, and no ranking input is com
 
 /* ---------- E. Customer experience ---------- */
 
-test('[REQ-19][TC-REQ19-021] first screen: what TIA understood, one question, short table, details folded', async (t) => {
+test('[REQ-19][TC-REQ19-021] full report: what we understood, short table and details are kept behind the first screen', async (t) => {
   const jar = {};
   const req = async (method, url, form) => {
     const h = { Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') };
@@ -265,17 +267,20 @@ test('[REQ-19][TC-REQ19-021] first screen: what TIA understood, one question, sh
   const res = await req('POST', '/plan', { request: JANUARY });
   const url = res.headers.get('location').split('?')[0];
   const page = await (await req('GET', url)).text();
-  const main = page.slice(page.indexOf('What I understood'));
-  const order = ['What I understood', 'One question', 'Your choices at a glance', 'My recommendation', 'Ways to stay within your'].map((x) => main.indexOf(x));
+  // Test 5.1: the short first screen (with the one question as the next step) comes first, then
+  // the full report, folded: what we understood, the table, the advice and the details.
+  const main = page.slice(page.indexOf('id="first-screen"'));
+  const order = ['Your trip', 'Your next step', 'See all ', 'What I understood', 'Your choices at a glance', 'My recommendation', 'Ways to stay within your'].map((x) => main.indexOf(x));
   recordActual(t, { order });
-  assert.ok(order.every((i, k) => i >= 0 && (k === 0 || i > order[k - 1])), 'summary first, then the question, the table, the advice, then details');
+  assert.ok(order.every((i, k) => i >= 0 && (k === 0 || i > order[k - 1])), 'first screen first, then the folded full report in its usual order');
+  assert.match(page, /Is \$1,500 your maximum total budget/, 'the one question is the next step');
   assert.match(page, /\$1,500 for everyone \(\$750 per person\), a target/);
   assert.match(page, /<details class="more-options"><summary>Ways to stay within/);
   assert.match(page, /not a customer rating/);
 
   // Answering the question updates the same trip and keeps everything else (save and resume).
   const ans = await req('POST', `${url}/messages?tab=overview&from=question`, { message: '$1,500 is my maximum' });
-  assert.match(ans.headers.get('location'), /answered=1#understood/);
+  assert.match(ans.headers.get('location'), /answered=1#first-screen/);
   const page2 = await (await req('GET', url)).text();
   assert.match(page2, /a firm maximum/);
   assert.doesNotMatch(page2, /Is \$1,500 your maximum total budget/, 'the answered question is not asked again');

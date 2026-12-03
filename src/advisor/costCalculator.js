@@ -40,6 +40,41 @@ function multiplier(basis, ctx) {
   }
 }
 
+/**
+ * Test 5.1 (2026-12-03): the shown calculation must be exactly the one used. A unit price keeps
+ * its cents ($18.50, never a rounded $19), the quantity says what it counts (2 people × 7
+ * nights), and the line total is unit × quantity to the cent.
+ */
+function exactMoney(n, currency = 'USD') {
+  const whole = Math.abs(n - Math.round(n)) < 0.005;
+  const body = whole ? Math.round(n).toLocaleString('en-US') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${currency === 'USD' ? '$' : `${currency} `}${body}`;
+}
+
+const BASIS_TEXT = { per_person: 'per person', per_room: 'per room', total: 'in total', per_person_per_night: 'per person per night', per_room_per_night: 'per room per night', per_ride: 'per ride', per_bag_one_way: 'per bag, each way', per_day: 'per day' };
+
+/** What the multiplier counts, in words: "2 people × 7 nights". */
+function quantityParts(basis, ctx) {
+  const people = (ctx.party.adults || 0) + (ctx.party.children || 0);
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  switch (basis) {
+    case 'per_person': return [n(people, 'person', 'people')];
+    case 'per_room': return [n(rooms(ctx.party), 'room', 'rooms')];
+    case 'total': return [];
+    case 'per_person_per_night': return [n(people, 'person', 'people'), n(ctx.nights, 'night', 'nights')];
+    case 'per_room_per_night': return [n(rooms(ctx.party), 'room', 'rooms'), n(ctx.nights, 'night', 'nights')];
+    case 'per_ride': return [n(ctx.rides, 'ride', 'rides')];
+    case 'per_bag_one_way': return [n(ctx.bags, 'bag', 'bags'), '2 flights'];
+    case 'per_day': return [n(ctx.nights, 'day', 'days')];
+    default: return [];
+  }
+}
+
+function calcText(unit, basis, ctx, total, currency) {
+  const qty = quantityParts(basis, ctx);
+  return `${exactMoney(unit, currency)} ${BASIS_TEXT[basis] || basis.replace(/_/g, ' ')}${qty.length ? ` × ${qty.join(' × ')}` : ''} = ${exactMoney(total, currency)}`;
+}
+
 function lineFrom({ key, label, group, observations, ctx, mandatory = true, included = false, optional = false, quantityNote }) {
   const { chosen, discrepancy } = reconcile(observations);
   const base = { key, label, group, mandatory, optional, included, discrepancy, quantityNote: quantityNote || null };
@@ -54,13 +89,16 @@ function lineFrom({ key, label, group, observations, ctx, mandatory = true, incl
   }
   const m = multiplier(chosen.basis, ctx);
   if (m == null) return { ...base, status: STATUS.UNVERIFIED, total: null, evidence: chosen, note: `Unknown price basis "${chosen.basis}".` };
+  const total = round2(chosen.amount * m);
   return {
     ...base,
     status: chosen.effectiveStatus,
     unitAmount: chosen.amount,
     basis: chosen.basis,
     multiplier: m,
-    total: round2(chosen.amount * m),
+    quantity: quantityParts(chosen.basis, ctx),
+    calc: calcText(chosen.amount, chosen.basis, ctx, total, ctx.currency),
+    total,
     evidence: chosen,
     note: chosen.note || null,
   };
@@ -168,7 +206,7 @@ function calculateTripCost({ option, accommodationId, profile, flightObservation
   const essential = lines.filter((l) => !l.optional);
   const knownSubtotal = round2(essential.reduce((s, l) => s + (l.total || 0), 0));
   const contingencyRate = PLANNING_ALLOWANCES.contingency_rate.rate;
-  lines.push({ key: 'contingency', label: `Contingency (${Math.round(contingencyRate * 100)}% of known costs)`, group: 'Extras', mandatory: true, optional: false, status: STATUS.ESTIMATED, total: round2(knownSubtotal * contingencyRate), note: PLANNING_ALLOWANCES.contingency_rate.note });
+  lines.push({ key: 'contingency', label: `Contingency (${Math.round(contingencyRate * 100)}% of known costs)`, group: 'Extras', mandatory: true, optional: false, status: STATUS.ESTIMATED, total: round2(knownSubtotal * contingencyRate), calc: `${Math.round(contingencyRate * 100)}% of ${exactMoney(knownSubtotal, currency)} known costs = ${exactMoney(round2(knownSubtotal * contingencyRate), currency)}`, note: PLANNING_ALLOWANCES.contingency_rate.note });
 
   // Optional items
   const optionalLines = [];
@@ -184,7 +222,7 @@ function calculateTripCost({ option, accommodationId, profile, flightObservation
     optionalLines.push(lineFrom({ key: 'car_fuel', label: 'Fuel and parking for the rental car', group: 'Optional', ctx, observations: [allowance('car_fuel_and_parking_per_day')], optional: true, mandatory: false, quantityNote: `${nights} days` }));
   }
   const insuranceAmount = round2((knownSubtotal) * PLANNING_ALLOWANCES.travel_insurance_rate.rate);
-  optionalLines.push({ key: 'insurance', label: 'Travel insurance', group: 'Optional', optional: true, mandatory: false, status: STATUS.ESTIMATED, total: insuranceAmount, note: PLANNING_ALLOWANCES.travel_insurance_rate.note });
+  optionalLines.push({ key: 'insurance', label: 'Travel insurance', group: 'Optional', optional: true, mandatory: false, status: STATUS.ESTIMATED, total: insuranceAmount, calc: `${Math.round(PLANNING_ALLOWANCES.travel_insurance_rate.rate * 100)}% of ${exactMoney(knownSubtotal, currency)} known costs = ${exactMoney(insuranceAmount, currency)}`, note: PLANNING_ALLOWANCES.travel_insurance_rate.note });
 
   for (let i = 0; i < optionalLines.length; i += 1) {
     const l = optionalLines[i];
@@ -232,13 +270,16 @@ function calculateTripCost({ option, accommodationId, profile, flightObservation
   // price (hotel, cabin or flights) makes the total unknown, not "at least" a small number.
   const known = round2((byStatus[STATUS.VERIFIED_LIVE] || 0) + (byStatus[STATUS.ADVERTISED] || 0));
   const estimated = round2(byStatus[STATUS.ESTIMATED] || 0);
-  const mainName = (key) => (key === 'flights' ? 'Flights' : option.type === 'cruise' ? 'Cruise fare' : 'Hotel');
+  // Test 5.1 (2026-12-03): plain, friendly words that still state every fact.
+  const MAIN_WORD = { flights: 'flight', cruise: 'cruise fare', hotel: 'hotel' };
+  const mainName = (key) => (key === 'flights' ? 'flights' : option.type === 'cruise' ? 'cruise' : 'hotel');
   const coreNames = [...new Set(missing.filter((l) => l.key === 'accommodation' || l.key === 'flights').map((l) => mainName(l.key)))];
+  const whole = (n) => `${currency === 'USD' ? '$' : `${currency} `}${Math.round(n).toLocaleString('en-US')}`;
   const headline = coreMissing
-    ? { state: 'unknown', text: `${coreNames.join(' and ')} not priced — total vacation cost unknown`, knownSoFar: total }
+    ? { state: 'unknown', text: `We still need the ${coreNames.map((k) => MAIN_WORD[k]).join(' and ')} price${coreNames.length > 1 ? 's' : ''} to calculate the full cost.`, knownSoFar: total }
     : missing.length
-      ? { state: 'partial', text: `At least ${total} ${currency}; still needs a price: ${missing.map((l) => l.label).join(', ')}`, knownSoFar: total }
-      : { state: 'complete', text: `About ${total} ${currency} in total`, knownSoFar: total };
+      ? { state: 'partial', text: `At least ${whole(total)}. Still needs a price: ${missing.map((l) => l.label).join(', ')}.`, knownSoFar: total }
+      : { state: 'complete', text: `About ${whole(total)} in total.`, knownSoFar: total };
 
   return {
     optionId: option.id,
@@ -283,14 +324,14 @@ function budgetFitOf({ budgetTotal, flex, total, people, coreMissing, missing, c
   if (budgetTotal == null) return { state: 'no_budget', flex, budget: null, total, perPerson, text: 'No budget given' };
   const fmt = (n) => `${currency === 'USD' ? '$' : `${currency} `}${Math.round(n).toLocaleString('en-US')}`;
   const base = { flex, budget: budgetTotal, budgetPerPerson: round2(budgetTotal / Math.max(1, people)), total, perPerson };
-  if (coreMissing) return { ...base, state: 'unknown', remaining: null, overBy: total > budgetTotal ? round2(total - budgetTotal) : null, text: total > budgetTotal ? `Already ${fmt(total - budgetTotal)} over your ${fmt(budgetTotal)} budget before the main price` : `Can't tell if it fits your ${fmt(budgetTotal)} budget: main price missing` };
+  if (coreMissing) return { ...base, state: 'unknown', remaining: null, overBy: total > budgetTotal ? round2(total - budgetTotal) : null, text: total > budgetTotal ? `Already ${fmt(total - budgetTotal)} above your ${fmt(budgetTotal)} budget, even before the main price` : `We can't compare this with your ${fmt(budgetTotal)} budget until we have the main price` };
   if (total > budgetTotal) {
     const overBy = round2(total - budgetTotal);
-    return { ...base, state: 'over', remaining: null, overBy, overPct: Math.round((overBy / budgetTotal) * 100), text: `${fmt(overBy)} over your ${fmt(budgetTotal)} budget${missing ? ' (and more once the missing costs are priced)' : ''}` };
+    return { ...base, state: 'over', remaining: null, overBy, overPct: Math.round((overBy / budgetTotal) * 100), text: `About ${fmt(overBy)} above your ${fmt(budgetTotal)} budget${missing ? ' (a little more once the missing costs have a price)' : ''}` };
   }
   const remaining = round2(budgetTotal - total);
-  if (missing) return { ...base, state: 'within_so_far', remaining, overBy: null, text: `Up to ${fmt(remaining)} left of your ${fmt(budgetTotal)} budget, but some costs are not priced yet` };
-  return { ...base, state: 'within', remaining, overBy: null, text: `${fmt(remaining)} left of your ${fmt(budgetTotal)} budget` };
+  if (missing) return { ...base, state: 'within_so_far', remaining, overBy: null, text: `Within your ${fmt(budgetTotal)} budget so far, with up to ${fmt(remaining)} left. Some smaller costs still need a price` };
+  return { ...base, state: 'within', remaining, overBy: null, text: `Within your ${fmt(budgetTotal)} budget, with about ${fmt(remaining)} left` };
 }
 
-module.exports = { budgetFitOf, calculateTripCost, multiplier, rooms, assessPrice: assess };
+module.exports = { budgetFitOf, calculateTripCost, multiplier, rooms, quantityParts, exactMoney, assessPrice: assess };

@@ -290,3 +290,25 @@ table { border-collapse: collapse; width: 100%; }
 .brand-not_available { color: var(--amber); }
 .ratings-note { border-left: 3px solid var(--line); padding-left: 10px; }
 .budget-summary, .budget-summary strong { font: 600 1rem/1.45 var(--sans); max-width: none; display: block; }
+
+/* Test 5.1 (2026-12-03): the simple first screen. */
+.first-screen { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin: 0 0 16px; }
+.fs-request { margin: 4px 0; font-size: 1.05rem; }
+.fs-budget { margin: 4px 0 10px; }
+.fs-headline { font-size: 1.1rem; font-weight: 600; margin: 8px 0 14px; color: var(--ocean); }
+.fs-headline.fs-nofit { color: var(--ink); }
+.simple-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.simple-option { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; background: var(--paper); }
+.simple-option.fit-within { border-color: var(--green); }
+.simple-option h3 { margin: 2px 0; font-size: 1.2rem; }
+.simple-label { display: inline-block; margin: 0 0 4px; padding: 2px 10px; border-radius: 999px; background: var(--sand); color: var(--ocean-deep); font-size: .82rem; font-weight: 700; }
+.simple-total { margin: 8px 0 2px; font-size: 1.1rem; }
+.simple-fit { margin: 2px 0 8px; font-weight: 600; }
+.simple-reasons { margin: 6px 0 10px; padding-left: 1.1rem; }
+.simple-more { border-top: 1px solid var(--line); }
+.simple-more > summary { cursor: pointer; padding: 8px 0; font-weight: 600; color: var(--ocean); min-height: 24px; }
+.simple-more .table-wrap { overflow-x: auto; }
+.simple-more .total-row th { text-align: right; }
+.next-step { margin-top: 16px; padding: 14px 16px; border: 1.5px solid var(--ocean); border-radius: 12px; }
+.next-step h2 { margin-top: 0; }
+.full-report > summary { font-size: 1.05rem; }

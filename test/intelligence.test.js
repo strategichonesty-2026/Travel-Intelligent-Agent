@@ -124,7 +124,7 @@ test('[REQ-13] existing category addresses keep working, including old deal-desk
   for (const tab of ['camping', 'mexico', 'getaways', 'cruise', 'discover']) {
     const { res, text } = await b.req('GET', `/?tab=${tab}`);
     assert.equal(res.status, 200, tab);
-    assert.match(text, /Travel Intelligence Agent/);
+    assert.match(text, /Let's Go Somewhere/);
   }
   const legacy = await b.req('GET', '/?filter=camping');
   assert.match(legacy.text, /class="deal-table"/, '/?filter=camping still opens the deal desk');

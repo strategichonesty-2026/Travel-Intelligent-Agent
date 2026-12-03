@@ -57,7 +57,7 @@ function validate(input, researchOptions, { now = new Date() } = {}) {
   const provider = text(b.provider, 80);
   if (!provider) return { ok: false, error: 'Say who made the proposal.' };
   const base = (researchOptions || []).find((o) => o.id === b.basedOn) || null;
-  if (b.basedOn && !['other', 'auto'].includes(b.basedOn) && !base) return { ok: false, error: 'Pick which TIA option it matches, or "Something else".' };
+  if (b.basedOn && !['other', 'auto'].includes(b.basedOn) && !base) return { ok: false, error: 'Pick which option it matches, or "Something else".' };
   const type = base ? base.type : b.type;
   if (!TYPES[type]) return { ok: false, error: 'Pick the kind of trip.' };
   const arrivalAirport = base ? base.arrivalAirport : String(b.arrivalAirport || '').trim().toUpperCase();
