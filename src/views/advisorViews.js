@@ -144,50 +144,81 @@ function gallery(option, { max = 6 } = {}) {
 
 /* ---------------- landing ---------------- */
 
+/* "Not sure where to begin?" starters (owner's prototype). Each one starts a real plan with the
+   shared engine; the photo is an already-cached, attributed page photo or a designed color panel. */
+const STARTERS = [
+  { page: 'mexico', theme: 'theme-beach', icon: 'sun', title: 'Find somewhere warm', blurb: 'Beaches, islands and sunshine.', cta: 'Explore warm places', request: 'Help me find a warm beach destination. I am flexible on where.' },
+  { page: 'cruise', theme: 'theme-ocean', icon: 'ship', title: 'Compare cruise options', blurb: 'Ships, routes, cabins and full costs.', cta: 'Explore cruises', request: 'Help me compare cruise options and their total costs.' },
+  { page: 'getaways', theme: 'theme-lake', icon: 'cabin', title: 'Take a quiet getaway', blurb: 'Cabins, lakes and peaceful stays.', cta: 'Explore getaways', request: 'Help me find a quiet cabin getaway by the water.' },
+];
+const CHIPS = [
+  ['sun', 'Warm beach getaway', 'Find a relaxing beach getaway for two in February.'],
+  ['ship', 'Cruise or resort?', 'Help us compare a Caribbean cruise with an all-inclusive resort.'],
+  ['cabin', 'Quiet cabin nearby', 'We want a quiet cabin by the water within 90 minutes of Minneapolis.'],
+];
+
 function landingPage({ user, heroImage, recent = [], saved = [], questions = [], draft = '', error = null, usage = null, categories = null, action = '/plan', notice = null }) {
-  const hero = heroImage
-    ? `<div class="hero-photo">${imageFigure(heroImage, { size: 'hero', eager: true })}</div>`
-    : '<div class="hero-photo hero-gradient" aria-hidden="true"></div>';
+  const shell = require('./shell');
+  const pagePhotos = require('./pagePhotos');
+  const heroPhoto = heroImage && heroImage.url
+    ? `<img class="lgs-hero-photo" src="${esc(heroImage.url)}" alt="" loading="eager" decoding="async">`
+    : '';
+  const starters = STARTERS.map((st) => `<article class="lgs-card">
+      ${shell.mediaFigure(pagePhotos.pagePhoto(st.page), { theme: st.theme, iconName: st.icon })}
+      <div class="lgs-card-pad"><h3>${esc(st.title)}</h3><p class="ui-muted ui-small">${esc(st.blurb)}</p>
+      <form method="post" action="${esc(action)}"><input type="hidden" name="request" value="${esc(st.request)}"><button type="submit" class="lgs-textbtn">${esc(st.cta)} ${shell.icon('arrowRight')}</button></form></div>
+    </article>`).join('');
   const body = `
-<main class="landing">
-  <section class="hero">
-    ${hero}
-    <div class="hero-copy">
-      <p class="eyebrow">Your personal AI travel advisor</p>
-      <h1>Where would you like to go?<br>Tell us in your own words.</h1>
-      <p class="lede">Beach weeks, cruises, cabins, camping weekends or road trips. We read your request, pick the right kind of trip, research it and show the complete cost, with every price marked as verified, advertised or estimated.</p>
-      <form class="ask" method="post" action="${esc(action)}">
+<main class="landing lgs-discover">
+  <div class="ui-page lgs-page">
+  <p class="lgs-eyebrow">A more thoughtful way to travel</p>
+  <section class="lgs-hero">
+    ${heroPhoto}
+    <div class="lgs-hero-copy">
+      <p class="lgs-hero-kicker">Your personal travel assistant</p>
+      <h1>Let's find a trip<br>that feels right.</h1>
+      <p class="lgs-hero-lede">You don't need to know where you want to go. Tell me what you have in mind, and I'll help you explore the possibilities.</p>
+      <form class="ask lgs-composer" method="post" action="${esc(action)}">
         <label for="request" class="sr-only">Describe your trip</label>
-        <textarea id="request" name="request" rows="4" maxlength="2000" required placeholder="e.g. Two adults from Minneapolis, warm beach trip in January, $2,000 total, love spicy food, ocean-view or balcony room, open to cruises and all-inclusive resorts.">${esc(draft)}</textarea>
-        <p class="muted small privacy-hint">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.</p>
-        ${notice ? `<p class="clarify" role="status">${esc(notice)}</p>` : ''}
-        ${questions.length ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul><p>Add it to your request above and press the button again.</p></div>` : ''}
-        ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
-        <div class="ask-row"><button type="submit" class="btn-primary">Plan My Trip</button>${usage ? `<span class="muted small">${esc(usage)}</span>` : ''}</div>
+        <textarea id="request" name="request" rows="3" maxlength="2000" required placeholder="Tell me about the vacation you're imagining. For example: two of us from Minnesota, somewhere warm in January, maybe a cruise or Mexico, around $1,500.">${esc(draft)}</textarea>
+        <button type="submit" class="lgs-start">Plan My Trip ${shell.icon('arrowRight')}</button>
       </form>
+      <div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
+      <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>
+      ${notice ? `<p class="clarify" role="status">${esc(notice)}</p>` : ''}
+      ${questions.length ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul><p>Add it to your request above and press the button again.</p></div>` : ''}
+      ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
     </div>
+    ${heroImage && heroImage.url ? `<p class="lgs-hero-credit">Photo: ${shell.creditLine(heroImage)}</p>` : ''}
   </section>
-  ${categories ? `<section class="categories" aria-labelledby="cat-h">
-    <h2 id="cat-h">Or browse a kind of trip</h2>
+
+  ${saved.length ? `<section class="lgs-section trips-row"><div class="lgs-section-head"><h2>Pick up where you left off</h2><a class="lgs-textbtn" href="/advisor/trips">All my trips ${shell.icon('arrowRight')}</a></div><div class="trip-tiles">${saved.map(tripTile).join('')}</div></section>` : ''}
+
+  <section class="lgs-section">
+    <div class="lgs-section-head"><div><h2>Not sure where to begin?</h2><p class="ui-muted">Start with what matters to you. We'll work out the details together.</p></div></div>
+    <div class="lgs-grid">${starters}</div>
+  </section>
+
+  ${categories ? `<section class="lgs-section categories" aria-labelledby="cat-h">
+    <div class="lgs-section-head"><div><h2 id="cat-h">Or browse a kind of trip</h2><p class="ui-muted">Every trip page from before is still here.</p></div></div>
     <div class="cat-grid">${categories.map((c) => `<a class="cat-card" href="/?tab=${esc(c.id)}"><strong>${esc(c.label)}</strong><span>${esc(c.blurb)}</span></a>`).join('')}</div>
-    <p class="muted small">Looking for the deal desk table? It is under <a href="/?tab=discover">Discover deals</a>.</p>
+    <p class="ui-muted ui-small">Looking for the deal table? It is on the <a href="/?tab=discover">Deal board</a>.</p>
   </section>` : ''}
-  <section class="how">
-    <div><h3>1 · Ask in your own words</h3><p>No long forms. We pick out where you leave from, dates, travelers, budget and what you love.</p></div>
-    <div><h3>2 · We do the research</h3><p>Cruises, all-inclusive resorts and beach hotels, with real photos, weather, travel documents and sources.</p></div>
-    <div><h3>3 · See the full cost</h3><p>Flights, fares, gratuities, transfers, bags and extras for your whole group — no hidden surprises.</p></div>
+
+  <section class="lgs-section how lgs-how">
+    <div><h3>1 · Tell me in your own words</h3><p>No long forms. I pick out where you leave from, dates, travelers, budget and what you love, and ask one question at a time.</p></div>
+    <div><h3>2 · I do the research</h3><p>Cruises, all-inclusive resorts and beach hotels, with weather, travel documents and sources.</p></div>
+    <div><h3>3 · See the full cost</h3><p>Flights, fares, gratuities, transfers and extras for your whole group. Every price says if it is confirmed, advertised or estimated.</p></div>
   </section>
-  <section class="examples">
-    <h2>Try an example</h2>
+
+  <section class="lgs-section examples">
+    <h2>More examples</h2>
     <div class="example-list">${EXAMPLES.map((e) => `<button type="button" class="example" data-example="${esc(e)}">${esc(e)}</button>`).join('')}</div>
   </section>
-  ${saved.length ? `<section class="trips-row"><h2>Your saved trips</h2><div class="trip-tiles">${saved.map(tripTile).join('')}</div></section>` : ''}
-  ${recent.length ? `<section class="recent"><h2>Recent searches</h2><ul>${recent.map((r) => `<li><a href="/advisor/trips/${esc(r.tripId)}">${esc(r.text)}</a> <span class="muted small">${esc(r.at.slice(0, 10))}</span></li>`).join('')}</ul></section>` : ''}
-  <section class="home-links">
-    <a class="home-link" href="/advisor/trips"><strong>My trips</strong><span>Trips you planned and saved</span></a>
-    <a class="home-link" href="/?tab=discover"><strong>Discover deals</strong><span>Ranked trip ideas for your dates and preferences</span></a>
-  </section>
-  ${!user ? '<p class="center muted">Create a free account to save trips, share them and see your search history.</p>' : ''}
+  ${recent.length ? `<section class="lgs-section recent"><h2>Recent searches</h2><ul>${recent.map((r) => `<li><a href="/advisor/trips/${esc(r.tripId)}">${esc(r.text)}</a> <span class="muted small">${esc(r.at.slice(0, 10))}</span></li>`).join('')}</ul></section>` : ''}
+  ${!user ? '<p class="center muted">Create a free account to save trips, share them and see your search history. <a href="/advisor/signup">Create an account</a></p>' : ''}
+  <p class="lgs-tagline">A little inspiration, a lot of clarity · No pressure to book · Your choices come first</p>
+  </div>
 </main>`;
   return layout({ title: 'Plan your vacation', body, user, bodyClass: 'page-landing', active: 'home' });
 }
@@ -697,7 +728,7 @@ function nextStepHtml(trip, fs, readOnly) {
   const action = `/advisor/trips/${esc(trip.id)}/messages`;
   if (n.kind === 'question') {
     const q = n.question;
-    return `<section class="next-step" aria-labelledby="ns-title"><h2 id="ns-title" class="section-title">Your next step</h2><p><strong>${esc(q.question)}</strong></p><p class="small muted">${esc(q.why)}</p>
+    return `<section class="next-step lgs-ask" aria-labelledby="ns-title"><h2 id="ns-title" class="section-title">Your next step</h2><p class="lgs-bubble"><span class="lgs-bubble-who">Your travel assistant</span><strong>${esc(q.question)}</strong></p><p class="small muted">${esc(q.why)}</p>
     <div class="nq-answers">${q.answers.map((a) => `<form method="post" action="${action}?tab=overview&from=question"><input type="hidden" name="message" value="${esc(a)}"><button class="btn-outline" type="submit">${esc(a)}</button></form>`).join('')}
     <form method="post" action="${action}?tab=overview&from=question"><input type="hidden" name="message" value="${esc(q.skip)}"><button class="btn-link" type="submit">Skip</button></form></div>
     <form class="nq-free" method="post" action="${action}?tab=overview&from=question"><label for="nq-input" class="sr-only">Your answer</label><input id="nq-input" name="message" maxlength="500" placeholder="Or type your answer in your own words"><button type="submit" class="btn-primary">Answer</button></form></section>`;
@@ -790,6 +821,7 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
     <div class="dash-hero-copy">
       <p class="eyebrow">${readOnly ? 'Shared trip report' : 'Your trip report'}</p>
       <h1>${esc(trip.title)}</h1>
+      ${readOnly ? '' : `${require('./experienceViews').profileChips(trip.profile, { stage: require('./experienceViews').stageLabel(trip) })}<p class="lgs-profile-note">I remember what you tell me. Your trip profile updates as we talk, so there is no need to repeat yourself.</p>`}
       ${hasOptions ? '' : `<p>${esc(report.summary)}</p>`}
       ${readOnly && (report.questions || []).length ? `<p class="warn">Missing: ${esc(report.questions.map((q) => q.question).join(' '))}</p>` : ''}
       ${readOnly ? '' : `<div class="dash-actions">
@@ -904,14 +936,31 @@ function adminPage({ month, ai, errors, counts, feedback, observations, options,
   return layout({ title: 'Admin', body, user: null });
 }
 
-function tripsPage({ user, trips, history }) {
+/** One My Trips card (owner's prototype): stage, who/when/budget, cost so far, progress, resume. */
+function tripCard(t, d) {
   const shell = require('./shell');
-  const sections = [
-    shell.section({
-      id: 'trips', iconName: 'heart', title: 'Trips', summary: trips.length ? `${trips.length} trip${trips.length === 1 ? '' : 's'} · latest: ${esc(trips[0].title || trips[0].request || 'trip')}` : 'No trips yet', pill: String(trips.length), pillCls: trips.length ? 'ok' : '',
-      body: trips.length ? `<div class="trip-tiles">${trips.map(tripTile).join('')}</div>` : '<div class="ui-empty"><p>No trips yet. <a href="/">Plan one</a>.</p></div>',
-    }),
-  ];
+  const xv = require('./experienceViews');
+  const stage = d?.stage ? (require('../advisor/tripWorkspace').STAGES[d.stage] || d.stage) : 'Exploring ideas';
+  const total = d?.total ? `${xv.money(d.total.amount, d.total.currency)}${d.total.incomplete ? ' so far' : ''}` : null;
+  return `<article class="lgs-card lgs-tripcard" data-trip-card="${esc(t.id)}">
+    ${shell.mediaFigure(d?.image || null, { theme: 'theme-beach', iconName: 'heart' })}
+    <div class="lgs-card-pad">
+      <div class="lgs-row"><span class="lgs-tag${t.saved ? '' : ' warn'}">${t.saved ? esc(stage) : 'Not saved yet'}</span>${d?.optionCount ? `<span class="ui-tiny ui-muted">${esc(d.optionCount)} option${d.optionCount === 1 ? '' : 's'}</span>` : ''}</div>
+      <h3>${esc(t.title)}</h3>
+      ${d?.profile ? xv.profileChips(d.profile) : ''}
+      ${d?.focusName ? `<p class="ui-small">${d.chosen ? 'Your choice' : 'Top idea so far'}: <b>${esc(d.focusName)}</b>${total ? ` · ${esc(total)} for everyone (estimate)` : ''}</p>` : ''}
+      ${d?.tasksTotal ? `<p class="ui-tiny ui-muted">${esc(d.tasksDone)} of ${esc(d.tasksTotal)} tasks done${d.conversation ? ` · ${esc(d.conversation)} message${d.conversation === 1 ? '' : 's'} with your assistant` : ''}</p><div class="lgs-bar" aria-hidden="true"><span style="width:${Math.round((d.tasksDone / Math.max(1, d.tasksTotal)) * 100)}%"></span></div>` : ''}
+      <div class="lgs-btnrow"><a class="ui-btn ui-btn-primary ui-btn-sm" href="/advisor/trips/${esc(t.id)}">Resume planning ${shell.icon('arrowRight')}</a>${d?.optionCount ? `<a class="ui-btn ui-btn-ghost ui-btn-sm" href="/advisor/trips/${esc(t.id)}?tab=mytrip">Change dates or budget</a>` : ''}</div>
+    </div>
+  </article>`;
+}
+
+function tripsPage({ user, trips, history, details = {} }) {
+  const shell = require('./shell');
+  const xv = require('./experienceViews');
+  const newCard = `<article class="lgs-card lgs-newtrip"><div class="lgs-card-pad"><div class="lgs-plus" aria-hidden="true">+</div><h3>Start another trip</h3><p class="ui-small ui-muted">Explore a new idea whenever you're ready.</p><a class="ui-btn ui-btn-ghost ui-btn-sm" href="/">Discover trips</a></div></article>`;
+  const cards = `<div class="lgs-grid lgs-tripgrid">${trips.map((t) => tripCard(t, details[t.id])).join('')}${newCard}</div>`;
+  const sections = [];
   const comparable = trips.filter((t) => t.comparable);
   if (comparable.length >= 2) {
     sections.push(shell.section({
@@ -926,11 +975,11 @@ function tripsPage({ user, trips, history }) {
     }));
   }
   const body = `<main>
-  ${shell.pageHero({ eyebrow: 'My Trips', title: 'Your trips', lede: user ? 'Every trip you planned, saved and searched, in one place.' : 'Trips planned in this browser.', theme: 'theme-ocean', size: 'compact', iconName: 'heart', actions: '<a class="ui-btn ui-btn-primary" href="/">Plan a new trip</a>' })}
-  <div class="ui-page" id="trip-sections">
-  ${!user ? '<div class="ui-notice"><p class="muted">These are the trips planned in this browser. <a href="/advisor/signup">Create a free account</a> to keep them on any device and to save and share them.</p></div>' : ''}
-  ${shell.sectionsBar('#trip-sections', sections.length)}
-  ${sections.join('\n')}
+  <div class="ui-page lgs-page" id="trip-sections">
+  ${xv.pageHead({ eyebrow: 'Your plans', title: 'My Trips', sub: user ? 'Your ideas, saved comparisons and plans, all in one place.' : 'Trips planned in this browser.' })}
+  ${!user ? '<div class="lgs-notice">These are the trips planned in this browser. <a href="/advisor/signup">Create a free account</a> to keep them on any device and to save and share them.</div>' : ''}
+  ${trips.length ? cards : `<div class="ui-empty">${shell.icon('heart')}<strong>No trips yet</strong><p>Tell me about the vacation you're imagining and I'll start your first trip.</p><a class="ui-btn ui-btn-primary" href="/">Plan a trip</a></div>`}
+  ${sections.length ? `<div class="lgs-section">${shell.sectionsBar('#trip-sections', sections.length)}${sections.join('\n')}</div>` : ''}
   </div></main>`;
   return layout({ title: 'My trips', body, user, active: 'trips' });
 }

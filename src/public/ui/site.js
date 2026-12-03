@@ -148,4 +148,55 @@
     var a = e.target.closest && e.target.closest('a[href^="#"]');
     if (a) openTarget(decodeURIComponent(a.getAttribute('href').slice(1)));
   });
+
+  /* "Need a hand?" helper. Answers come from the site's own help text (POST /api/help/ask).
+     If that request fails, the helper says so and links to the Help page instead. */
+  var launch = document.querySelector('[data-help-toggle]');
+  var panel = document.getElementById('help-panel');
+  if (launch && panel) {
+    var log = panel.querySelector('[data-help-log]');
+    var form = panel.querySelector('[data-help-form]');
+    var input = document.getElementById('help-input');
+    var setOpen = function (open) {
+      panel.hidden = !open;
+      launch.setAttribute('aria-expanded', open ? 'true' : 'false');
+      document.documentElement.classList.toggle('help-open', open);
+      if (open && input) input.focus();
+      if (!open) launch.focus();
+    };
+    var add = function (cls, text, links) {
+      var p = document.createElement('div');
+      p.className = 'help-msg ' + cls;
+      p.textContent = text;
+      (links || []).forEach(function (l) {
+        if (typeof l.href !== 'string' || l.href.charAt(0) !== '/') return; // site pages only
+        var a = document.createElement('a');
+        a.className = 'help-link';
+        a.href = l.href;
+        a.textContent = l.label + ' →';
+        p.appendChild(document.createElement('br'));
+        p.appendChild(a);
+      });
+      log.appendChild(p);
+      log.scrollTop = log.scrollHeight;
+    };
+    var ask = function (q) {
+      q = String(q || '').trim();
+      if (!q) return;
+      add('me', q);
+      fetch('/api/help/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ question: q, path: window.location.pathname }) })
+        .then(function (r) { if (!r.ok) throw new Error('status ' + r.status); return r.json(); })
+        .then(function (d) {
+          add('bot', d.answer + (d.pageTip ? '\n\n' + d.pageTip : ''), d.links);
+        })
+        .catch(function () {
+          add('bot', 'Sorry, I could not answer just now. The Help page has short answers to common questions.', [{ href: '/help', label: 'Open Help' }]);
+        });
+    };
+    launch.addEventListener('click', function (e) { e.preventDefault(); setOpen(panel.hidden); });
+    panel.querySelector('[data-help-close]').addEventListener('click', function () { setOpen(false); });
+    panel.querySelectorAll('[data-help-q]').forEach(function (b) { b.addEventListener('click', function () { ask(b.getAttribute('data-help-q')); }); });
+    form.addEventListener('submit', function (e) { e.preventDefault(); ask(input.value); input.value = ''; });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) setOpen(false); });
+  }
 })();

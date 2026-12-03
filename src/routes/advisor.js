@@ -228,7 +228,9 @@ pages.post('/trips/from-category', requireSameOrigin, async (req, res, next) => 
 
 pages.get('/trips', (req, res) => {
   const trips = accounts.listTrips(req.ownerKey).filter((t) => !t.test);
-  res.send(views.tripsPage({ user: req.user, trips, history: accounts.searchHistory(req.ownerKey, 10) }));
+  // Card details for My Trips (Let's Go Somewhere): read from each trip as stored; nothing is re-priced.
+  const details = Object.fromEntries(trips.slice(0, 30).map((t) => [t.id, require('../experience/tripCards').cardFor(accounts.getTrip(t.id))]));
+  res.send(views.tripsPage({ user: req.user, trips, details, history: accounts.searchHistory(req.ownerKey, 10) }));
 });
 
 // Compare several saved trips side by side (Phase 2). Only the viewer's own trips are used.

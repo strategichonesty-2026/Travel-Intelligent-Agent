@@ -376,7 +376,9 @@ test('[REQ-15][TC-REQ15-007] left menu except on phones, bottom bar on phones, n
     }
   }
   // Every main section starts closed; "Open all" opens them.
-  const pages = [['discover', '/?tab=discover'], ['camping', '/?tab=camping'], ['getaways', '/?tab=getaways'], ['colorado', '/?tab=colorado'], ['cruise', '/?tab=cruise'], ['profile', '/?tab=profile'], ['trips', '/advisor/trips'], ['test-center', '/test-center']];
+  const pages = [['discover', '/?tab=discover'], ['camping', '/?tab=camping'], ['getaways', '/?tab=getaways'], ['colorado', '/?tab=colorado'], ['cruise', '/?tab=cruise'], ['profile', '/?tab=profile'], ['test-center', '/test-center']];
+  // My Trips follows the owner's prototype (2026-12-03): trip cards with no folded sections, so it is
+  // checked by TC-REQ21-004 instead of the "every section closed" rule.
   const s = await newPage({ width: 1280, height: 900 });
   try {
     for (const [name, url] of pages) {

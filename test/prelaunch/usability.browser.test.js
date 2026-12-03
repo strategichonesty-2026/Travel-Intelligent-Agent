@@ -151,14 +151,16 @@ test('[REQ-46][TC-USE-006] Phone width has no sideways scrolling', async (t) => 
 });
 
 test('[REQ-46][TC-USE-007] Buttons are big enough to tap', async (t) => {
-  recordCase(t, { input: 'Home page at 390 px', expected: 'submit button at least 40 px tall', mode: 'NONE' });
+  recordCase(t, { input: 'Home page at 390 px', expected: '"Plan My Trip" button and the starter-idea buttons at least 40 px tall', mode: 'NONE' });
   const p = await page(t, 390);
   if (!p) return;
   try {
     await p.goto(`${srv.base}/`);
-    const box = await p.locator('form[action="/plan"] [type="submit"]').boundingBox();
-    recordActual(t, box);
+    const box = await p.locator('form.lgs-composer [type="submit"]').boundingBox();
+    const starters = await p.locator('form[action="/plan"]:not(.lgs-composer) [type="submit"]').evaluateAll((bs) => bs.map((b) => Math.round(b.getBoundingClientRect().height)));
+    recordActual(t, { main: box, starterHeights: starters });
     assert.ok(box && box.height >= 40, `height ${box && box.height}`);
+    for (const h of starters) assert.ok(h >= 40, `starter button height ${h}`);
   } finally {
     await p.ctxClose();
   }

@@ -150,7 +150,7 @@ test('[REQ-20][TC-REQ20-003] first screen: request, budget, 2 or 3 options, tota
   assert.ok(cards.length >= 2 && cards.length <= 3, '2 or 3 options first');
   assert.ok((text.match(/for both of you/g) || []).length >= cards.length, 'each option gives the total for both');
   assert.ok((text.match(/(above|within) your budget/gi) || []).length >= cards.length, 'each option says within or above budget');
-  assert.equal((page.match(/class="next-step"/g) || []).length, 1, 'exactly one next step');
+  assert.equal((page.match(/class="next-step[" ]/g) || []).length, 1, 'exactly one next step');
   assert.ok(words < 260, `short enough to read in under a minute (${words} words)`);
   for (const ul of page.match(/<ul class="simple-reasons">[\s\S]*?<\/ul>/g) || []) {
     const n = (ul.match(/<li>/g) || []).length;

@@ -11,12 +11,56 @@
 const express = require('express');
 const views = require('../views/experienceViews');
 const { identify } = require('./advisor');
+const tasks = require('../experience/tripTasks');
+const help = require('../experience/helpKnowledge');
+const desk = require('../experience/planningDesk');
+const { requireSameOrigin } = require('../middleware/adminAuth');
 const { isSiteAdmin, REALM } = require('../testCenter/access');
 
 const router = express.Router();
 
-router.get('/my-tasks', identify, (req, res) => res.send(views.tasksPage({ user: req.user })));
-router.get('/companion', identify, (req, res) => res.send(views.companionPage({ user: req.user })));
+router.get('/my-tasks', identify, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const flash = { 1: 'Saved.', added: 'Task added.', removed: 'Task removed.', 0: 'That task could not be changed.' }[req.query.saved] || null;
+  res.send(views.tasksPage({ groups: tasks.tripsWithTasks(req.ownerKey), flash }));
+});
+
+// Add the customer's own task, or remove one they added. Owner of the trip only.
+router.post('/my-tasks/:tripId/add', identify, requireSameOrigin, (req, res) => {
+  const ok = tasks.addTask(String(req.params.tripId), req.body?.title, { user: req.user, guestId: req.guestId });
+  res.redirect(303, `/my-tasks?saved=${ok ? 'added' : '0'}#trip-${encodeURIComponent(String(req.params.tripId))}`);
+});
+router.post('/my-tasks/:tripId/:taskId/remove', identify, requireSameOrigin, (req, res) => {
+  const ok = tasks.removeTask(String(req.params.tripId), String(req.params.taskId), { user: req.user, guestId: req.guestId });
+  res.redirect(303, `/my-tasks?saved=${ok ? 'removed' : '0'}#trip-${encodeURIComponent(String(req.params.tripId))}`);
+});
+
+// Tick or untick one task. Owner of the trip only; the answer is a redirect back to the list.
+router.post('/my-tasks/:tripId/:taskId', identify, requireSameOrigin, (req, res) => {
+  const ok = tasks.setTask(String(req.params.tripId), String(req.params.taskId), String(req.body?.done) === '1', { user: req.user, guestId: req.guestId });
+  res.redirect(303, `/my-tasks?saved=${ok ? '1' : '0'}#trip-${encodeURIComponent(String(req.params.tripId))}`);
+});
+
+router.get('/companion', identify, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const groups = tasks.tripsWithTasks(req.ownerKey);
+  const wanted = typeof req.query.trip === 'string' ? req.query.trip : '';
+  const current = groups.find((g) => g.trip.id === wanted) || groups[0] || null;
+  res.send(views.companionPage({ groups, current, packing: current ? tasks.packingList(current.option) : [] }));
+});
+
+// "Need a hand?" helper: answers from the site's own help text (no AI service, no customer data).
+router.post('/api/help/ask', requireSameOrigin, (req, res) => {
+  const question = typeof req.body?.question === 'string' ? req.body.question : '';
+  const path = typeof req.body?.path === 'string' ? req.body.path.slice(0, 200) : '';
+  res.set('Cache-Control', 'no-store');
+  res.json({ ...help.answer(question, { path }), source: 'help-text' });
+});
+// The same help without JavaScript, and the "All help topics" page.
+router.get('/help', (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 300) : '';
+  res.send(views.helpPage({ q, result: q ? help.answer(q) : null, topics: help.TOPICS, routes: help.ROUTES }));
+});
 
 /** Site owner only. Visitors and normal customer accounts get a plain refusal page (401 or 403). */
 function requireOwner(req, res, next) {
@@ -28,14 +72,39 @@ function requireOwner(req, res, next) {
 }
 
 const DESK_SECTIONS = ['insights', 'evidence', 'providers', 'backlog'];
+
+/** Test Center summary and release gate, when the Test Center store is available (read only). */
+function testCenterState(req) {
+  const tc = req.app.locals.testCenter;
+  if (!tc || tc.storage?.error) return { summary: null, gate: null };
+  try {
+    const { buildSummary } = require('../testCenter/summary');
+    const summary = buildSummary(tc.store, { env: process.env });
+    return { summary, gate: summary.releaseGate || null };
+  } catch (err) {
+    console.error('[planning-desk] test center summary failed:', err.message);
+    return { summary: null, gate: null };
+  }
+}
+
+function deskData(section, req) {
+  if (section === 'insights') return desk.insights();
+  if (section === 'evidence') return desk.evidence();
+  if (section === 'providers') return desk.providers();
+  const state = testCenterState(req);
+  if (section === 'backlog') return desk.backlog(state);
+  const aiClient = require('../advisor/aiClient');
+  return desk.overview({ ...state, ai: aiClient.capStatus() });
+}
+
 router.get('/planning-desk', requireOwner, (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.send(views.deskPage('overview'));
+  res.send(views.deskPage('overview', deskData('overview', req)));
 });
 router.get('/planning-desk/:section', requireOwner, (req, res, next) => {
   if (!DESK_SECTIONS.includes(req.params.section)) return next();
   res.set('Cache-Control', 'no-store');
-  return res.send(views.deskPage(req.params.section));
+  return res.send(views.deskPage(req.params.section, deskData(req.params.section, req)));
 });
 
 module.exports = router;

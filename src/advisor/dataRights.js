@@ -20,7 +20,7 @@ const SEARCH_RETENTION_DAYS = 90;
 const GUEST_TRIP_RETENTION_DAYS = 180;
 const DAY_MS = 86400000;
 
-const MY_TRIP_FIELDS = ['quotes', 'proposals', 'shortlist', 'rejected', 'chosenOptionId', 'stage', 'decisions', 'snapshots'];
+const MY_TRIP_FIELDS = ['quotes', 'proposals', 'shortlist', 'rejected', 'chosenOptionId', 'stage', 'decisions', 'snapshots', 'taskState', 'customTasks'];
 
 function clone(v) {
   return JSON.parse(JSON.stringify(v));

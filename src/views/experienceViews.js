@@ -17,24 +17,122 @@ function page({ title, body, bodyClass = '' }) {
   return shell.pageDocument({ title, body: `<div class="ui-page lgs-page">${body}</div>`, bodyClass: `lgs ${bodyClass}` });
 }
 
-/** Stage 1 placeholder: an honest "being built" panel with links that already work. */
 function comingSoon({ iconName, heading, text, links = [] }) {
   return `<div class="ui-empty lgs-soon">${icon(iconName)}<strong>${esc(heading)}</strong><p>${esc(text)}</p>${links.length ? `<p class="lgs-soon-links">${links.map((l) => `<a class="ui-btn ui-btn-ghost ui-btn-sm" href="${esc(l.href)}">${esc(l.label)}</a>`).join(' ')}</p>` : ''}</div>`;
 }
 
-function tasksPage() {
+function money(n, currency = 'USD') {
+  if (n == null || !Number.isFinite(Number(n))) return null;
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Number(n));
+}
+
+/** Plain summary chips of a trip profile (who, from, when, budget, kind of trip). Read only. */
+function profileChips(profile, { stage = '' } = {}) {
+  if (!profile) return '';
+  const chips = [];
+  const a = profile.travelers?.adults;
+  if (a) chips.push(['Travelers', `${a} adult${a > 1 ? 's' : ''}${profile.travelers.children ? ` + ${profile.travelers.children} child${profile.travelers.children > 1 ? 'ren' : ''}` : ''}`]);
+  if (profile.origin?.airport) chips.push(['From', profile.origin.airport]);
+  if (profile.dates?.label) chips.push(['When', profile.dates.label]);
+  const { totalBudget } = require('../advisor/tripProfile');
+  const tb = totalBudget(profile);
+  if (tb != null) chips.push(['Budget', `${profile.budget.flex === 'firm' ? 'Up to' : 'Around'} ${money(tb, profile.budget.currency)}${profile.budget.flex === 'flexible' || profile.budget.flex === 'target' ? ' (flexible)' : ''}`]);
+  const TYPES = { cruise: 'Cruise', all_inclusive_resort: 'All-inclusive', beach_hotel: 'Beach hotel' };
+  const types = (profile.preferences?.vacationTypes || []).map((t) => TYPES[t]).filter(Boolean);
+  if (types.length) chips.push(['Trip', types.join(' or ')]);
+  if (stage) chips.push(['Stage', stage]);
+  if (!chips.length) return '';
+  return `<div class="lgs-chips-row" aria-label="Your trip profile">${chips.map(([k, v]) => `<span class="lgs-pchip"><b>${esc(k)}</b> ${esc(v)}</span>`).join('')}</div>`;
+}
+
+function stageLabel(trip) {
+  const { STAGES } = require('../advisor/tripWorkspace');
+  return STAGES[trip.stage] || 'Exploring ideas';
+}
+
+function optionTotal(o) {
+  const c = o?.cost;
+  if (!c) return null;
+  const amount = money(c.total, c.currency);
+  if (!amount) return null;
+  return c.missing?.length ? `${amount} so far (some costs still missing)` : `${amount} estimated total`;
+}
+
+function taskRow(trip, t) {
+  const action = `/my-tasks/${encodeURIComponent(trip.id)}/${encodeURIComponent(t.id)}`;
+  const box = t.auto
+    ? `<span class="lgs-check${t.done ? ' on' : ''}" role="img" aria-label="${t.done ? 'Done' : 'Not done yet'}">${t.done ? icon('check') : ''}</span>`
+    : `<form method="post" action="${esc(action)}" class="lgs-check-form"><input type="hidden" name="done" value="${t.done ? '0' : '1'}"><button type="submit" class="lgs-check${t.done ? ' on' : ''}" aria-pressed="${t.done ? 'true' : 'false'}" aria-label="${esc(t.done ? `Mark "${t.title}" as not done` : `Mark "${t.title}" as done`)}">${t.done ? icon('check') : ''}</button></form>`;
+  const link = t.link ? ` <a href="${esc(t.link.href)}"${t.link.external ? ' target="_blank" rel="noopener"' : ''}>${esc(t.link.label)}${t.link.external ? ' ↗' : ''}</a>` : '';
+  const remove = t.custom ? `<form method="post" action="${esc(`/my-tasks/${encodeURIComponent(trip.id)}/${encodeURIComponent(t.id)}/remove`)}" class="lgs-remove"><button type="submit" class="ui-linkbtn" aria-label="${esc(`Remove "${t.title}"`)}">Remove</button></form>` : '';
+  return `<li class="lgs-task${t.done ? ' done' : ''}${t.custom ? ' custom' : ''}" data-task="${esc(t.id)}">${box}<div class="lgs-task-body"><div class="lgs-task-title">${esc(t.title)}</div><div class="lgs-task-meta">${esc(t.when)}${t.auto ? ' · ticks itself when you choose an option' : ''}</div>${t.why || link ? `<p class="lgs-task-why">${esc(t.why)}${link}</p>` : ''}</div>${remove}</li>`;
+}
+
+function tasksPage({ groups = [], flash = null }) {
+  const body = groups.length
+    ? groups.map(({ trip, option, tasks, done }) => `<section class="lgs-panel" id="trip-${esc(trip.id)}">
+        <div class="lgs-row"><div><h2 class="lgs-panel-h">${esc(trip.title)}</h2><p class="ui-muted ui-small">${option ? `${trip.chosenOptionId === option.id ? 'Your choice' : 'Our suggestion so far'}: ${esc(option.name)}` : ''}</p></div><span class="lgs-tag">${esc(stageLabel(trip))}</span></div>
+        <p class="ui-small ui-muted" data-progress>${done} of ${tasks.length} tasks done</p>
+        <div class="lgs-bar" aria-hidden="true"><span style="width:${Math.round((done / Math.max(1, tasks.length)) * 100)}%"></span></div>
+        <ul class="lgs-tasks">${tasks.map((t) => taskRow(trip, t)).join('')}</ul>
+        <form method="post" action="/my-tasks/${esc(encodeURIComponent(trip.id))}/add" class="lgs-addtask"><label for="add-${esc(trip.id)}" class="sr-only">Add your own task to ${esc(trip.title)}</label><input id="add-${esc(trip.id)}" name="title" maxlength="120" minlength="2" required placeholder="Add your own task, for example: renew passport"><button type="submit" class="ui-btn ui-btn-primary ui-btn-sm">Add task</button></form>
+        <p class="ui-small"><a href="/advisor/trips/${esc(trip.id)}">Open this trip</a> · <a href="/companion?trip=${esc(trip.id)}">Travel Companion</a></p>
+      </section>`).join('')
+    : comingSoon({ iconName: 'clipboard', heading: 'No tasks yet', text: 'Plan a trip first. Your checklist appears here, one list for each trip.', links: [{ href: '/', label: 'Plan a trip' }, { href: '/advisor/trips', label: 'My Trips' }] });
   return page({
     title: 'My Tasks',
-    body: `${pageHead({ eyebrow: 'Your preparation', title: 'My Tasks', sub: 'A simple checklist that grows with your trip.' })}
-${comingSoon({ iconName: 'clipboard', heading: 'Your trip checklist is coming next', text: 'Soon you will see tasks for each saved trip here, like checking your passport or comparing flights. Your saved trips are already in My Trips.', links: [{ href: '/advisor/trips', label: 'Open My Trips' }, { href: '/', label: 'Plan a trip' }] })}`,
+    body: `${pageHead({ eyebrow: 'Your preparation', title: 'My Tasks', sub: 'A simple checklist that grows with your trip. Tick things off as you go.' })}
+${flash ? `<p class="lgs-flash" role="status">${esc(flash)}</p>` : ''}
+${body}
+<p class="lgs-notice">Tasks are planning reminders, not bookings. We never book or take payments; you book with the provider.</p>`,
   });
 }
 
-function companionPage() {
+function companionPage({ groups = [], current = null, packing = [] }) {
+  if (!current) {
+    return page({
+      title: 'Travel Companion',
+      body: `${pageHead({ eyebrow: 'Your trip, in one place', title: 'Travel Companion', sub: 'When your plans take shape, keep the important details close at hand.' })}
+${comingSoon({ iconName: 'pin', heading: 'Nothing to show yet', text: 'Plan a trip first. Your itinerary, documents, notes and useful links will be collected here.', links: [{ href: '/', label: 'Plan a trip' }] })}`,
+    });
+  }
+  const { trip, option } = current;
+  const { safeHttps } = require('../experience/tripTasks');
+  const days = option?.itinerary?.days || [];
+  const booking = (option?.bookingLinks || []).filter((l) => safeHttps(l.url));
+  const advisories = (option?.advisories || []).filter((a) => safeHttps(a.url));
+  const reminders = [...new Set(days.flatMap((d) => d.reminders || []))].slice(0, 8);
+  const card = (ic, title, inner, tag = '') => `<section class="lgs-ccard"><div class="lgs-ccard-h">${icon(ic)}<h2>${esc(title)}</h2>${tag ? `<span class="lgs-tag gray">${esc(tag)}</span>` : ''}</div>${inner}</section>`;
+  const switcher = groups.length > 1 ? `<nav class="lgs-switch" aria-label="Choose a trip">${groups.map((g) => `<a href="/companion?trip=${esc(g.trip.id)}"${g.trip.id === trip.id ? ' aria-current="page"' : ''}>${esc(g.trip.title)}</a>`).join('')}</nav>` : '';
+  const total = optionTotal(option);
+  const body = `${pageHead({ eyebrow: 'Your trip, in one place', title: 'Travel Companion', sub: 'Itinerary, documents, notes and useful links for your trip. Works on your phone.' })}
+${switcher}
+<section class="lgs-panel lgs-trip-sum">
+  <div class="lgs-row"><div><p class="lgs-eyebrow">${trip.chosenOptionId === option?.id ? 'Your choice' : 'Our suggestion so far (you have not chosen yet)'}</p><h2 class="lgs-panel-h">${esc(option?.name || trip.title)}</h2></div><span class="lgs-tag">${esc(stageLabel(trip))}</span></div>
+  ${profileChips(trip.profile)}
+  ${total ? `<p class="ui-small"><b>${esc(total)}</b> for everyone. Not a confirmed booking price.</p>` : ''}
+  <p class="ui-small"><a href="/advisor/trips/${esc(trip.id)}">Open the full trip</a> · <a href="/my-tasks#trip-${esc(trip.id)}">My Tasks</a></p>
+</section>
+<div class="lgs-cgrid">
+${card('calendar', 'Itinerary', days.length ? `<ol class="lgs-days">${days.map((d) => `<li><details><summary><b>${esc(d.dateLabel || d.date)}</b> · ${esc(d.title)}</summary><div class="ui-small">${(d.travel || []).map((x) => `<p>${esc(x)}</p>`).join('')}${(d.activities || []).map((x) => `<p>${esc(x)}</p>`).join('')}${d.stay ? `<p class="ui-muted">Stay: ${esc(d.stay)}</p>` : ''}</div></details></li>`).join('')}</ol>` : '<p class="ui-muted ui-small">No day-by-day plan for this trip yet.</p>', days.length ? `${days.length} days` : '')}
+${card('clipboard', 'Booking information', `<p class="ui-small ui-muted">No confirmed bookings yet. When you book with the provider, keep your confirmation numbers in the provider's email or app. We never take bookings or payments.</p>${booking.length ? `<ul class="lgs-links">${booking.map((l) => `<li><a href="${esc(safeHttps(l.url))}" target="_blank" rel="noopener">${esc(l.label || 'Provider website')} ↗</a>${l.official ? ' <span class="ui-muted ui-small">official site</span>' : ''}</li>`).join('')}</ul>` : ''}`, 'Not booked')}
+${card('shield', 'Travel documents', option?.documents?.text ? `<p class="ui-small">${esc(option.documents.text)}</p>${safeHttps(option.documents.url) ? `<p class="ui-small"><a href="${esc(safeHttps(option.documents.url))}" target="_blank" rel="noopener">Official rules ↗</a></p>` : ''}` : '<p class="ui-small ui-muted">Check what ID you need with the provider before you book.</p>')}
+${card('alert', 'Important notes', `${reminders.length ? `<ul class="ui-small">${reminders.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}${(option?.limitations || []).length ? `<p class="ui-small"><b>Things to know:</b> ${esc(option.limitations.slice(0, 4).join('; '))}.</p>` : ''}${!reminders.length && !(option?.limitations || []).length ? '<p class="ui-small ui-muted">No notes yet.</p>' : ''}`)}
+${card('globe', 'Destination information', `${option?.climate?.available && option.climate.summary ? `<p class="ui-small">${esc(option.climate.summary)}</p>` : '<p class="ui-small ui-muted">Weather for your dates is not available right now.</p>'}${(option?.portsOfCall || []).length ? `<p class="ui-small"><b>Stops:</b> ${esc(option.portsOfCall.map((p) => (typeof p === 'string' ? p : String(p.label || p.name || '').split(' (')[0])).filter(Boolean).join(', '))}</p>` : ''}${advisories.length ? `<ul class="lgs-links">${advisories.map((a) => `<li><a href="${esc(safeHttps(a.url))}" target="_blank" rel="noopener">Travel advisory: ${esc(a.country || 'destination')} ↗</a>${a.level ? ` <span class="ui-muted ui-small">Level ${esc(a.level)}</span>` : ''}</li>`).join('')}</ul>` : ''}`)}
+${card('external', 'Useful links', `<ul class="lgs-links"><li><a href="/advisor/trips/${esc(trip.id)}?tab=sources">Where our prices and facts come from</a></li><li><a href="/advisor/trips/${esc(trip.id)}?tab=budget">Full budget for your trip</a></li><li><a href="https://travel.state.gov/" target="_blank" rel="noopener">US travel information (State Department) ↗</a></li><li><a href="https://step.state.gov/" target="_blank" rel="noopener">Register your trip with STEP (free) ↗</a></li></ul>`)}
+<section class="lgs-ccard" id="packing"><div class="lgs-ccard-h">${icon('check')}<h2>Packing ideas</h2></div>${packing.length ? `<ul class="ui-small lgs-pack">${packing.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="ui-small ui-muted">No ideas yet.</p>'}<p class="ui-tiny ui-muted">Simple ideas from your trip type. Not a complete list.</p></section>
+</div>`;
+  return page({ title: 'Travel Companion', body });
+}
+
+function helpPage({ q, result, topics, routes }) {
+  const linkList = (keys) => keys.map((k) => routes[k]).filter(Boolean).map((l) => `<a class="lgs-hlink" href="${esc(l.href)}">${esc(l.label)} →</a>`).join(' ');
   return page({
-    title: 'Travel Companion',
-    body: `${pageHead({ eyebrow: 'Your trip, in one place', title: 'Travel Companion', sub: 'When your plans are confirmed, keep the important details close at hand.' })}
-${comingSoon({ iconName: 'pin', heading: 'Your trip details will live here', text: 'Itinerary, booking details, addresses, packing list and useful links for the trip you choose.', links: [{ href: '/advisor/trips', label: 'Open My Trips' }] })}`,
+    title: 'Help',
+    body: `${pageHead({ eyebrow: 'Need a hand?', title: 'How this website works', sub: 'Short answers to common questions. You can also ask the helper at the bottom of any page.' })}
+<form method="get" action="/help" class="lgs-addtask lgs-helpsearch"><label for="help-q" class="sr-only">Your question</label><input id="help-q" name="q" value="${esc(q)}" maxlength="300" placeholder="Ask a question, for example: where is my saved trip?"><button type="submit" class="ui-btn ui-btn-primary ui-btn-sm">Ask</button></form>
+${result ? `<section class="lgs-panel" aria-live="polite"><p class="lgs-bubble"><span class="lgs-bubble-who">Helper</span>${esc(result.answer)}</p>${result.links.length ? `<p>${result.links.map((l) => `<a class="lgs-hlink" href="${esc(l.href)}">${esc(l.label)} →</a>`).join(' ')}</p>` : ''}</section>` : ''}
+<div class="lgs-faq">${topics.map((t) => `<details class="lgs-panel" id="help-${esc(t.id)}"><summary><b>${esc(t.title)}</b></summary><p>${esc(t.answer)}</p>${t.links.length ? `<p>${linkList(t.links)}</p>` : ''}</details>`).join('')}</div>`,
   });
 }
 
@@ -42,18 +140,131 @@ const DESK_PAGES = {
   overview: { eyebrow: 'Travel planning desk', title: 'Planning Desk overview', sub: 'Site health, customer activity, research and alerts in one place.', iconName: 'list' },
   insights: { eyebrow: 'Customer insights', title: 'Understand the customer journey', sub: 'Where people start, get stuck and leave. Anonymous, privacy-first.', iconName: 'users' },
   evidence: { eyebrow: 'Research & evidence', title: 'Know what our research shows', sub: 'Sources, freshness and the evidence behind each price.', iconName: 'search' },
-  providers: { eyebrow: 'Provider monitoring', title: 'Know when a source needs attention', sub: 'Provider availability, errors, response times and data freshness.', iconName: 'bolt' },
+  providers: { eyebrow: 'Provider monitoring', title: 'Know when a source needs attention', sub: 'Which sources are on, how often they are used and their recent errors.', iconName: 'bolt' },
   backlog: { eyebrow: 'Continuous improvement', title: 'Improvement Backlog', sub: 'A prioritized list built from real test results and customer feedback.', iconName: 'sparkle' },
 };
 
-function deskPage(key) {
+const STAGE_NAMES = { exploring: 'Exploring ideas', researching: 'Researching', shortlisted: 'Shortlisted', chosen: 'Vacation chosen', booking: 'Booking', travelling: 'Travelling', completed: 'Back home', 'not set': 'Not set' };
+const TYPE_NAMES = { cruise: 'Cruise', all_inclusive_resort: 'All-inclusive resort', beach_hotel: 'Beach hotel' };
+
+function when(iso) {
+  if (!iso) return 'never';
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return String(iso);
+  return new Date(t).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+}
+
+function tile(label, value, note = '') {
+  return `<div class="ui-tile lgs-stat"><span class="ui-lbl">${esc(label)}</span><b>${esc(value)}</b>${note ? `<span class="ui-tiny ui-muted">${esc(note)}</span>` : ''}</div>`;
+}
+
+function gateTag(status) {
+  const cls = { PASS: 'green', FAIL: 'red', OPEN: 'amber', 'NOT BUILT': 'gray' }[status] || 'gray';
+  return `<span class="lgs-tag ${cls}">${esc(status)}</span>`;
+}
+
+function dataNote(text) {
+  return `<p class="ui-tiny ui-muted lgs-datanote">${icon('shield')} ${esc(text)}</p>`;
+}
+
+function deskOverview(d) {
+  const t = d.tests;
+  return `<div class="ui-tiles lgs-stats">
+${tile('Trips in the system', d.counts.trips, `${d.customer.trips} from customers`)}
+${tile('Accounts', d.counts.accounts)}
+${tile('AI spend this month', d.ai ? `$${d.ai.spentUsd.toFixed(2)} of $${d.ai.capUsd.toFixed(2)}` : 'unknown', d.ai && !d.ai.configured ? 'AI is not configured' : 'Hard monthly cap')}
+${tile('Provider errors (7 days)', d.providers.errors7d, `${d.providers.total} sources listed`)}
+${tile('Photo load failures (7 days)', d.photos.failures7d, d.photos.lastFailure ? `last ${when(d.photos.lastFailure)}` : 'none reported')}
+${tile('Improvement backlog', d.backlogCount, 'real findings only')}
+</div>
+<section class="lgs-panel"><div class="lgs-row"><h2 class="lgs-panel-h">Beta release gate</h2>${d.gate ? `<span class="lgs-tag ${d.gate.ready ? 'green' : 'amber'}">${esc(d.gate.ready ? 'Ready' : 'Not ready')}</span>` : ''}</div>
+${d.gate ? `<p class="ui-small">${esc(d.gate.verdict)}</p><ul class="lgs-deskl">${d.gate.open.map((i) => `<li><span>${gateTag(i.status)} ${esc(i.title)}</span></li>`).join('')}</ul>` : '<p class="ui-small ui-muted">The Test Center is not available, so the gate cannot be shown.</p>'}
+<p class="ui-small"><a href="/test-center">Open the Test Center</a></p></section>
+<section class="lgs-panel"><h2 class="lgs-panel-h">Latest test results</h2>
+${t && t.lastRun ? `<p class="ui-small">Last run ${esc(when(t.lastRun.finishedAt))} (${esc(t.lastRun.environment || 'unknown')}${t.lastRun.commit ? `, commit ${esc(String(t.lastRun.commit).slice(0, 7))}` : ''}). ${esc(t.executed)} of ${esc(t.total)} test cases have a result. ${esc(t.failed)} failing, ${esc(t.blocked)} blocked.</p><p class="ui-tiny ui-muted">${esc(t.appliesTo || '')}</p>` : '<p class="ui-small ui-muted">No test runs recorded on this server yet.</p>'}
+</section>
+${dataNote('Every number on this page is read from this site\'s own data. Nothing is sample data.')}`;
+}
+
+function deskInsights(d) {
+  const tot = d.totals;
+  const max = Math.max(1, ...d.journey.map((j) => j.n));
+  const list = (obj, names) => {
+    const rows = Object.entries(obj).sort((a, b) => b[1] - a[1]);
+    return rows.length ? `<ul class="lgs-deskl">${rows.map(([k, n]) => `<li><span>${esc(names[k] || k)}</span><b>${esc(n)}</b></li>`).join('')}</ul>` : '<p class="ui-small ui-muted">No data yet.</p>';
+  };
+  return `${tot.trips === 0 && tot.requests === 0 ? '<div class="ui-empty">' + icon('users') + '<strong>No customer activity yet</strong><p>When invited testers start planning trips, their anonymous totals appear here.</p></div>' : ''}
+<div class="ui-tiles lgs-stats">
+${tile('Customer accounts', tot.accounts)}
+${tile('Trip requests', tot.requests)}
+${tile('Trips with options', tot.withPlan)}
+${tile('Active in last 30 days', tot.updatedLast30Days)}
+</div>
+<section class="lgs-panel"><h2 class="lgs-panel-h">The customer journey</h2><p class="ui-small ui-muted">How many customer trips reached each step.</p>
+<ol class="lgs-funnel">${d.journey.map((j) => `<li><span>${esc(j.step)}</span><span class="lgs-bar" aria-hidden="true"><span style="width:${Math.round((j.n / max) * 100)}%"></span></span><b>${esc(j.n)}</b></li>`).join('')}</ol></section>
+<div class="lgs-cgrid">
+<section class="lgs-ccard"><div class="lgs-ccard-h">${icon('list')}<h2>Trip stages</h2></div>${list(d.stages, STAGE_NAMES)}</section>
+<section class="lgs-ccard"><div class="lgs-ccard-h">${icon('sparkle')}<h2>Kinds of trip asked for</h2></div>${list(d.tripTypes, TYPE_NAMES)}</section>
+<section class="lgs-ccard"><div class="lgs-ccard-h">${icon('check')}<h2>What customers told us</h2></div><ul class="lgs-deskl"><li><span>Budget</span><b>${esc(d.answered.budget)}</b></li><li><span>Dates</span><b>${esc(d.answered.dates)}</b></li><li><span>Travelers</span><b>${esc(d.answered.travelers)}</b></li><li><span>Home airport</span><b>${esc(d.answered.origin)}</b></li></ul><p class="ui-tiny ui-muted">Number of customer trips with each detail.</p></section>
+<section class="lgs-ccard"><div class="lgs-ccard-h">${icon('star')}<h2>Feedback</h2></div><ul class="lgs-deskl"><li><span>Messages</span><b>${esc(d.feedback.messages)}</b></li><li><span>With a rating</span><b>${esc(d.feedback.rated)}</b></li><li><span>Average rating</span><b>${esc(d.feedback.average == null ? 'none yet' : `${d.feedback.average} of 5`)}</b></li><li><span>Low ratings (1–2)</span><b>${esc(d.feedback.low)}</b></li></ul><p class="ui-small"><a href="/advisor/admin">Read feedback messages</a></p></section>
+</div>
+<section class="lgs-panel"><h2 class="lgs-panel-h">Not built yet</h2><p class="ui-small">Page-by-page analytics (where people leave, how long they stay) is not built. It is release item "Customer analytics" and needs consent first. This page only counts trips the site already saves.</p></section>
+${dataNote(`Counts only. No names, emails, trip text or ids are shown. The site owner's own test trips are left out (${d.leftOut}).`)}`;
+}
+
+function deskEvidence(d) {
+  const statusTags = (st) => Object.entries(st).map(([k, n]) => `<span class="lgs-tag gray">${esc(k)} × ${esc(n)}</span>`).join(' ');
+  return `<div class="ui-tiles lgs-stats">
+${tile('Catalog researched', d.researchedAt || 'unknown', d.catalogAgeDays == null ? '' : `${d.catalogAgeDays} days ago`)}
+${tile('Trip options in catalog', d.options.length)}
+${tile('Dated facts with a source', d.options.reduce((n, o) => n + o.facts, 0))}
+${tile('Facts past their check-by date', d.options.reduce((n, o) => n + o.stale, 0))}
+</div>
+<section class="lgs-panel"><h2 class="lgs-panel-h">Evidence behind each trip option</h2>
+${d.options.map((o) => `<details class="lgs-evi"><summary><b>${esc(o.name)}</b> <span class="ui-muted ui-small">${esc(TYPE_NAMES[o.type] || o.type)} · ${esc(o.facts)} facts · checked ${esc(o.oldest || '?')} to ${esc(o.newest || '?')}</span>${o.stale ? ` <span class="lgs-tag amber">${esc(o.stale)} out of date</span>` : ''}</summary>
+<p>${statusTags(o.statuses)}</p>
+<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>Fact</th><th>Label</th><th>Checked</th><th>Source</th></tr></thead><tbody>${o.items.map((i) => `<tr><td>${esc(String(i.what).slice(0, 120))}</td><td>${esc(i.status || '—')}</td><td>${esc(i.observedAt)}${i.stale ? ' <span class="lgs-tag amber">old</span>' : ''}</td><td>${/^https:\/\//.test(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.provider || 'source')} ↗</a>` : esc(i.provider || '—')}</td></tr>`).join('')}</tbody></table></div></details>`).join('')}
+</section>
+<section class="lgs-panel"><h2 class="lgs-panel-h">Prices you checked by hand</h2>
+${d.observations.length ? `<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>Option</th><th>What</th><th>Amount</th><th>Label</th><th>Checked</th></tr></thead><tbody>${d.observations.map((o) => `<tr><td>${esc(o.optionId)}</td><td>${esc(o.target)}</td><td>${esc(money(o.amount, o.currency || 'USD') || '—')}</td><td>${esc(o.status)}</td><td>${esc(when(o.observedAt))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="ui-small ui-muted">None recorded yet. You can add one on the usage page.</p>'}
+<p class="ui-small"><a href="/advisor/admin">Add a checked price</a></p></section>
+${dataNote('From the curated catalog and your own price checks. Every price keeps its label: VERIFIED LIVE, ADVERTISED, ESTIMATED, UNVERIFIED or UNAVAILABLE.')}`;
+}
+
+function deskProviders(d) {
+  const stateTag = (s) => {
+    const cls = /^(ON|CONNECTED)/.test(s) ? 'green' : /SANDBOX/.test(s) ? 'amber' : 'gray';
+    return `<span class="lgs-tag ${cls}">${esc(s)}</span>`;
+  };
+  const other = Object.entries(d.otherSources);
+  return `<div class="ui-tiles lgs-stats">
+${tile('Sources listed', d.list.length)}
+${tile('Turned on', d.list.filter((p) => /^(ON|CONNECTED)/.test(p.state)).length)}
+${tile('Trip plans this month', d.month.plansBuilt, d.month.key)}
+${tile('Errors logged (kept)', d.errorLogSize, 'last 200 kept')}
+</div>
+<section class="lgs-panel"><h2 class="lgs-panel-h">Sources</h2>
+<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>Source</th><th>Status</th><th>Prices</th><th>Calls this month</th><th>Errors (7 days)</th><th>Terms checked</th></tr></thead><tbody>
+${d.list.map((p) => `<tr><td><b>${esc(p.name)}</b><br><span class="ui-tiny ui-muted">${esc(p.products.join(', '))}</span></td><td>${stateTag(p.state)}</td><td class="ui-small">${esc(p.priceStatus || '')}</td><td>${esc(p.callsThisMonth)}</td><td>${p.errors7d ? `<span class="lgs-tag red">${esc(p.errors7d)}</span>` : '0'}${p.lastError ? `<br><span class="ui-tiny ui-muted">last ${esc(when(p.lastError.at))}</span>` : ''}</td><td class="ui-small">${esc(p.termsCheckedAt || '—')}${p.termsAgeDays != null && p.termsAgeDays > 90 ? ' <span class="lgs-tag amber">re-check</span>' : ''}</td></tr>`).join('')}
+</tbody></table></div></section>
+${other.length ? `<section class="lgs-panel"><h2 class="lgs-panel-h">Other errors (7 days)</h2><ul class="lgs-deskl">${other.map(([k, n]) => `<li><span>${esc(k)}</span><b>${esc(n)}</b></li>`).join('')}</ul></section>` : ''}
+<section class="lgs-panel"><h2 class="lgs-panel-h">Latest errors</h2>
+${d.recentErrors.length ? `<ul class="lgs-deskl lgs-errs">${d.recentErrors.map((e) => `<li><span><b>${esc(e.provider)}</b> ${esc(String(e.message).slice(0, 160))}</span><span class="ui-tiny ui-muted">${esc(when(e.at))}</span></li>`).join('')}</ul>` : '<p class="ui-small ui-muted">No errors logged.</p>'}</section>
+<section class="lgs-panel"><h2 class="lgs-panel-h">Not measured yet</h2><p class="ui-small">Response times are not recorded by the site, so they are not shown.</p></section>
+${dataNote('Status comes from the server settings. Calls and errors come from the site\'s usage log. No keys are shown.')}`;
+}
+
+function deskBacklog(items) {
+  const pr = { 1: ['High', 'red'], 2: ['Medium', 'amber'], 3: ['Low', 'gray'] };
+  return `${items.length ? `<ol class="lgs-backlog">${items.map((i) => `<li class="lgs-panel"><div class="lgs-row"><span class="lgs-tag ${pr[i.priority][1]}">${pr[i.priority][0]}</span><span class="lgs-tag gray">${esc(i.source)}</span></div><p><b>${esc(i.title)}</b></p><p class="ui-small">${esc(i.detail)}</p>${i.link ? `<p class="ui-small"><a href="${esc(i.link)}">Open</a></p>` : ''}</li>`).join('')}</ol>` : `<div class="ui-empty">${icon('check')}<strong>Nothing open</strong><p>No failing tests, open release items or known limitations.</p></div>`}
+${dataNote('Every item is a real finding: a test result, a release-gate item, a known limitation or customer feedback. This list contains no AI suggestions.')}`;
+}
+
+function deskPage(key, data = {}) {
   const d = DESK_PAGES[key] || DESK_PAGES.overview;
-  return page({
-    title: `Planning Desk · ${d.title}`,
-    bodyClass: 'lgs-desk',
-    body: `${pageHead(d)}
-${comingSoon({ iconName: d.iconName, heading: 'This Planning Desk page is being built', text: 'It will show only real data from this site, never sample numbers. Until then, use the tools that already work.', links: [{ href: '/test-center', label: 'Test Center' }, { href: '/advisor/admin', label: 'Usage, prices and backups' }] })}`,
-  });
+  const bodies = { overview: deskOverview, insights: deskInsights, evidence: deskEvidence, providers: deskProviders, backlog: deskBacklog };
+  const inner = (bodies[key] || deskOverview)(data);
+  return page({ title: `Planning Desk · ${d.title}`, bodyClass: 'lgs-desk', body: `${pageHead(d)}\n${inner}` });
 }
 
 /** Shown to anyone who is not the site owner. Gives nothing away about what the desk contains. */
@@ -66,4 +277,4 @@ function deskDenied({ passwordSet }) {
   });
 }
 
-module.exports = { pageHead, page, tasksPage, companionPage, deskPage, deskDenied, DESK_PAGES };
+module.exports = { pageHead, page, helpPage, tasksPage, companionPage, deskPage, deskDenied, profileChips, stageLabel, optionTotal, money, DESK_PAGES };
