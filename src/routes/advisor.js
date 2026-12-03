@@ -548,7 +548,8 @@ pages.post('/admin/plan', requireSameOrigin, requireAdvisorAdmin, (req, res) => 
 
 api.post('/parse', requireSameOrigin, async (req, res, next) => {
   try {
-    const text = String(req.body?.request || '');
+    if (typeof req.body?.request !== 'string') return res.status(400).json({ error: 'request must be 10–2000 characters of text' });
+    const text = req.body.request;
     if (text.trim().length < 10 || text.length > 2000) return res.status(400).json({ error: 'request must be 10–2000 characters' });
     const parsed = await parseTravelRequest(text, { allowAi: Boolean(req.user) });
     return res.json({ profile: parsed.profile, questions: parsed.questions, errors: parsed.errors, ai: { used: parsed.ai.used, reason: parsed.ai.reason } });
@@ -559,6 +560,7 @@ api.post('/parse', requireSameOrigin, async (req, res, next) => {
 
 api.post('/plan', requireSameOrigin, async (req, res, next) => {
   try {
+    if (typeof req.body?.request !== 'string') return res.status(400).json({ error: 'request must be text: describe your trip in a sentence or two.' });
     const result = await planTrip(req, req.body?.request);
     if (result.error) return res.status(result.status).json({ error: result.error });
     if (result.questions) return res.status(200).json({ questions: result.questions, profile: result.profile });

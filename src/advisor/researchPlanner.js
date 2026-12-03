@@ -24,7 +24,13 @@ const usageMeter = require('./usageMeter');
 const { STATUS } = require('./evidence');
 
 const MAX_FLIGHT_SEARCHES_PER_PLAN = 4;
-const PROVIDER_TIMEOUT_MS = 12000;
+// How long one provider may take before its result is replaced by a labeled "timed out" fallback.
+// PROVIDER_TIMEOUT_MS (env) overrides it, read on every call so tests can use a short limit.
+const DEFAULT_PROVIDER_TIMEOUT_MS = 12000;
+function providerTimeoutMs() {
+  const n = Number(process.env.PROVIDER_TIMEOUT_MS);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_PROVIDER_TIMEOUT_MS;
+}
 
 function withTimeout(promise, ms, fallback) {
   let timer;
@@ -153,7 +159,7 @@ async function searchFlight({ origin, destination, departDate, returnDate, adult
     const { allowed } = tryConsumeBudget('duffel', Number(process.env.MAX_FLIGHT_CALLS_PER_WEEK || 50));
     if (!allowed) return { status: 'BUDGET_EXHAUSTED', observation: null, note: 'Weekly live flight search limit reached.' };
     usageMeter.recordProviderCall('Duffel');
-    result = await withTimeout(flightsAdapter.searchFlights({ origin, destination, departDate, returnDate, travelers: adults, maxConnections: 1 }), PROVIDER_TIMEOUT_MS, { configured: true, results: [], error: 'timeout' });
+    result = await withTimeout(flightsAdapter.searchFlights({ origin, destination, departDate, returnDate, travelers: adults, maxConnections: 1 }), providerTimeoutMs(), { configured: true, results: [], error: 'timeout' });
     if (result.error) usageMeter.recordProviderError('Duffel', result.error);
     else setCacheEntry(cacheKey, result);
   }
@@ -185,8 +191,8 @@ async function researchOption(option, profile, { flightBudget, fetchImpl = fetch
   const climateWindow = dates.start ? { start: dates.start, end: dates.end } : null;
 
   const [images, climate] = await Promise.all([
-    withTimeout(imageService.getImagesForSubject(subject, { fetchImpl }), PROVIDER_TIMEOUT_MS, { images: [], status: 'ERROR', checkedAt: new Date().toISOString() }),
-    point && climateWindow ? withTimeout(climateService.getClimate(point, climateWindow, { fetchImpl }), PROVIDER_TIMEOUT_MS, { available: false, reason: 'Weather lookup timed out.' }) : Promise.resolve({ available: false, reason: 'No dates yet.' }),
+    withTimeout(imageService.getImagesForSubject(subject, { fetchImpl }), providerTimeoutMs(), { images: [], status: 'ERROR', checkedAt: new Date().toISOString() }),
+    point && climateWindow ? withTimeout(climateService.getClimate(point, climateWindow, { fetchImpl }), providerTimeoutMs(), { available: false, reason: 'Weather lookup timed out.' }) : Promise.resolve({ available: false, reason: 'No dates yet.' }),
   ]);
 
   let flight = { status: 'NOT_SEARCHED', observation: null, note: null };

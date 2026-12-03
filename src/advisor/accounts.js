@@ -196,16 +196,29 @@ function revokeShares(tripId) {
   });
 }
 
+/** Removes every copy of `text` from the string values of `value` (deep). */
+function scrubText(value, text) {
+  if (typeof value === 'string') return value.split(text).join('');
+  if (Array.isArray(value)) return value.map((v) => scrubText(v, text));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, scrubText(v, text)]));
+  return value;
+}
+
 function tripForShare(token) {
   if (!/^[A-Za-z0-9_-]{20,40}$/.test(String(token || ''))) return null;
   const share = store.read((doc) => doc.shares[token]);
   if (!share || share.revoked) return null;
   const trip = getTrip(share.tripId);
   if (!trip) return null;
-  // Strip personal details from the shared copy.
+  // Strip personal details from the shared copy. The customer's own words can hold names, phone
+  // numbers or health details, so they never leave with a share link (2026-12, TC-SEC-005).
+  const raw = trip.profile?.rawRequest || trip.report?.profile?.rawRequest || '';
   delete trip.ownerKey;
+  delete trip.ai;
   if (trip.profile) trip.profile.rawRequest = '';
   if (trip.report?.profile) trip.report.profile.rawRequest = '';
+  if (trip.report?.unified) trip.report.unified.request = '';
+  if (trip.kind === 'category' && typeof trip.title === 'string') trip.title = trip.title.split(':')[0];
   trip.history = [];
   // Quote notes and the quote list are the owner's own records; cost lines still show the price.
   trip.quotes = [];
@@ -217,7 +230,7 @@ function tripForShare(token) {
   trip.decisions = [];
   trip.snapshots = [];
   trip.chosenOptionId = null;
-  return trip;
+  return raw.trim().length >= 10 ? scrubText(trip, raw.trim()) : trip;
 }
 
 /* ---------- feedback ---------- */

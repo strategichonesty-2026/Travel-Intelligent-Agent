@@ -18,7 +18,7 @@ const { FIXTURES } = require('../../src/testCenter/catalog/fixtures');
 const { createStore } = require('../../src/testCenter/store');
 const { migrate, MIGRATIONS } = require('../../src/testCenter/migrations');
 
-const DOD_IDS = Array.from({ length: 17 }, (_, i) => `REQ-${String(i + 1).padStart(2, '0')}`);
+const DOD_IDS = [...Array.from({ length: 17 }, (_, i) => `REQ-${String(i + 1).padStart(2, '0')}`), ...Array.from({ length: 7 }, (_, i) => `REQ-${40 + i}`)];
 const casesFor = (reqId) => TEST_CASES.filter((tc) => tc.requirementIds.includes(reqId));
 // 2026-12: the Test Center is for the site owner only, so page and API reads sign in as admin;
 // VISITOR marks the reads that check what a visitor (no sign-in) gets.
@@ -27,7 +27,7 @@ const pass = (tcId, extra = {}) => ({ name: `[${tcId}] TEST DATA result`, file: 
 
 before(() => useTestSecrets());
 
-test('[TQC-01][TC-TQC-001] All 17 acceptance requirements appear', async (t) => {
+test('[TQC-01][TC-TQC-001] All acceptance requirements appear (15 original + 2 vacation platform + 7 pre-launch)', async (t) => {
   const app = await startApp();
   try {
     const page = await getText(app.base, '/test-center', adminHeader());
@@ -36,8 +36,8 @@ test('[TQC-01][TC-TQC-001] All 17 acceptance requirements appear', async (t) => 
     recordActual(t, { pageRequirementIds: ids, apiTotal: api.body.counts.total });
     assert.equal(page.status, 200);
     assert.deepEqual(ids, DOD_IDS);
-    assert.equal(api.body.counts.total, 17);
-    for (const r of REQUIREMENTS.filter((x) => x.id.startsWith('REQ-'))) assert.ok(page.text.includes(r.title.replace(/&/g, '&amp;')), r.id);
+    assert.equal(api.body.counts.total, 24);
+    for (const r of REQUIREMENTS.filter((x) => x.id.startsWith('REQ-'))) assert.ok(page.text.includes(r.title.replace(/&/g, '&amp;').replace(/'/g, '&#39;')), r.id);
   } finally {
     await app.close();
   }
@@ -306,7 +306,7 @@ test('[TQC-01][TC-TQC-014] Counts and completion percentages are derived from ac
   const app = await startApp();
   try {
     const empty = (await getJson(app.base, '/api/test-center/summary', adminHeader())).body.counts;
-    assert.deepEqual(empty, { total: 17, passed: 0, failed: 0, pending: 0, blocked: 0, notRun: 17, completionPercent: 0 });
+    assert.deepEqual(empty, { total: 24, passed: 0, failed: 0, pending: 0, blocked: 0, notRun: 24, warning: 0, completionPercent: 0 });
 
     await ingest(app.base, makeReport({ results: [...casesFor('REQ-03').map((tc) => pass(tc.id)), { ...pass('TC-REQ06-001'), status: 'fail' }, pass('TC-REQ07-001')] }));
     const after = (await getJson(app.base, '/api/test-center/summary', adminHeader())).body.counts;
@@ -314,9 +314,9 @@ test('[TQC-01][TC-TQC-014] Counts and completion percentages are derived from ac
     const storedFiles = fs.readdirSync(app.dataDir).filter((f) => f.endsWith('.json') || f.endsWith('.jsonl'));
     const countsPersisted = storedFiles.some((f) => /completionPercent|"passed"/.test(fs.readFileSync(path.join(app.dataDir, f), 'utf8')));
     recordActual(t, { empty, after, countsPersisted });
-    // REQ-03 all passed; REQ-06 failed; REQ-07 one of four executed -> pending; 13 never run.
-    assert.deepEqual(after, { total: 17, passed: 1, failed: 1, pending: 1, blocked: 0, notRun: 14, completionPercent: 6 });
-    assert.ok(text.includes('<div class="tv">6%</div>'));
+    // REQ-03 all passed; REQ-06 failed; REQ-07 one of four executed -> pending; 21 never run.
+    assert.deepEqual(after, { total: 24, passed: 1, failed: 1, pending: 1, blocked: 0, notRun: 21, warning: 0, completionPercent: 4 });
+    assert.ok(text.includes('<div class="tv">4%</div>'));
     assert.equal(countsPersisted, false, 'counts are computed, never stored');
   } finally {
     await app.close();
@@ -370,4 +370,29 @@ test('[TQC-01][TC-TQC-009] History tables have no update or delete operations', 
     assert.equal(store[name], undefined, `store.${name} must not exist`);
   }
   assert.throws(() => store.upsertDefinitions('test_runs', []), /not a definition table/);
+});
+
+test('[TQC-01][TC-TQC-016] A WARNING result is stored, shown to the admin and not counted as passed', async (t) => {
+  const app = await startApp();
+  try {
+    const warnRes = { ...pass('TC-REQ06-001'), status: 'warning', warnings: ['TEST DATA: checked with MOCKED providers only'], input: 'TEST DATA input', expected: 'TEST DATA expected', providerMode: 'MOCKED' };
+    const up = await ingest(app.base, makeReport({ results: [...casesFor('REQ-06').filter((tc) => tc.id !== 'TC-REQ06-001').map((tc) => pass(tc.id)), warnRes] }));
+    const summary = (await getJson(app.base, '/api/test-center/summary', adminHeader())).body;
+    const req06 = summary.requirements.find((r) => r.id === 'REQ-06');
+    const tc = req06.testCases.find((c) => c.id === 'TC-REQ06-001');
+    const { text } = await getText(app.base, '/test-center?filter=warning', adminHeader());
+    recordActual(t, { ingest: up.status, requirementStatus: req06.status, caseStatus: tc.latest.status, counts: summary.counts, readinessReasons: summary.readiness.reasons, warningCases: summary.readiness.warningTestCases });
+    assert.equal(up.status, 201);
+    assert.equal(tc.latest.status, 'warning');
+    assert.equal(req06.status, 'WARNING');
+    assert.equal(summary.counts.warning, 1);
+    assert.equal(summary.counts.passed, 0, 'a WARNING requirement is not a pass');
+    assert.ok(summary.readiness.reasons.some((r) => /WARNING/.test(r)));
+    assert.deepEqual(summary.readiness.warningTestCases.map((c) => c.id), ['TC-REQ06-001']);
+    assert.ok(text.includes('st-warning'));
+    assert.ok(text.includes('Known limitation: TEST DATA: checked with MOCKED providers only'));
+    assert.ok(text.includes('MOCKED'));
+  } finally {
+    await app.close();
+  }
 });

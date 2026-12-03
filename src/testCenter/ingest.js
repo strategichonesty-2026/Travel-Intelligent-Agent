@@ -1,7 +1,7 @@
 const { Buffer } = require('buffer');
 const { newId } = require('./store');
 const { sanitizeValue, truncate, redactString } = require('./sanitize');
-const { RESULT_STATUSES, EVIDENCE_TYPES, TEST_CATEGORIES } = require('./statuses');
+const { RESULT_STATUSES, EVIDENCE_TYPES, TEST_CATEGORIES, PROVIDER_MODES } = require('./statuses');
 
 /**
  * Ingests one test report (format "tia-test-report/v1", see docs/TEST_CENTER.md) into storage.
@@ -137,12 +137,17 @@ function ingestReport(store, report, { receivedVia = 'api' } = {}) {
     error: r.error ? sanitizeValue({ message: r.error.message, stack: r.error.stack }, { maxString: 3000 }) : null,
     skipReason: r.skipReason ? truncate(redactString(r.skipReason), 500) : null,
     actual: r.actual === undefined ? null : sanitizeValue(r.actual),
+    // 2026-12: per-result input, expected outcome, provider mode and warnings (all optional).
+    input: r.input === undefined ? null : sanitizeValue(r.input),
+    expected: r.expected === undefined ? null : sanitizeValue(r.expected),
+    providerMode: PROVIDER_MODES.includes(r.providerMode) ? r.providerMode : null,
+    warnings: Array.isArray(r.warnings) ? r.warnings.slice(0, 10).map((w) => truncate(redactString(String(w)), 500)) : [],
     verification: run.kind === 'manual' ? 'manual' : 'automated',
     reviewer: run.kind === 'manual' ? truncate(redactString(run.reviewer), 80) : null,
     executedAt: run.finishedAt,
   }));
 
-  const totals = { total: results.length, pass: 0, fail: 0, blocked: 0, not_run: 0 };
+  const totals = { total: results.length, pass: 0, fail: 0, blocked: 0, not_run: 0, warning: 0 };
   for (const r of results) totals[r.status] += 1;
 
   const evidence = [];
