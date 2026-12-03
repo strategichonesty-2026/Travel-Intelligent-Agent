@@ -306,7 +306,7 @@ test('[TQC-01][TC-TQC-014] Counts and completion percentages are derived from ac
   const app = await startApp();
   try {
     const empty = (await getJson(app.base, '/api/test-center/summary', adminHeader())).body.counts;
-    assert.deepEqual(empty, { total: 15, passed: 0, failed: 0, pending: 0, blocked: 0, notRun: 15, completionPercent: 0 });
+    assert.deepEqual(empty, { total: 15, passed: 0, failed: 0, pending: 0, blocked: 0, notRun: 15, warning: 0, completionPercent: 0 });
 
     await ingest(app.base, makeReport({ results: [...casesFor('REQ-03').map((tc) => pass(tc.id)), { ...pass('TC-REQ06-001'), status: 'fail' }, pass('TC-REQ07-001')] }));
     const after = (await getJson(app.base, '/api/test-center/summary', adminHeader())).body.counts;
@@ -315,7 +315,7 @@ test('[TQC-01][TC-TQC-014] Counts and completion percentages are derived from ac
     const countsPersisted = storedFiles.some((f) => /completionPercent|"passed"/.test(fs.readFileSync(path.join(app.dataDir, f), 'utf8')));
     recordActual(t, { empty, after, countsPersisted });
     // REQ-03 all passed; REQ-06 failed; REQ-07 one of four executed -> pending; 12 never run.
-    assert.deepEqual(after, { total: 15, passed: 1, failed: 1, pending: 1, blocked: 0, notRun: 12, completionPercent: 7 });
+    assert.deepEqual(after, { total: 15, passed: 1, failed: 1, pending: 1, blocked: 0, notRun: 12, warning: 0, completionPercent: 7 });
     assert.ok(text.includes('<div class="tv">7%</div>'));
     assert.equal(countsPersisted, false, 'counts are computed, never stored');
   } finally {
@@ -370,4 +370,29 @@ test('[TQC-01][TC-TQC-009] History tables have no update or delete operations', 
     assert.equal(store[name], undefined, `store.${name} must not exist`);
   }
   assert.throws(() => store.upsertDefinitions('test_runs', []), /not a definition table/);
+});
+
+test('[TQC-01][TC-TQC-016] A WARNING result is stored, shown to the admin and not counted as passed', async (t) => {
+  const app = await startApp();
+  try {
+    const warnRes = { ...pass('TC-REQ06-001'), status: 'warning', warnings: ['TEST DATA: checked with MOCKED providers only'], input: 'TEST DATA input', expected: 'TEST DATA expected', providerMode: 'MOCKED' };
+    const up = await ingest(app.base, makeReport({ results: [...casesFor('REQ-06').filter((tc) => tc.id !== 'TC-REQ06-001').map((tc) => pass(tc.id)), warnRes] }));
+    const summary = (await getJson(app.base, '/api/test-center/summary', adminHeader())).body;
+    const req06 = summary.requirements.find((r) => r.id === 'REQ-06');
+    const tc = req06.testCases.find((c) => c.id === 'TC-REQ06-001');
+    const { text } = await getText(app.base, '/test-center?filter=warning', adminHeader());
+    recordActual(t, { ingest: up.status, requirementStatus: req06.status, caseStatus: tc.latest.status, counts: summary.counts, readinessReasons: summary.readiness.reasons, warningCases: summary.readiness.warningTestCases });
+    assert.equal(up.status, 201);
+    assert.equal(tc.latest.status, 'warning');
+    assert.equal(req06.status, 'WARNING');
+    assert.equal(summary.counts.warning, 1);
+    assert.equal(summary.counts.passed, 0, 'a WARNING requirement is not a pass');
+    assert.ok(summary.readiness.reasons.some((r) => /WARNING/.test(r)));
+    assert.deepEqual(summary.readiness.warningTestCases.map((c) => c.id), ['TC-REQ06-001']);
+    assert.ok(text.includes('st-warning'));
+    assert.ok(text.includes('Known limitation: TEST DATA: checked with MOCKED providers only'));
+    assert.ok(text.includes('MOCKED'));
+  } finally {
+    await app.close();
+  }
 });

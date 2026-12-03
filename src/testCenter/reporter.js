@@ -11,9 +11,15 @@ const os = require('os');
  *   - t.skip('BLOCKED: reason') is recorded as blocked; any other skip or todo as not_run.
  *   - t.diagnostic('tc:actual <json>') inside a test records that test's actual output.
  *   - Requirement and test case IDs are read from the test name: "[REQ-06][TC-REQ06-001] ...".
+ *   - t.diagnostic('tc:warning <reason>') turns a PASSED test into WARNING (known limitation).
+ *     It can never turn a failed test into anything but FAIL.
+ *   - t.diagnostic('tc:case <json>') records { input, expected, mode } for the result
+ *     (mode = MOCKED | LIVE | CACHED | STORED | NONE).
  */
 
 const ACTUAL_PREFIX = 'tc:actual ';
+const WARNING_PREFIX = 'tc:warning ';
+const CASE_PREFIX = 'tc:case ';
 
 function git(args) {
   try {
@@ -96,14 +102,30 @@ module.exports = async function* testCenterReporter(source) {
       };
       results.push(result);
       lastDone.set(`${key}#${data.nesting}`, result);
-    } else if (type === 'test:diagnostic' && typeof data.message === 'string' && data.message.startsWith(ACTUAL_PREFIX)) {
+    } else if (type === 'test:diagnostic' && typeof data.message === 'string') {
       const target = lastDone.get(`${key}#${data.nesting}`);
-      if (target) {
+      if (!target) continue;
+      if (data.message.startsWith(ACTUAL_PREFIX)) {
         const raw = data.message.slice(ACTUAL_PREFIX.length);
         try {
           target.actual = JSON.parse(raw);
         } catch {
           target.actual = raw;
+        }
+      } else if (data.message.startsWith(WARNING_PREFIX)) {
+        const reason = data.message.slice(WARNING_PREFIX.length).trim();
+        target.warnings = [...(target.warnings || []), reason];
+        if (target.status === 'pass') target.status = 'warning';
+      } else if (data.message.startsWith(CASE_PREFIX)) {
+        try {
+          const c = JSON.parse(data.message.slice(CASE_PREFIX.length));
+          if (c && typeof c === 'object') {
+            if (c.input !== undefined) target.input = c.input;
+            if (c.expected !== undefined) target.expected = c.expected;
+            if (c.mode) target.providerMode = String(c.mode);
+          }
+        } catch {
+          // ignore a malformed case record; the result itself still counts
         }
       }
     }
