@@ -137,7 +137,7 @@ function listTrips(ownerKey, { savedOnly = false, limit = 50 } = {}) {
     .filter((t) => t.ownerKey === ownerKey && (!savedOnly || t.saved))
     .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
     .slice(0, limit)
-    .map((t) => ({ id: t.id, title: t.title, summary: t.report?.summary, saved: Boolean(t.saved), updatedAt: t.updatedAt, heroImage: t.report?.options?.[0]?.images?.images?.[0]?.url || null })));
+    .map((t) => ({ id: t.id, title: t.title, summary: t.report?.summary, saved: Boolean(t.saved), updatedAt: t.updatedAt, stage: t.stage || null, comparable: Boolean(t.report?.options?.length), heroImage: t.report?.options?.[0]?.images?.images?.[0]?.url || null })));
 }
 
 /** Moves a guest's trips to their new account when they sign up or sign in. */
@@ -220,6 +220,16 @@ function tripForShare(token) {
   if (trip.report?.unified) trip.report.unified.request = '';
   if (trip.kind === 'category' && typeof trip.title === 'string') trip.title = trip.title.split(':')[0];
   trip.history = [];
+  // Quote notes and the quote list are the owner's own records; cost lines still show the price.
+  trip.quotes = [];
+  trip.proposals = [];
+  if (trip.report) trip.report.quotes = [];
+  // My Trips workspace (Phase 2): decisions, reasons and history are the owner's own notes.
+  trip.shortlist = [];
+  trip.rejected = [];
+  trip.decisions = [];
+  trip.snapshots = [];
+  trip.chosenOptionId = null;
   return raw.trim().length >= 10 ? scrubText(trip, raw.trim()) : trip;
 }
 

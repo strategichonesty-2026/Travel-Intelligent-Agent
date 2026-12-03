@@ -1,0 +1,102 @@
+{
+  "ranAt": "2026-12-03 02:27 UTC",
+  "note": "Claude rehearsal on a local copy with MOCKED provider data. Not the owner's result.",
+  "scenarios": {
+    "A": {
+      "status": "pass",
+      "actual": "Asked only: \"Roughly when do you want to travel (a month is enough)?\". After adding \"In January 2027\" it planned 6 options. Summary: \"YOUR TRIP REPORT Trip · January 2027 from MSP 2 adults · from Minneapolis–St. Paul (MSP) · January 2027 (flexible) · USD 2,000 total Save trip Share Download PDF\". Research & Sources lists the data sources used: yes.",
+      "defects": "",
+      "at": "2026-12-03T02:26:37.028Z",
+      "environment": "local (Claude rehearsal)",
+      "dataMode": "MOCKED providers, ESTIMATED allowances",
+      "screenshots": [
+        {
+          "file": "a-1-question.png",
+          "caption": "First answer: options right away, and the one missing detail (the month) asked at the top."
+        },
+        {
+          "file": "a-2-overview.png",
+          "caption": "Overview: recommendation and complete options with labeled totals."
+        },
+        {
+          "file": "a-3-budget.png",
+          "caption": "Budget tab: every cost line with its price label and source."
+        },
+        {
+          "file": "a-4-sources.png",
+          "caption": "Research & Sources: how prices are labeled and which data sources were used."
+        }
+      ]
+    },
+    "B": {
+      "status": "pass",
+      "actual": "3 options shown side by side with rows: Match score, Type, Dates, Total for group, Per traveler, Budget left, Room / cabin, Weather (typical), Food match, Documents, Your decision, Flights, Hotel or cabin, Taxes, port fees, gratuities, Transfers, Activities.",
+      "defects": "",
+      "at": "2026-12-03T02:26:38.461Z",
+      "environment": "local (Claude rehearsal)",
+      "dataMode": "MOCKED providers, ESTIMATED allowances",
+      "screenshots": [
+        {
+          "file": "b-1-compare.png",
+          "caption": "Compare Trips limited to three ticked options."
+        }
+      ]
+    },
+    "C": {
+      "status": "pass",
+      "actual": "Two options show Shortlisted, the third shows \"Rejected: Too far over budget\"; stage shows Shortlisted; decisions logged.",
+      "defects": "",
+      "at": "2026-12-03T02:26:40.806Z",
+      "environment": "local (Claude rehearsal)",
+      "dataMode": "MOCKED providers, ESTIMATED allowances",
+      "screenshots": [
+        {
+          "file": "c-1-mytrip.png",
+          "caption": "My Trip after shortlisting two options and rejecting one with a reason, after leaving and returning."
+        }
+      ]
+    },
+    "D": {
+      "status": "pass",
+      "actual": "Budget changed to $2,600 (re-priced, no new search), then latest return moved to 2027-02-07 (new search). Shortlist and rejection reason still shown; a \"What changed\" box lists each option.",
+      "defects": "",
+      "at": "2026-12-03T02:26:42.109Z",
+      "environment": "local (Claude rehearsal)",
+      "dataMode": "MOCKED providers, ESTIMATED allowances",
+      "screenshots": [
+        {
+          "file": "d-1-changed.png",
+          "caption": "After changing the latest return date: what changed, with the shortlist and rejection kept."
+        }
+      ]
+    },
+    "E": {
+      "status": "pass",
+      "actual": "Refresh done. 6 no change. With MOCKED data the prices are mostly the same, so most options show \"No change\". ",
+      "defects": "",
+      "at": "2026-12-03T02:26:42.687Z",
+      "environment": "local (Claude rehearsal)",
+      "dataMode": "MOCKED providers, ESTIMATED allowances",
+      "screenshots": [
+        {
+          "file": "e-1-refreshed.png",
+          "caption": "After \"Refresh prices\": each option marked changed or no change, with before and now."
+        }
+      ]
+    },
+    "F": {
+      "status": "pass",
+      "actual": "4 snapshots listed (none overwritten). First vs latest comparison shows trip detail changes (budget, latest return) and per-option totals with reasons.",
+      "defects": "",
+      "at": "2026-12-03T02:26:43.796Z",
+      "environment": "local (Claude rehearsal)",
+      "dataMode": "MOCKED providers, ESTIMATED allowances",
+      "screenshots": [
+        {
+          "file": "f-1-history.png",
+          "caption": "History: every snapshot kept, and the first compared with the latest, with reasons."
+        }
+      ]
+    }
+  }
+}

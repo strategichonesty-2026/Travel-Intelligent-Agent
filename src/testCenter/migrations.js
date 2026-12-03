@@ -32,6 +32,13 @@ const MIGRATIONS = [
       store.upsertDefinitions('fixtures', FIXTURES);
     },
   },
+  {
+    id: '004_create_manual_results',
+    description: 'Create the append-only table for the owner\'s Manual Test Center results (scenarios A to H).',
+    up(store) {
+      store.ensureTable('manual_results');
+    },
+  },
 ];
 
 // Definitions come from code, so they are refreshed at every start. History is never touched.
