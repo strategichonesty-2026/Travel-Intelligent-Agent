@@ -271,6 +271,7 @@ function siteFooter() {
   <div class="site-footer-inner">
     <p>Travel Intelligence Agent is an independent advisor. We do not take bookings or payments: booking links go to the provider. Rankings come only from your preferences and the evidence shown; no commissions or paid placement affect them.</p>
     <p id="affiliate-disclosure">Affiliate disclosure: some links to Aviasales (through Travelpayouts) and Viator are partner links. If you book through them, TIA may earn a small commission at no extra cost to you. Commissions never change which trips we recommend, how they are ranked, or which prices we show.</p>
+    <p><a href="/privacy">Privacy and your data</a> · what we store, how long we keep it, and how to download or delete it.</p>
     <p>Photos: Wikimedia Commons contributors and other credited photographers, under the licenses shown on each photo. Destination photos show the area, not a specific hotel, resort or campsite. Map data © OpenStreetMap contributors. Weather data by <a href="https://open-meteo.com/" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>).</p>
   </div>
 </footer>`;

@@ -144,6 +144,7 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
       <form class="ask" method="post" action="${esc(action)}">
         <label for="request" class="sr-only">Describe your trip</label>
         <textarea id="request" name="request" rows="4" maxlength="2000" required placeholder="e.g. Two adults from Minneapolis, warm beach trip in January, $2,000 total, love spicy food, ocean-view or balcony room, open to cruises and all-inclusive resorts.">${esc(draft)}</textarea>
+        <p class="muted small privacy-hint">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.</p>
         ${notice ? `<p class="clarify" role="status">${esc(notice)}</p>` : ''}
         ${questions.length ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul><p>Add it to your request above and press the button again.</p></div>` : ''}
         ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
@@ -643,7 +644,7 @@ function chatPanel(trip, { readOnly }) {
 </aside>`;
 }
 
-function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUrl = null, flash = null, proposalView = null, picks = [], history = null, lastDiff = null }) {
+function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUrl = null, flash = null, proposalView = null, picks = [], history = null, lastDiff = null, canManage = false }) {
   const ws = require('./tripWorkspaceViews');
   const report = trip.report;
   const rec = report.options.find((o) => o.id === report.recommendation?.optionId) || report.options[0];
@@ -689,6 +690,7 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
         <form method="post" action="/advisor/trips/${esc(trip.id)}/save" class="inline"><button class="btn-light" type="submit">${trip.saved ? '✓ Saved' : 'Save trip'}</button></form>
         <form method="post" action="/advisor/trips/${esc(trip.id)}/share" class="inline"><button class="btn-light" type="submit">Share</button></form>
         <button class="btn-light" type="button" data-print>Download PDF</button>
+        ${canManage ? `<a class="btn-light" href="/advisor/trips/${esc(trip.id)}/export" download>Export trip (JSON)</a>` : ''}
       </div>`}
       ${shareUrl ? `<p class="share-url">Share link (read-only): <input readonly value="${esc(shareUrl)}" aria-label="Share link"></p>` : ''}
       ${flash ? `<p class="flash" role="status">${esc(flash)}</p>` : ''}
@@ -701,6 +703,7 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
     ${tabs.map((t) => `<section role="tabpanel" id="panel-${t.id}" aria-labelledby="tab-${t.id}" class="panel ${t.id === activeTab ? 'on' : ''}${PRINTED_TABS.includes(t.id) ? '' : ' no-print'}" data-panel="${t.id}"><h2 class="print-only">${esc(t.label)}</h2>${panels[t.id]}</section>`).join('')}
   </div>
   ${hasOptions ? chatPanel(trip, { readOnly }) : ''}
+  ${readOnly || !canManage ? '' : `<section class="feedback trip-delete"><details><summary>Delete this trip</summary><form method="post" action="/advisor/trips/${esc(trip.id)}/delete"><p class="small">This removes the trip, its share links and the searches that point to it. It cannot be undone.</p><label><input type="checkbox" name="confirm" value="yes" required> Yes, delete this trip</label><button class="btn-outline" type="submit">Delete trip</button></form></details></section>`}
   ${readOnly ? '' : `<section class="feedback"><details><summary>Was this helpful? Send feedback</summary><form method="post" action="/advisor/trips/${esc(trip.id)}/feedback"><label>Rating <select name="rating"><option value="">—</option>${[5, 4, 3, 2, 1].map((n) => `<option>${n}</option>`).join('')}</select></label><label for="fb">Comments</label><textarea id="fb" name="message" maxlength="2000" rows="3"></textarea><button class="btn-outline" type="submit">Send feedback</button></form></details></section>`}
 </main>`;
   return layout({ title: trip.title, body, user, bodyClass: 'page-dash' });
@@ -722,7 +725,7 @@ function authPage({ mode, error = null, user = null, email = '' }) {
   return layout({ title: signup ? 'Create account' : 'Sign in', body, user });
 }
 
-function accountPage({ user, plan, usage, trips, history, plans }) {
+function accountPage({ user, plan, usage, trips, history, plans, dataFlash = null, retentionDays = 90 }) {
   const shell = require('./shell');
   const sections = [
     shell.section({
@@ -738,6 +741,19 @@ function accountPage({ user, plan, usage, trips, history, plans }) {
       id: 'history', iconName: 'clock', title: 'Search history', summary: history.length ? `${history.length} search${history.length === 1 ? '' : 'es'}` : 'Nothing yet', pill: String(history.length),
       body: history.length ? `<ul class="history-list">${history.map((h) => `<li><a href="/advisor/trips/${esc(h.tripId)}">${esc(h.text)}</a> <span class="muted small">${esc(h.at.slice(0, 10))}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing yet.</p>',
     }),
+    shell.section({
+      id: 'your-data', iconName: 'shield', title: 'Your data', summary: 'Download everything we store about you, or delete your account',
+      body: `${dataFlash ? `<p class="flash" role="status">${esc(dataFlash)}</p>` : ''}
+  <p><a class="ui-btn" href="/advisor/account/data" download>Download my data (JSON)</a></p>
+  <p class="muted small">Includes your account details, trips, search history, share links and feedback. Your password is never included. Search history is kept ${esc(retentionDays)} days. <a href="/privacy">Privacy and your data</a>.</p>
+  <details><summary>Delete my account</summary>
+  <form method="post" action="/advisor/account/delete" class="stack">
+    <p class="small">This permanently deletes your account, every trip you own, their share links, your search history and your feedback, and signs you out everywhere. Daily backup copies roll off within 7 days.</p>
+    <label>Your password<input type="password" name="password" autocomplete="current-password" required maxlength="200"></label>
+    <label><input type="checkbox" name="confirm" value="yes" required> Yes, delete my account and all my data</label>
+    <button class="btn-outline" type="submit">Delete my account</button>
+  </form></details>`,
+    }),
   ];
   const body = `<main>
   ${shell.pageHero({ eyebrow: 'My Trips', title: 'My trips', lede: 'Your plan, saved trips and search history.', theme: 'theme-ocean', size: 'compact', iconName: 'heart', actions: '<a class="ui-btn ui-btn-primary" href="/advisor">Plan a new trip</a>' })}
@@ -748,7 +764,7 @@ function accountPage({ user, plan, usage, trips, history, plans }) {
   return layout({ title: 'My trips', body, user, active: 'account' });
 }
 
-function adminPage({ month, ai, errors, counts, feedback, observations, options, flash, users }) {
+function adminPage({ month, ai, errors, counts, feedback, observations, options, flash, users, backups = [], adminAccess = [], recovery = null }) {
   const body = `<main class="narrow wide"><h1>Advisor admin</h1>${flash ? `<p class="flash">${esc(flash)}</p>` : ''}
   <section class="stat-row"><div><span>Trip plans this month</span><strong>${esc(month.plansBuilt)}</strong></div><div><span>AI spend this month</span><strong>$${esc(ai.spentUsd.toFixed(4))}</strong><small>cap $${esc(ai.capUsd.toFixed(2))} · ${ai.configured ? esc(ai.model) : 'AI off'}</small></div><div><span>AI calls / refused by cap</span><strong>${esc(month.aiCalls)} / ${esc(month.aiRefused)}</strong></div><div><span>Accounts</span><strong>${esc(counts.users)}</strong></div><div><span>Trips stored</span><strong>${esc(counts.trips)}</strong></div></section>
   <section class="panel-block"><h3>Provider calls this month</h3><ul>${Object.entries(month.providerCalls).map(([k, v]) => `<li>${esc(k)}: ${esc(v)}</li>`).join('') || '<li class="muted">none</li>'}</ul></section>
@@ -770,6 +786,13 @@ function adminPage({ month, ai, errors, counts, feedback, observations, options,
   </form>
   ${observations.length ? `<ul class="small">${observations.map((o) => `<li>${esc(o.recordedAt.slice(0, 10))} · ${esc(o.optionId)} ${esc(o.target)} · ${esc(o.observation.currency)} ${esc(o.observation.amount)} ${esc(o.observation.basis)} · ${esc(o.observation.status)} · by ${esc(o.reviewer)}</li>`).join('')}</ul>` : ''}</section>
   <section class="panel-block"><h3>Accounts and plans</h3>${users.length ? `<ul class="small">${users.map((u) => `<li>${esc(u.email)} · ${esc(u.plan)} · ${esc(u.role)} <form method="post" action="/advisor/admin/plan" class="inline"><input type="hidden" name="userId" value="${esc(u.id)}"><select name="plan"><option value="free">free</option><option value="plus">plus</option></select><button class="linkish" type="submit">set plan</button></form></li>`).join('')}</ul>` : '<p class="muted">No accounts yet.</p>'}</section>
+  <section class="panel-block" id="backups"><h3>Backups</h3>
+  ${recovery ? `<p class="warn">The data file could not be read on ${esc(recovery.at)}. ${recovery.from ? `It was recovered from backup ${esc(recovery.from)}.` : 'No backup was found, so the app started empty.'} The unreadable file was kept on the volume.</p>` : ''}
+  <p class="small muted">A checked copy of the data file is made daily on the volume and the newest 7 are kept. They protect against a damaged file, not against losing the volume, so download a copy now and then and keep it somewhere safe. The download holds customer data: treat it as private. Every download is logged.</p>
+  <p><a class="btn-primary" href="/advisor/admin/backup" download>Download a backup now</a></p>
+  ${backups.length ? `<ul class="small">${backups.map((b) => `<li>${esc(b.name)} · ${esc(Math.round(b.bytes / 1024))} KB</li>`).join('')}</ul>` : '<p class="muted small">No daily copies yet (the first is made a few minutes after start).</p>'}
+  <h4>Admin access log</h4>${adminAccess.length ? `<ul class="small">${adminAccess.map((a) => `<li>${esc(a.at)} · ${esc(a.who)} · ${esc(a.action)}</li>`).join('')}</ul>` : '<p class="muted small">No entries.</p>'}
+  </section>
   <section class="panel-block"><h3>Customer feedback</h3>${feedback.length ? `<ul class="small">${feedback.map((f) => `<li>${esc(f.at.slice(0, 10))} · ${f.rating ? `${esc(f.rating)}/5 · ` : ''}${esc(f.message)}</li>`).join('')}</ul>` : '<p class="muted">None yet.</p>'}</section>
   </main>`;
   return layout({ title: 'Admin', body, user: null });
@@ -806,8 +829,50 @@ function tripsPage({ user, trips, history }) {
   return layout({ title: 'My trips', body, user, active: 'trips' });
 }
 
+function privacyPage({ user, analyticsOn, gpc, flash = null, searchDays, guestDays }) {
+  const body = `<main class="narrow privacy-page"><h1>Privacy and your data</h1>
+  ${flash ? `<p class="flash" role="status">${esc(flash)}</p>` : ''}
+  <p class="muted small">Draft for the public beta, written in plain English. It has not yet been reviewed by a lawyer.</p>
+  <h2>What we store</h2>
+  <ul>
+    <li><strong>Your trip request</strong>: the words you type, so we can plan the trip and show it back to you.</li>
+    <li><strong>Your trip reports</strong>: the options, prices and sources we found.</li>
+    <li><strong>Your account</strong> (if you create one): email, name if you give it, and your password stored only as a secure one-way hash.</li>
+    <li><strong>Search history</strong>: the first 300 characters of each request, so you can reopen past trips.</li>
+    <li><strong>Feedback</strong> you choose to send.</li>
+  </ul>
+  <p>We do not take bookings or payments, so we never ask for card details. Please leave names, phone numbers, booking numbers and health details out of your requests.</p>
+  <h2>How long we keep it</h2>
+  <ul>
+    <li>Search history: ${esc(searchDays)} days, then deleted automatically.</li>
+    <li>Trips planned without an account and not saved: ${esc(guestDays)} days.</li>
+    <li>Your account and saved trips: until you delete them.</li>
+    <li>Daily backup copies: 7 days, so deleted data is gone from backups within a week.</li>
+  </ul>
+  <h2>Share links</h2>
+  <p>A share link shows the trip report only. It never includes your own words, your account details or your conversation with the advisor. You can turn share links off at any time from the trip.</p>
+  <h2>Your choices</h2>
+  <ul>
+    <li><strong>Download</strong>: export any trip from its page, or everything about your account from <a href="/advisor/account">My account</a>.</li>
+    <li><strong>Delete</strong>: delete a trip from its page, or your whole account from <a href="/advisor/account">My account</a>.</li>
+  </ul>
+  <h2>Usage statistics</h2>
+  <p>We plan to count anonymous page and feature use to improve the advisor. We will never record keystrokes or screen recordings, and never capture passwords, payment details or sign-in tokens. Usage statistics are not switched on yet.</p>
+  ${gpc ? '<p>Your browser sends Global Privacy Control, so usage statistics are off for you.</p>' : ''}
+  <form method="post" action="/advisor/privacy/choices" class="stack">
+    <fieldset><legend>Anonymous usage statistics</legend>
+    <label><input type="radio" name="analytics" value="on"${analyticsOn ? ' checked' : ''}${gpc ? ' disabled' : ''}> Allow</label>
+    <label><input type="radio" name="analytics" value="off"${analyticsOn ? '' : ' checked'}${gpc ? ' disabled' : ''}> Do not allow</label></fieldset>
+    <button class="btn-outline" type="submit"${gpc ? ' disabled' : ''}>Save my choice</button>
+  </form>
+  <h2>Who can see your data</h2>
+  <p>Only you, and the site owner for running and fixing the service. Every backup download by the owner is logged. We do not sell your data.</p>
+</main>`;
+  return layout({ title: 'Privacy and your data', body, user });
+}
+
 function errorPage({ status, message, user }) {
   return layout({ title: `Error ${status}`, body: `<main class="narrow"><h1>${esc(message)}</h1><p><a href="/">Back to the Advisor</a></p></main>`, user });
 }
 
-module.exports = { landingPage, dashboardPage, authPage, accountPage, adminPage, errorPage, tripsPage, layout, tripTile, esc, money, statusBadge, safeHref, totalHtml, DASHBOARD_TABS, EXAMPLES, __test: { gallery, imageFigure } };
+module.exports = { landingPage, dashboardPage, authPage, accountPage, adminPage, errorPage, privacyPage, tripsPage, layout, tripTile, esc, money, statusBadge, safeHref, totalHtml, DASHBOARD_TABS, EXAMPLES, __test: { gallery, imageFigure } };

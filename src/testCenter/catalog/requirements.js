@@ -272,6 +272,10 @@ const REQUIREMENTS = [
       ['15 security scenarios (TC-SEC-001 to 015) pass.', 'Cross-customer access returns 404 in every tested way.', 'Shared links hide the original request.'], 'critical'],
     ['REQ-46', 'The trip request form is easy to use on any device', 'The main request box is labeled, works with the keyboard alone, keeps what was typed, shows questions and errors in plain English and fits a phone screen.',
       ['10 usability scenarios (TC-USE-001 to 010) pass, browser checks in a real Chromium.'], 'high'],
+    ['REQ-47', 'Customers can see, download and delete their data', 'A plain privacy page linked from every page; export of a trip and of a whole account; deleting a trip or an account removes all its data and nobody else\'s; search text kept 90 days and unsaved guest trips 180 days; usage-statistics opt-out and Global Privacy Control honored.',
+      ['18 privacy scenarios (TC-PRI-001 to 018) pass.', 'Only the owner can export or delete; other websites are refused.', 'Deleting an account leaves no copy of the email in the live data file.'], 'critical'],
+    ['REQ-48', 'Customer data can be recovered after a damaged or lost file', 'A checked backup copy is made daily (newest 7 kept, free, on the volume); a damaged file is recovered from the newest good copy at start-up and kept aside; a lost file is restored with one command; only the owner can download a backup and each download is logged.',
+      ['10 backup and recovery scenarios (TC-BAK-001 to 010) pass on temporary storage.', 'No restore ever deletes the current file.'], 'critical'],
   ].map(([id, title, description, acceptanceCriteria, priority], i) => ({
     id, number: 40 + i, title, description, acceptanceCriteria, priority,
     module: 'Pre-launch quality assurance (2026-12)',
@@ -384,7 +388,7 @@ const REQUIREMENTS = [
     title: 'Product Quality & Test Center works as specified',
     description: 'The Test Center itself (spec section 19J): requirements listed collapsed, expandable details, real results and history, filters, responsive layout, restricted evidence, derived counts and automatic updates.',
     acceptanceCriteria: [
-      'All 15 Test Center acceptance checks in section 19J pass, plus TC-TQC-016 (WARNING status and per-result details).',
+      'All 15 Test Center acceptance checks in section 19J pass, plus TC-TQC-016 (WARNING status and per-result details) and TC-TQC-017 (combined beta release gate).',
     ],
     priority: 'high',
     module: 'Product Quality & Test Center',

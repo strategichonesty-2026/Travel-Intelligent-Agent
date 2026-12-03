@@ -184,6 +184,42 @@ const USABILITY = [
   ['Assumptions are shown to the customer', 'When the advisor assumes something, the customer sees it on the results.'],
 ].map(([name, expected], i) => s(`TC-USE-${String(i + 1).padStart(3, '0')}`, name, 'Home page in a real browser (Chromium) or server-rendered HTML', expected, null));
 
+// 18 privacy and data-rights cases (test/prelaunch/privacy.test.js).
+const PRIVACY = [
+  s('TC-PRI-001', 'Privacy page is public and linked from every page', 'GET /privacy, the home page and the deal desk page as a new visitor', '/privacy leads to a 200 page that explains what is stored and how long; every page footer links to it', null),
+  s('TC-PRI-002', 'The request box asks customers to leave out personal details', 'GET / and /advisor', 'A note under the request box says not to include names, phone numbers, booking numbers or health details', null),
+  s('TC-PRI-003', 'Export my trip gives the owner a complete JSON copy', 'Plan a trip, then GET /advisor/trips/:id/export as the same visitor', 'JSON download (attachment, no-store) with the request, profile, report and any My Trips fields (quotes, shortlist, decisions, snapshots); no internal owner key or raw provider data', null),
+  s('TC-PRI-004', 'Nobody else can export or see the controls for my trip', 'Visitor B and signed-in customer C try to export visitor A\'s trip', '404 for both; the shared page has no export or delete controls', null),
+  s('TC-PRI-005', 'Download my data includes everything and no password', 'Sign up, plan a trip, share it, send feedback, then GET /advisor/account/data', 'JSON with account, trips, search history, share links and feedback; no password, salt or session token hash', null),
+  s('TC-PRI-006', 'Download my data needs a signed-in account', 'GET /advisor/account/data as a guest', 'Redirect to sign in; no data', null),
+  s('TC-PRI-007', 'Deleting a trip removes it, its share links and its search entry', 'Plan, share, then POST /advisor/trips/:id/delete with confirm=yes', 'Trip page 404, share link 404, search history no longer lists it', null),
+  s('TC-PRI-008', 'Deleting a trip needs the confirmation box', 'POST /advisor/trips/:id/delete without confirm', 'Nothing deleted; the customer is asked to confirm', null),
+  s('TC-PRI-009', 'Nobody else can delete my trip', 'Visitor B and customer C POST delete for visitor A\'s trip', '404; the trip is still there', null),
+  s('TC-PRI-010', 'Delete and download refuse requests from other websites', 'POST delete trip and delete account with Origin https://evil.example', '403; nothing deleted', null),
+  s('TC-PRI-011', 'Deleting an account needs the right password and confirmation', 'POST /advisor/account/delete with a wrong password, then with no confirmation', 'Account kept both times; plain message shown', null),
+  s('TC-PRI-012', 'Deleting an account removes all its data and nobody else\'s', 'Customer A (trip, share, search, feedback, 2 sessions) deletes the account; customer B has their own trip', 'A\'s user, sessions, trips, shares, searches and feedback are gone and the old cookie no longer works; B is untouched', null),
+  s('TC-PRI-013', 'A deleted email can sign up again with a fresh account', 'Delete an account, then sign up with the same email', 'Sign up works; the new account has no trips or history', null),
+  s('TC-PRI-014', 'Search text older than 90 days is deleted', 'Searches dated 91, 89 and 1 days before 2027-06-01; run retention', 'Only the 91-day-old search is removed', null),
+  s('TC-PRI-015', 'Old unsaved guest trips are deleted after 180 days; saved and account trips are kept', 'Trips last changed 181 days ago: guest unsaved, guest saved, account; plus a guest trip from 10 days ago', 'Only the old unsaved guest trip (and its share link) is removed', null),
+  s('TC-PRI-016', 'Usage statistics choice is saved and browser privacy signals are honored', 'Choose "Do not allow" on /privacy; separately send Sec-GPC: 1', 'Opt-out cookie set for a year and statistics off; with Sec-GPC statistics are off and the choice cannot be switched on', null),
+  s('TC-PRI-017', 'Shared links leave out the conversation and private trip details', 'Chat with the advisor on a trip, then open its share link', 'The shared page shows the report but no chat message, no request text and no account email', null),
+  s('TC-PRI-018', 'Data file holds no password in plain text after export and delete', 'After all privacy tests, read the data file', 'The test password never appears', null),
+];
+
+// 10 backup and recovery cases (test/prelaunch/backup.test.js).
+const BACKUP = [
+  s('TC-BAK-001', 'A daily backup is a checked copy and only the newest 7 are kept', 'Plan a trip, then take 9 snapshots on 9 different days', 'Each snapshot is identical to the data file; 7 remain, the 2 oldest are removed', null),
+  s('TC-BAK-002', 'A broken data file is never copied over good backups', 'Damage the data file on disk, then take a snapshot', 'Snapshot refused with a plain reason; existing backups unchanged', null),
+  s('TC-BAK-003', 'A corrupted data file is recovered from the newest good backup at start-up', 'Snapshot, then overwrite the data file with junk and restart the store', 'Trips come back from the backup; the junk file is kept aside, never deleted; the admin page reports the recovery', null),
+  s('TC-BAK-004', 'A lost data file is restored from the newest backup', 'Snapshot, delete the data file, run restore()', 'All accounts and trips are back; app pages work again', null),
+  s('TC-BAK-005', 'Restore refuses a broken backup and changes nothing', 'restore({ from: a file holding broken JSON }) and a JSON file missing the trips collection', 'Both refused with a plain reason; data file unchanged', null),
+  s('TC-BAK-006', 'Restore keeps the current file aside instead of deleting it', 'Take a snapshot, plan one more trip, restore the snapshot', 'The newer trip is gone from the live file but kept in advisor.local.json.before-restore-<time>', null),
+  s('TC-BAK-007', 'The restore command lists and restores backups', 'npm run data:backups and npm run data:restore against a temporary DATA_DIR', 'Lists the copies; restores the newest and prints what came back; exit 1 with a plain message when there is nothing to restore', null),
+  s('TC-BAK-008', 'Only the owner can download a backup', 'GET /advisor/admin/backup as a visitor, a customer and the admin', 'Visitor and customer refused (401/403); admin gets the data file as a no-store attachment', null),
+  s('TC-BAK-009', 'Every backup download is logged without secrets', 'Admin downloads a backup', 'admin-access.jsonl gains a line with time, who and action; the admin password never appears; the admin page lists it', null),
+  s('TC-BAK-010', 'With no backup at all, a corrupted file is kept aside and the app still starts', 'Remove all backups, corrupt the data file, restart the store, open the home page', 'App answers 200 with an empty store; the damaged file is kept aside for manual repair', null),
+];
+
 const GROUPS = [
   { requirementId: 'REQ-40', category: 'incomplete', items: INCOMPLETE },
   { requirementId: 'REQ-41', category: 'ambiguous', items: AMBIGUOUS },
@@ -192,8 +228,10 @@ const GROUPS = [
   { requirementId: 'REQ-44', category: 'resilience', items: RESILIENCE },
   { requirementId: 'REQ-45', category: 'security', items: SECURITY },
   { requirementId: 'REQ-46', category: 'usability', items: USABILITY },
+  { requirementId: 'REQ-47', category: 'privacy', items: PRIVACY },
+  { requirementId: 'REQ-48', category: 'backup', items: BACKUP },
 ];
 
 const SCENARIOS = GROUPS.flatMap((g) => g.items.map((x) => ({ ...x, requirementIds: [g.requirementId], category: g.category })));
 
-module.exports = { SCENARIOS, GROUPS, INCOMPLETE, AMBIGUOUS, NEGATIVE, PROVIDER, RESILIENCE, SECURITY, USABILITY, TODAY_ISO };
+module.exports = { SCENARIOS, GROUPS, INCOMPLETE, AMBIGUOUS, NEGATIVE, PROVIDER, RESILIENCE, SECURITY, USABILITY, PRIVACY, BACKUP, TODAY_ISO };

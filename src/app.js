@@ -76,6 +76,8 @@ function createApp(options = {}) {
   app.use('/scoring', scoringRouter);
   app.use('/api/profile', profileRouter);
   app.use('/getaways', getawaysRouter);
+  // Short address for the privacy page linked from every footer.
+  app.get('/privacy', (req, res) => res.redirect(302, '/advisor/privacy'));
   app.use('/advisor', advisor.pages);
   app.use('/api/advisor', advisor.api);
   // Product Quality & Test Center (spec section 19): /test-center and /api/test-center/*

@@ -470,7 +470,7 @@ const TEST_CASES = [
 
   // TQC-01 — section 19J, the Test Center's own acceptance checks
   ...[
-    ['All acceptance requirements appear', 'The page lists REQ-01 to REQ-19 and REQ-40 to REQ-46, each once.', 'api'],
+    ['All acceptance requirements appear', 'The page lists REQ-01 to REQ-19 and REQ-40 to REQ-48, each once.', 'api'],
     ['All rows are collapsed on initial page load', 'No requirement row is expanded when the page loads.', 'e2e'],
     ['Clicking a row expands its details', 'After one click the clicked row shows its details underneath it.', 'e2e'],
     ['Clicking again collapses it', 'A second click hides the details again.', 'e2e'],
@@ -487,6 +487,7 @@ const TEST_CASES = [
     ['A new test execution updates the dashboard automatically', 'After a new run is ingested, an open page shows it without a manual reload.', 'e2e'],
     // 2026-12 pre-launch QA additions.
     ['WARNING status, input, expected outcome and provider mode are recorded per result', 'A passed test that records a known limitation is stored as WARNING (never PASS, and a failure stays FAIL); input, expected outcome and MOCKED/LIVE mode are stored and shown to the admin; a WARNING requirement is not counted as passed for readiness.', 'api'],
+    ['One combined beta release gate covers both workstreams', 'The gate lists core, pre-launch, privacy, backup, vacation-assistant phases, live run, analytics, insights and owner sign-off; it reads READY only when every item passes from recorded results; a missing requirement shows NOT BUILT; analytics may start only when privacy and security pass.', 'api'],
   ].map(([name, expected, category], i) => {
     const n = String(i + 1).padStart(3, '0');
     return c(`TC-TQC-${n}`, ['TQC-01'], name, category,

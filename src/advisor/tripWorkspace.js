@@ -315,32 +315,7 @@ async function rework(trip, { profile, changes = [], needsResearch = true, reaso
 
 /* ---------- export ---------- */
 
-/** Everything saved on one trip, for the owner to keep. Never includes the owner key. */
-function exportTrip(trip) {
-  const t = ensure(clone(trip));
-  return {
-    format: 'tia-trip-export',
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    note: 'Your Travel Intelligence Agent trip. Prices keep their labels: VERIFIED_LIVE, ADVERTISED, ESTIMATED, UNVERIFIED, UNAVAILABLE.',
-    trip: {
-      id: t.id, title: t.title, createdAt: t.createdAt, updatedAt: t.updatedAt, stage: t.stage, saved: Boolean(t.saved),
-      request: t.profile?.rawRequest || '',
-      requirements: t.profile,
-      recommendation: t.report?.recommendation || null,
-      options: (t.report?.options || []).map((o) => ({ id: o.id, name: o.name, type: o.type, rank: o.rank, dates: o.dates, cost: o.cost, bookingLinks: o.bookingLinks, included: o.included, excluded: o.excluded })),
-      shortlist: t.shortlist,
-      rejected: t.rejected,
-      chosenOptionId: t.chosenOptionId,
-      decisions: t.decisions,
-      snapshots: t.snapshots,
-      quotes: t.quotes || [],
-      proposals: t.proposals || [],
-      chat: (t.history || []).map((h) => ({ at: h.at, message: h.message, reply: h.reply || null, kind: h.kind })),
-      sources: t.report?.sources || [],
-    },
-  };
-}
+// Trip export lives in dataRights.exportTrip (one export for the whole app, owner only).
 
 /** Side-by-side summary of several saved trips (their chosen, shortlisted or recommended option). */
 function compareTrips(trips) {
@@ -360,4 +335,4 @@ function compareTrips(trips) {
   });
 }
 
-module.exports = { ensure, addSnapshot, snapshotOf, diffSnapshots, setChoice, setStage, applyEdit, rework, exportTrip, compareTrips, STAGES, TRIP_TYPES, MAX_SNAPSHOTS };
+module.exports = { ensure, addSnapshot, snapshotOf, diffSnapshots, setChoice, setStage, applyEdit, rework, compareTrips, STAGES, TRIP_TYPES, MAX_SNAPSHOTS };
