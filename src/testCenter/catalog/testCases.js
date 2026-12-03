@@ -513,6 +513,10 @@ const TEST_CASES = [
     'Test 5.1 check (mocked providers).',
     'Reports saved before the fix still show unit prices with cents.',
     { automated: true }),
+  c('TC-REQ20-011', ['REQ-20'], 'No status codes or old names on any customer page', 'integration',
+    'Test 5.1 check (mocked providers).',
+    'No status codes or old names on any customer page.',
+    { automated: true }),
 
   // TQC-01 — section 19J, the Test Center's own acceptance checks
   ...[

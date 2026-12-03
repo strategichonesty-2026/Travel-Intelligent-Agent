@@ -273,3 +273,18 @@ test('[REQ-20][TC-REQ20-010] reports saved before the fix still show unit prices
   assert.match(view, /\$18\.50 per person per night × 14 = \$259/);
   assert.doesNotMatch(view, /\$19 per person per night/);
 });
+
+test('[REQ-20][TC-REQ20-011] no status codes or old names on any customer page', async (t) => {
+  const BAD = /UNVERIFIED|ESTIMATED|ADVERTISED|VERIFIED_LIVE|\bUnverified\b|\bTIA\b|Travel Intelligence|cost unknown|known main price/g;
+  const found = {};
+  const { url, page } = await planPage(`${TEST51} We like Norwegian.`);
+  const visible = (h) => decode(h.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' '));
+  const pages = { [`${url}`]: page };
+  for (const p of ['/', '/?tab=discover', '/?tab=camping', '/?tab=mexico', '/?tab=cruise', '/?tab=getaways', '/?filter=camping']) pages[p] = await (await fetch(`${base}${p}`)).text();
+  for (const [p, h] of Object.entries(pages)) {
+    const m = [...new Set(visible(h).match(BAD) || [])];
+    if (m.length) found[p] = m;
+  }
+  recordActual(t, { pagesChecked: Object.keys(pages).length, found });
+  assert.deepEqual(found, {}, 'customer pages use plain words only');
+});

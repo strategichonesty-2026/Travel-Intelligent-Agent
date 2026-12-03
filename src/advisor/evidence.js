@@ -93,4 +93,17 @@ function weakestStatus(statuses) {
   return statuses.reduce((a, b) => (STATUS_RANK[b] < STATUS_RANK[a] ? b : a));
 }
 
-module.exports = { STATUS, STATUS_LABEL, STATUS_RANK, BASES, assess, reconcile, weakestStatus, ageDays };
+/**
+ * Plain words for any status code or "Unverified - reason" text shown to customers (Test 5.1).
+ * Data keeps its codes; only what is displayed changes.
+ */
+const PLAIN = { VERIFIED_LIVE: 'Live price', VERIFIED: 'Live price', ADVERTISED: 'Advertised price', ESTIMATED: 'Our estimate', UNVERIFIED: 'Price not confirmed', UNAVAILABLE: 'Not available' };
+function plainLabel(text) {
+  if (text == null || text === '') return text;
+  const t = String(text);
+  if (PLAIN[t]) return PLAIN[t];
+  if (t === 'Unverified') return 'Not confirmed yet';
+  return t.replace(/^Unverified\s*[—-]\s*/, 'Not confirmed yet: ');
+}
+
+module.exports = { plainLabel, STATUS, STATUS_LABEL, STATUS_RANK, BASES, assess, reconcile, weakestStatus, ageDays };
