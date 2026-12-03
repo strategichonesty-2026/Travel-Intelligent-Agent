@@ -9,6 +9,7 @@ app.listen(port, () => {
   console.log(`travel-intelligence-agent listening on port ${port}`);
   scheduleAcceptanceRun();
   schedulePagePhotos();
+  scheduleDataCare();
 });
 
 /**
@@ -44,4 +45,25 @@ function schedulePagePhotos() {
       .then((r) => console.log(`[photos] page photos: ${r.found} found, ${r.none} none, ${r.error} errors, ${r.fromCache} from cache (of ${r.subjects})`))
       .catch((err) => console.error('[photos] page photo warmup failed:', err.message));
   }, 15000).unref();
+}
+
+/**
+ * Pre-launch Phase B (2026-12): once a few minutes after start and then daily, delete data past
+ * its retention period (search text 90 days, unsaved guest trips 180 days) and write a checked
+ * backup copy of the advisor data file (newest 7 kept). Free, no new service. Set DATA_CARE=off to
+ * turn it off.
+ */
+function scheduleDataCare() {
+  if (process.env.DATA_CARE === 'off' || process.env.NODE_ENV === 'test') return;
+  const run = () => {
+    try {
+      const r = require('./advisor/dataRights').applyRetention();
+      const b = require('./advisor/backup').snapshot();
+      console.log(`[data] retention removed ${r.searches} searches, ${r.guestTrips} old guest trips, ${r.sessions} expired sessions; backup ${b.ok ? b.name : `skipped (${b.error})`}`);
+    } catch (err) {
+      console.error('[data] daily data care failed:', err.message);
+    }
+  };
+  setTimeout(run, 5 * 60000).unref();
+  require('timers').setInterval(run, 24 * 3600000).unref();
 }

@@ -1,7 +1,7 @@
 {
   "name": "travel-intelligence-agent",
   "version": "0.1.0",
-  "description": "Autonomous Travel Intelligence Agent — seasonal-aware trip discovery, campground research/qualification, and booking-link surfacing",
+  "description": "Autonomous Travel Intelligence Agent \u2014 seasonal-aware trip discovery, campground research/qualification, and booking-link surfacing",
   "main": "src/index.js",
   "type": "commonjs",
   "scripts": {
@@ -10,7 +10,9 @@
     "test": "node --test",
     "lint": "eslint .",
     "test:report": "node scripts/run-test-report.js",
-    "test-center:ingest": "node scripts/ingest-test-report.js"
+    "test-center:ingest": "node scripts/ingest-test-report.js",
+    "data:backups": "node scripts/restore-advisor-data.js --list",
+    "data:restore": "node scripts/restore-advisor-data.js"
   },
   "keywords": [],
   "author": "",

@@ -251,9 +251,10 @@ test('[REQ-17][TC-REQ17-008] export has the whole trip and never the owner key',
   const stranger = await client().req('GET', `${url}/export`);
   recordActual(t, { status: res.status, disposition: res.headers.get('content-disposition'), keys: Object.keys(body.trip), snapshots: body.trip.snapshots.length, strangerStatus: stranger.status });
   assert.equal(res.status, 200);
-  assert.match(res.headers.get('content-disposition'), /attachment; filename="tia-trip-/);
-  assert.equal(body.format, 'tia-trip-export');
-  assert.ok(body.trip.options.length >= 3);
+  // One export for the whole app (dataRights.exportTrip, merged with pre-launch Phase B).
+  assert.match(res.headers.get('content-disposition'), /attachment; filename="trip-/);
+  assert.equal(body.format, 'tia-trip-export/v1');
+  assert.ok(body.trip.report.options.length >= 3);
   assert.equal(body.trip.shortlist.length, 1);
   assert.equal(body.trip.snapshots.length, 2);
   assert.ok(!text.includes('ownerKey') && !text.includes('guest:'), 'no owner key');

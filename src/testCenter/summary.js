@@ -1,3 +1,4 @@
+const { buildReleaseGate } = require('./releaseGate');
 const { REQUIREMENT_STATUS: RS, RESULT_STATUS, REQUIREMENT_GROUP } = require('./statuses');
 
 /**
@@ -235,7 +236,7 @@ function buildSummary(store, { scope = 'all', env = process.env } = {}) {
   else if (sameCommit(runningCommit, latestRun.commit)) appliesTo = 'Latest results were produced from the commit that is currently deployed.';
   else appliesTo = `Latest results come from ${latestRun.branch ? `branch ${latestRun.branch}` : 'an unknown branch'}${latestRun.commit ? ` at ${latestRun.commit.slice(0, 7)}` : ''} (${latestRun.environment}), which is not confirmed to be the deployed version.`;
 
-  return {
+  const out = {
     generatedAt: new Date().toISOString(),
     scope: safeScope,
     counts,
@@ -251,6 +252,9 @@ function buildSummary(store, { scope = 'all', env = process.env } = {}) {
     latestRunId: allRuns.length ? allRuns[allRuns.length - 1].id : null,
     env: { onRailway: Boolean(env.RAILWAY_ENVIRONMENT || env.RAILWAY_ENVIRONMENT_NAME) },
   };
+  // One combined beta release gate across both workstreams (2026-12, Phase B).
+  out.releaseGate = buildReleaseGate(out);
+  return out;
 }
 
 module.exports = { buildSummary, requirementStatus, aggregateStatus, SCOPES };

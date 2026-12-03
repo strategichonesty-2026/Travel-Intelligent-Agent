@@ -41,6 +41,32 @@ function storePath() {
 
 let cache = null;
 let cachePath = null;
+let lastRecovery = null;
+
+/** Newest snapshot in DATA_DIR/backups that parses and has the main collections, or null. */
+function newestGoodSnapshot() {
+  const dir = path.join(dataDir(), 'backups');
+  let names = [];
+  try {
+    names = fs.readdirSync(dir).filter((n) => /^advisor-.*\.json$/.test(n)).sort().reverse();
+  } catch {
+    return null;
+  }
+  for (const name of names) {
+    try {
+      const doc = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      if (doc && doc.users && doc.trips) return { name, doc };
+    } catch {
+      // try the next one
+    }
+  }
+  return null;
+}
+
+/** What happened the last time an unreadable data file was found (for the admin page), or null. */
+function recoveryStatus() {
+  return lastRecovery;
+}
 
 function migrate(doc) {
   let current = doc;
@@ -73,9 +99,14 @@ function load() {
     try {
       doc = JSON.parse(raw);
     } catch {
-      // Never throw away a file we can't read: keep it aside and start a fresh store.
+      // Never throw away a file we can't read: keep it aside, then recover from the newest good
+      // daily snapshot (backup.js), or start a fresh store when there is none (2026-12, TC-BAK).
       fs.renameSync(file, `${file}.unreadable-${Date.now()}`);
-      doc = {};
+      const recovered = newestGoodSnapshot();
+      doc = recovered ? recovered.doc : {};
+      lastRecovery = { at: new Date().toISOString(), from: recovered ? recovered.name : null };
+      console.error(`[advisor store] data file was unreadable and was kept aside; ${recovered ? `recovered from backup ${recovered.name}` : 'no backup found, started empty'}`);
+      if (recovered) writeAtomic(file, JSON.stringify(doc));
     }
   }
   const result = migrate(doc);
@@ -125,4 +156,4 @@ function resetForTests() {
   }
 }
 
-module.exports = { load, save, update, read, newId, migrate, storePath, dataDir, resetForTests, dropCache, SCHEMA_VERSION, MIGRATIONS };
+module.exports = { recoveryStatus, load, save, update, read, newId, migrate, storePath, dataDir, resetForTests, dropCache, SCHEMA_VERSION, MIGRATIONS };
