@@ -252,3 +252,7 @@ table { border-collapse: collapse; width: 100%; }
 .cat-item .price { font-size: 1.2rem; }
 .warn-list li { color: #9a3b1c; }
 .cat-result { margin-bottom: 18px; }
+/* Phase 1: prices you were quoted */
+.quote-form { display: grid; gap: 10px; max-width: 520px; margin-top: 10px; }
+.quote-form input, .quote-form select { width: 100%; min-width: 0; }
+#quotes form.inline { display: inline; margin-left: 6px; }

@@ -204,7 +204,7 @@ async function handleMessage(trip, text, { fetchImpl = fetch } = {}) {
     }
     // "Cheaper" stays on until the budget is changed; any other change keeps the current mode.
     updated.priceSensitive = intent.kind === 'cheaper' ? true : intent.kind === 'budget' ? false : Boolean(trip.priceSensitive);
-    updated.report = assemble(profile, updated.research, { priceSensitive: updated.priceSensitive });
+    updated.report = assemble(profile, updated.research, { priceSensitive: updated.priceSensitive, quotes: updated.quotes || [] });
     const after = snapshot(updated.report);
     const moved = before && after && (before.optionId !== after.optionId || before.accommodation !== after.accommodation);
     reply = [

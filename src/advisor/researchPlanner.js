@@ -14,6 +14,10 @@ const store = require('./store');
 const imageService = require('./imageService');
 const climateService = require('./climateService');
 const flightsAdapter = require('../adapters/flights/flightsAdapter');
+const travelpayouts = require('../adapters/travelpayouts/travelpayoutsAdapter');
+const viator = require('../adapters/viator/viatorAdapter');
+const liteapi = require('../adapters/liteapi/liteapiAdapter');
+const registry = require('../adapters/registry');
 const { getCacheEntry, setCacheEntry } = require('../services/liveDataCache');
 const { tryConsumeBudget } = require('../services/callBudget');
 const usageMeter = require('./usageMeter');
@@ -173,7 +177,8 @@ async function searchFlight({ origin, destination, departDate, returnDate, adult
 
 /** Gathers evidence for one candidate. */
 async function researchOption(option, profile, { flightBudget, fetchImpl = fetch, destinationMatch = true }) {
-  const opt = withAdminEvidence(option);
+  // Always a deep copy: provider results are attached to it and the catalog must never change.
+  const opt = JSON.parse(JSON.stringify(withAdminEvidence(option)));
   const dates = fitDates(opt, profile);
   const subject = { type: opt.type, id: opt.id, name: opt.shortName, imageSpecs: opt.images };
   const point = catalog.CLIMATE_POINTS[opt.climateKey];
@@ -191,12 +196,39 @@ async function researchOption(option, profile, { flightBudget, fetchImpl = fetch
     flight = await searchFlight({ origin: profile.origin.airport, destination: opt.arrivalAirport, departDate, returnDate: dates.end, adults: (profile.travelers?.adults || 1) + (profile.travelers?.children || 0) });
   }
 
+  // Phase 1 free sources. Each is off until its key is set and never blocks the plan.
+  const providerChecks = [];
+  const currency = profile.budget?.currency || 'USD';
+  const party = { adults: profile.travelers?.adults || 1, children: profile.travelers?.children || 0 };
+  if (profile.origin?.airport && dates.start && flight.status !== 'LIVE' && travelpayouts.isConfigured()) {
+    const departDate = opt.type === 'cruise' ? addDays(dates.start, -1) : dates.start;
+    const tp = await travelpayouts.typicalFare({ origin: profile.origin.airport, destination: opt.arrivalAirport, departDate, returnDate: dates.end, currency, fetchImpl });
+    providerChecks.push({ provider: 'Aviasales via Travelpayouts', product: 'flights', status: tp.status, note: tp.note || null });
+    if (tp.observation) opt.extraFlightObservations = [...(opt.extraFlightObservations || []), tp.observation];
+  }
+  let activities = [];
+  if (opt.activityDestination && viator.isConfigured()) {
+    const v = await viator.searchActivities({ destination: opt.activityDestination, currency, fetchImpl });
+    providerChecks.push({ provider: 'Viator', product: 'activities', status: v.status, note: v.note || null });
+    activities = v.activities || [];
+    if (v.observation) opt.excursionObservations = [...(opt.excursionObservations || []), v.observation];
+  }
+  if (opt.hotelSearch && opt.type !== 'cruise' && dates.start && liteapi.isConfigured()) {
+    const h = await liteapi.hotelRate({ hotelSearch: opt.hotelSearch, checkin: dates.start, checkout: dates.end, adults: party.adults, children: party.children, currency, fetchImpl });
+    providerChecks.push({ provider: 'LiteAPI', product: 'hotels', status: h.status, note: h.note || null });
+    if (h.observation && opt.accommodationOptions[0]) {
+      opt.accommodationOptions[0].extraObservations = [...(opt.accommodationOptions[0].extraObservations || []), h.observation];
+    }
+  }
+
   return {
     option: opt,
     dates,
     images,
     climate,
     flight,
+    activities,
+    providerChecks,
     destinationMatch,
     advisories: (opt.advisoryKeys || []).map((k) => catalog.ADVISORIES[k]).filter(Boolean),
     documents: catalog.DOCUMENTS[opt.documentsKey] || null,
@@ -217,9 +249,14 @@ async function research(profile, { fetchImpl = fetch } = {}) {
     results,
     excluded,
     providers: {
-      flights: flightsAdapter.isConfigured() ? 'Duffel connected (only live-mode offers are shown as verified)' : 'Live flight search not connected — flight costs are planning estimates',
-      hotels: 'No hotel price API connected (partner approval needed) — resort prices are advertised or unverified',
-      cruises: 'No cruise inventory API connected (agency agreement needed) — fares are advertised or unverified',
+      flights: travelpayouts.isConfigured() || flightsAdapter.isConfigured()
+        ? `${registry.coverage('flights').filter((l) => !/: OFF$/.test(l)).join('; ')}. Only a live Duffel offer is shown as verified; Aviasales fares are recent advertised fares.`
+        : 'Live flight search not connected — flight costs are planning estimates',
+      hotels: liteapi.mode() === 'LIVE' ? 'LiteAPI connected (live room rates) plus advertised catalog prices'
+        : liteapi.mode() === 'SANDBOX' ? 'LiteAPI connected in sandbox (test) mode only, so no hotel price is live; resort prices are advertised or unverified'
+          : 'No hotel price API connected (partner approval needed) — resort prices are advertised or unverified',
+      cruises: 'No cruise inventory API connected (agency agreement needed) — fares are advertised or unverified, or a quote you entered',
+      activities: viator.isConfigured() ? 'Viator (top-rated tours, advertised "from" prices; book on viator.com)' : 'No activity provider connected — excursions use a planning allowance',
       images: 'Wikimedia Commons (free, attributed)' + (process.env.UNSPLASH_ACCESS_KEY ? ' + Unsplash' : '') + (process.env.PEXELS_API_KEY ? ' + Pexels' : ''),
       weather: 'Open-Meteo historical and marine archives (free)',
     },

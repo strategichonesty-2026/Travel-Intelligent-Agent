@@ -12,7 +12,8 @@ const usageMeter = require('../advisor/usageMeter');
 const aiClient = require('../advisor/aiClient');
 const store = require('../advisor/store');
 const { parseTravelRequest } = require('../advisor/intentParser');
-const { buildReport } = require('../advisor/planService');
+const { buildReport, assemble } = require('../advisor/planService');
+const quotes = require('../advisor/quotes');
 const { handleMessage } = require('../advisor/conversation');
 const { planFor, PLANS } = require('../data/subscriptionPlans');
 const catalog = require('../data/advisorCatalog');
@@ -253,6 +254,38 @@ pages.post('/trips/:id/save', requireSameOrigin, (req, res) => {
   trip.saved = true;
   accounts.saveTrip(trip);
   return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Trip saved.')}`);
+});
+
+// Quotes the customer enters (Phase 1): re-price the trip from stored research, no provider calls.
+pages.post('/trips/:id/quotes', requireSameOrigin, (req, res) => {
+  const trip = loadTripFor(req, res);
+  if (!trip) return;
+  const back = (msg) => res.redirect(303, `/advisor/trips/${trip.id}?tab=budget&flash=${encodeURIComponent(msg)}#quotes`);
+  if (!trip.research) return back('Quotes can be added to Advisor trip reports only.');
+  const existing = trip.quotes || [];
+  if (existing.length >= quotes.MAX_QUOTES_PER_TRIP) return back(`A trip can hold up to ${quotes.MAX_QUOTES_PER_TRIP} quotes. Remove one first.`);
+  const [optionId, target] = String(req.body?.target_pick || '').split('|');
+  const checked = quotes.validate({ ...req.body, optionId: req.body?.optionId || optionId, target: req.body?.target || target }, trip.research.results.map((r) => r.option));
+  if (!checked.ok) return back(`Quote not saved: ${checked.error}`);
+  trip.quotes = [...existing, checked.quote];
+  trip.report = assemble(trip.profile, trip.research, { priceSensitive: Boolean(trip.priceSensitive), quotes: trip.quotes });
+  trip.history = [...(trip.history || []), { at: new Date().toISOString(), kind: 'quote_added', message: `Added a quote from ${checked.quote.provider} for ${checked.quote.optionName}: ${checked.quote.targetLabel}.`, changes: [] }];
+  accounts.saveTrip(trip);
+  return back('Quote saved. Costs were recalculated with it.');
+});
+
+pages.post('/trips/:id/quotes/:index/delete', requireSameOrigin, (req, res) => {
+  const trip = loadTripFor(req, res);
+  if (!trip) return;
+  const i = Number(req.params.index);
+  const list = trip.quotes || [];
+  if (!Number.isInteger(i) || i < 0 || i >= list.length || !trip.research) return res.redirect(303, `/advisor/trips/${trip.id}?tab=budget#quotes`);
+  const [removed] = list.splice(i, 1);
+  trip.quotes = list;
+  trip.report = assemble(trip.profile, trip.research, { priceSensitive: Boolean(trip.priceSensitive), quotes: trip.quotes });
+  trip.history = [...(trip.history || []), { at: new Date().toISOString(), kind: 'quote_removed', message: `Removed the quote from ${removed.provider}.`, changes: [] }];
+  accounts.saveTrip(trip);
+  return res.redirect(303, `/advisor/trips/${trip.id}?tab=budget&flash=${encodeURIComponent('Quote removed. Costs were recalculated.')}#quotes`);
 });
 
 pages.post('/trips/:id/share', requireSameOrigin, (req, res) => {

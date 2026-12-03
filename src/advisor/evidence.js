@@ -4,7 +4,7 @@
  * Every price is a PriceObservation:
  *   { amount, currency, basis, status, provider, sourceUrl, observedAt, maxAgeDays,
  *     taxesIncluded, appliesTo, note, mandatory }
- * basis: per_person | per_room | total | per_person_per_night | per_room_per_night | per_ride | per_bag_one_way
+ * basis: per_person | per_room | total | per_person_per_night | per_room_per_night | per_ride | per_bag_one_way | per_day
  *
  * Statuses (never upgraded — an estimate can never become verified):
  *   VERIFIED_LIVE  current provider result for the requested dates, party and product
@@ -33,7 +33,7 @@ const STATUS_LABEL = {
 // Higher = more trustworthy. Used to compute the weakest link of a total.
 const STATUS_RANK = { VERIFIED_LIVE: 4, ADVERTISED: 3, ESTIMATED: 2, UNVERIFIED: 1, UNAVAILABLE: 0 };
 
-const BASES = ['per_person', 'per_room', 'total', 'per_person_per_night', 'per_room_per_night', 'per_ride', 'per_bag_one_way'];
+const BASES = ['per_person', 'per_room', 'total', 'per_person_per_night', 'per_room_per_night', 'per_ride', 'per_bag_one_way', 'per_day'];
 
 function ageDays(observedAt, now = Date.now()) {
   if (!observedAt) return null;
@@ -63,7 +63,7 @@ function assess(obs, { now = Date.now() } = {}) {
 /**
  * Several observations for the same item (e.g. two providers' fares). Returns the one to budget
  * with plus any discrepancy. Policy: prefer the most trustworthy fresh status; among equals, use
- * the HIGHER amount (conservative for budgeting) and report the spread.
+ * the customer's own quote, else the HIGHER amount (conservative for budgeting), and report the spread.
  */
 function reconcile(observations, { now = Date.now() } = {}) {
   const assessed = (observations || []).filter(Boolean).map((o) => assess(o, { now }));
@@ -71,12 +71,17 @@ function reconcile(observations, { now = Date.now() } = {}) {
   if (priced.length === 0) return { chosen: assessed[0] || null, discrepancy: null, all: assessed };
   const bestRank = Math.max(...priced.map((o) => STATUS_RANK[o.effectiveStatus]));
   const top = priced.filter((o) => STATUS_RANK[o.effectiveStatus] === bestRank);
-  const chosen = top.reduce((a, b) => (b.amount > a.amount ? b : a));
+  // A quote the customer got for their own trip is more specific than a general advertised price
+  // of the same status, so it is used (newest first). Otherwise the higher amount is used.
+  const quotes = top.filter((o) => o.customerQuote);
+  const chosen = quotes.length
+    ? quotes.reduce((a, b) => (String(b.observedAt) > String(a.observedAt) ? b : a))
+    : top.reduce((a, b) => (b.amount > a.amount ? b : a));
   const amounts = priced.map((o) => o.amount);
   const min = Math.min(...amounts);
   const max = Math.max(...amounts);
   const discrepancy = priced.length > 1 && max - min > 0.005
-    ? { min, max, providers: priced.map((o) => ({ provider: o.provider, amount: o.amount, status: o.effectiveStatus, sourceUrl: o.sourceUrl })), note: `Providers disagree: ${priced.map((o) => `${o.provider} ${o.currency} ${o.amount}`).join(' vs ')}. Budgeting with the higher figure.` }
+    ? { min, max, providers: priced.map((o) => ({ provider: o.provider, amount: o.amount, status: o.effectiveStatus, sourceUrl: o.sourceUrl })), note: `Providers disagree: ${priced.map((o) => `${o.provider} ${o.currency} ${o.amount}`).join(' vs ')}. ${chosen.customerQuote ? 'Using your quote.' : 'Budgeting with the higher figure.'}` }
     : null;
   return { chosen, discrepancy, all: assessed };
 }

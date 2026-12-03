@@ -8,6 +8,7 @@ const { research } = require('./researchPlanner');
 const { rank } = require('./ranking');
 const { buildItinerary, buildMap } = require('./itinerary');
 const { describeProfile, clarificationQuestions } = require('./tripProfile');
+const { applyQuotes, targetsFor } = require('./quotes');
 
 function collectSources(results) {
   const seen = new Map();
@@ -32,7 +33,9 @@ function collectSources(results) {
 }
 
 /** Ranks + derives everything that depends on the profile but not on provider calls. */
-function assemble(profile, researchResult, { priceSensitive = false } = {}) {
+function assemble(profile, rawResearch, { priceSensitive = false, quotes = [] } = {}) {
+  // Quotes the customer entered are applied to a copy; the stored research is never changed.
+  const researchResult = applyQuotes(rawResearch, quotes);
   const ranking = rank(researchResult.results, profile, { priceSensitive });
   const options = researchResult.results.map((r) => {
     const scored = ranking.ranked.find((x) => x.optionId === r.option.id);
@@ -51,6 +54,9 @@ function assemble(profile, researchResult, { priceSensitive = false } = {}) {
       images: r.images,
       climate: r.climate,
       flight: { status: r.flight.status, note: r.flight.note, observation: r.flight.observation },
+      activities: r.activities || [],
+      providerChecks: r.providerChecks || [],
+      quoteTargets: targetsFor(r.option),
       advisories: r.advisories,
       documents: r.documents,
       highlights: r.option.highlights,
@@ -83,6 +89,7 @@ function assemble(profile, researchResult, { priceSensitive = false } = {}) {
     factorLabels: ranking.factorLabels,
     rankingPolicy: ranking.rankingPolicy,
     sources: collectSources(researchResult.results),
+    quotes: quotes.map((q, i) => ({ ...q, index: i })),
     generatedAt: new Date().toISOString(),
   };
 }

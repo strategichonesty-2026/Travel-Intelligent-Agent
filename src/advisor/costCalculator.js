@@ -35,6 +35,7 @@ function multiplier(basis, ctx) {
     case 'per_room_per_night': return rooms(ctx.party) * ctx.nights;
     case 'per_ride': return ctx.rides;
     case 'per_bag_one_way': return ctx.bags * 2;
+    case 'per_day': return ctx.nights;
     default: return null;
   }
 }
@@ -91,7 +92,8 @@ function calculateTripCost({ option, accommodationId, profile, flightObservation
 
   // Flights
   const flightRef = FLIGHT_REFERENCES[`${profile.origin?.airport || 'MSP'}-${option.flightRoute}`];
-  const flightObs = [flightObservation, flightRef].filter(Boolean);
+  // Extra flight evidence: recent advertised fares (Travelpayouts) and quotes the customer entered.
+  const flightObs = [flightObservation, ...(option.extraFlightObservations || []), flightRef].filter(Boolean);
   lines.push(lineFrom({
     key: 'flights', label: `Round-trip flights ${profile.origin?.airport || '?'} ⇄ ${option.flightRoute}`, group: 'Transport', ctx,
     observations: flightObs.length ? (flightObservation && flightObservation.status === STATUS.VERIFIED_LIVE ? [flightObservation] : flightObs) : [{ amount: null, status: STATUS.UNVERIFIED, provider: 'No flight data', note: `No flight price available for ${profile.origin?.airport || 'your airport'} to ${option.flightRoute}.` }],
@@ -153,11 +155,23 @@ function calculateTripCost({ option, accommodationId, profile, flightObservation
 
   // Optional items
   const optionalLines = [];
-  optionalLines.push(lineFrom({ key: 'excursions', label: 'One excursion each', group: 'Optional', ctx, observations: [allowance('excursion_per_person')], optional: true, mandatory: false }));
+  // An advertised tour price (Viator) or a quote outranks the planning allowance in reconcile().
+  optionalLines.push(lineFrom({ key: 'excursions', label: 'One excursion each', group: 'Optional', ctx, observations: [allowance('excursion_per_person'), ...(option.excursionObservations || [])], optional: true, mandatory: false }));
+  optionalLines.push(lineFrom({ key: 'seats', label: 'Choosing seats on the flights', group: 'Optional', ctx, observations: [allowance('seat_selection_per_person')], optional: true, mandatory: false }));
+  if (isCruise) {
+    optionalLines.push(lineFrom({ key: 'wifi', label: 'Wi-Fi on the ship', group: 'Optional', ctx, observations: [allowance('cruise_wifi_per_person_per_day')], optional: true, mandatory: false, included: includes('wi-fi') || includes('wifi') }));
+    optionalLines.push(lineFrom({ key: 'drinks', label: 'Drinks not included in the fare', group: 'Optional', ctx, observations: [allowance('cruise_drinks_per_person_per_day')], optional: true, mandatory: false, included: includes('drinks package') }));
+  }
+  if (option.type === 'beach_hotel') {
+    optionalLines.push(lineFrom({ key: 'rental_car', label: 'Rental car', group: 'Optional', ctx, observations: [allowance('rental_car_per_day')], optional: true, mandatory: false, quantityNote: `${nights} days` }));
+    optionalLines.push(lineFrom({ key: 'car_fuel', label: 'Fuel and parking for the rental car', group: 'Optional', ctx, observations: [allowance('car_fuel_and_parking_per_day')], optional: true, mandatory: false, quantityNote: `${nights} days` }));
+  }
   const insuranceAmount = round2((knownSubtotal) * PLANNING_ALLOWANCES.travel_insurance_rate.rate);
   optionalLines.push({ key: 'insurance', label: 'Travel insurance', group: 'Optional', optional: true, mandatory: false, status: STATUS.ESTIMATED, total: insuranceAmount, note: PLANNING_ALLOWANCES.travel_insurance_rate.note });
 
-  const selected = optionalLines.filter((l) => (l.key === 'insurance' && selections.insurance) || (l.key === 'excursions' && selections.excursions));
+  // selections: { insurance, excursions, seats, wifi, drinks, rental_car } (car fuel follows the car).
+  const isSelected = (l) => Boolean(selections[l.key] || (l.key === 'car_fuel' && selections.rental_car));
+  const selected = optionalLines.filter(isSelected);
   const counted = [...lines, ...selected];
   const total = round2(counted.reduce((s, l) => s + (l.total || 0), 0));
   const missing = counted.filter((l) => l.mandatory && l.total == null);
@@ -167,6 +181,23 @@ function calculateTripCost({ option, accommodationId, profile, flightObservation
   // Without the main price (fare/room or flights) a "remaining budget" figure would mislead.
   const coreMissing = missing.some((l) => l.key === 'accommodation' || l.key === 'flights');
   const remaining = budgetTotal == null || coreMissing ? null : round2(budgetTotal - total);
+
+  // Potential total range: the low end is the total above; the high end adds every optional extra
+  // not chosen yet. Unpriced essentials make the high end unknown, never a guessed number.
+  const unselected = optionalLines.filter((l) => !isSelected(l));
+  const optionalExtra = round2(unselected.reduce((s, l) => s + (l.total || 0), 0));
+  const range = {
+    low: total,
+    high: missing.length ? null : round2(total + optionalExtra),
+    optionalExtra,
+    note: missing.length
+      ? `At least ${total} ${currency}. The top of the range is unknown until these have a price: ${missing.map((l) => l.label).join(', ')}.`
+      : `From ${total} ${currency} (as planned) to ${round2(total + optionalExtra)} ${currency} if you add every optional extra.`,
+  };
+  const notIncluded = [
+    ...missing.map((l) => ({ key: l.key, label: l.label, reason: 'No price found yet' })),
+    ...unselected.map((l) => ({ key: l.key, label: l.label, reason: 'Optional, not added' })),
+  ];
 
   const byStatus = {};
   for (const l of counted) {
@@ -186,6 +217,8 @@ function calculateTripCost({ option, accommodationId, profile, flightObservation
     total,
     perPerson: round2(total / Math.max(1, people)),
     complete: missing.length === 0,
+    range,
+    notIncluded,
     coreMissing,
     missing: missing.map((l) => ({ key: l.key, label: l.label, note: l.note })),
     status: statusOfTotal,

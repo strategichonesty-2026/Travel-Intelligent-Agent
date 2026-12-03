@@ -71,6 +71,12 @@ const PLANNING_ALLOWANCES = {
   spending_per_person_per_day: { amount: 25, basis: 'per_person_per_night', note: 'Spending money for snacks, souvenirs and extras (app planning figure).' },
   excursion_per_person: { amount: 90, basis: 'per_person', note: 'One optional excursion per person (app planning figure; prices vary widely).' },
   travel_insurance_rate: { rate: 0.06, note: 'Optional travel insurance, planned at about 6% of trip cost (typical comprehensive policies run roughly 4–10%; not a quote).' },
+  // Optional extras added in Phase 1 (2026-12-03). Planning figures, never quotes.
+  seat_selection_per_person: { amount: 50, basis: 'per_person', note: 'Choosing seats on basic fares, both ways (app planning figure; often $15–40 per flight). Free seats are assigned at check-in.' },
+  cruise_wifi_per_person_per_day: { amount: 20, basis: 'per_person_per_night', note: 'Cruise ship internet, one device per person (app planning figure; lines sell daily or voyage packages).' },
+  cruise_drinks_per_person_per_day: { amount: 30, basis: 'per_person_per_night', note: 'Drinks not included in the cruise fare, such as soda, coffee drinks, beer or cocktails (app planning figure; drink packages cost more).' },
+  rental_car_per_day: { amount: 55, basis: 'per_day', note: 'Compact rental car per day including typical taxes (app planning figure, not a quote).' },
+  car_fuel_and_parking_per_day: { amount: 25, basis: 'per_day', note: 'Fuel and hotel or beach parking per day (app planning figure; Miami Beach parking can be higher).' },
   contingency_rate: { rate: 0.08, note: 'Contingency buffer of 8% of the known trip cost for price changes and surprises.' },
 };
 
@@ -106,6 +112,7 @@ const BAG_FEES = {
 const OPTIONS = [
   {
     id: 'msc-seaside-bahamas-3n',
+    activityDestination: 'Nassau',
     type: 'cruise',
     name: 'MSC Seaside — 3-night Bahamas cruise from Miami',
     shortName: 'MSC Seaside Bahamas',
@@ -169,6 +176,7 @@ const OPTIONS = [
   },
   {
     id: 'carnival-breeze-galveston-5n',
+    activityDestination: 'Cozumel',
     type: 'cruise',
     name: 'Carnival Breeze — 5-night Western Caribbean cruise from Galveston',
     shortName: 'Carnival Breeze Western Caribbean',
@@ -218,6 +226,7 @@ const OPTIONS = [
   },
   {
     id: 'independence-western-caribbean-7n',
+    activityDestination: 'Cozumel',
     type: 'cruise',
     name: 'Independence of the Seas — 7-night Western Caribbean cruise from Miami',
     shortName: 'Independence of the Seas Western Caribbean',
@@ -282,6 +291,8 @@ const OPTIONS = [
   },
   {
     id: 'riu-cancun-ai',
+    activityDestination: 'Cancun',
+    hotelSearch: { name: 'Riu Cancun', city: 'Cancun', countryCode: 'MX' },
     type: 'all_inclusive_resort',
     name: 'Hotel Riu Cancún — adults-only all-inclusive, Hotel Zone',
     shortName: 'Hotel Riu Cancún',
@@ -330,6 +341,8 @@ const OPTIONS = [
   },
   {
     id: 'riu-palace-las-americas-ai',
+    activityDestination: 'Cancun',
+    hotelSearch: { name: 'Riu Palace Las Americas', city: 'Cancun', countryCode: 'MX' },
     type: 'all_inclusive_resort',
     name: 'Hotel Riu Palace Las Americas — adults-only all-inclusive, Cancún',
     shortName: 'Riu Palace Las Americas',
@@ -369,6 +382,8 @@ const OPTIONS = [
   },
   {
     id: 'miami-beach-flight-hotel',
+    activityDestination: 'Miami',
+    hotelSearch: { name: null, city: 'Miami Beach', countryCode: 'US' },
     type: 'beach_hotel',
     name: 'Miami Beach — flight + beach hotel (your choice of hotel)',
     shortName: 'Miami Beach hotel stay',
