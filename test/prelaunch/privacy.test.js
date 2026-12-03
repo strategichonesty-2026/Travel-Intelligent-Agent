@@ -57,7 +57,7 @@ test('[REQ-47][TC-PRI-002] The request box asks customers to leave out personal 
 });
 
 test('[REQ-47][TC-PRI-003] Export my trip gives the owner a complete JSON copy', async (t) => {
-  recordCase(t, { input: 'Plan a trip, then GET /advisor/trips/:id/export as the same visitor', expected: 'JSON download (attachment, no-store) with the request, profile and report; no internal owner key or raw provider data', mode: MOCKED });
+  recordCase(t, { input: 'Plan a trip, then GET /advisor/trips/:id/export as the same visitor', expected: 'JSON download (attachment, no-store) with the request, profile, report and any My Trips fields (quotes, shortlist, decisions, snapshots); no internal owner key or raw provider data', mode: MOCKED });
   const v = visitor(srv.base);
   const trip = await planTrip(v);
   const r = await v.req('GET', `/advisor/trips/${trip.id}/export`);
@@ -73,6 +73,11 @@ test('[REQ-47][TC-PRI-003] Export my trip gives the owner a complete JSON copy',
   assert.ok(!r.text.includes('ownerKey'));
   assert.ok(!('research' in r.json.trip));
   assert.ok(page.text.includes(`/advisor/trips/${trip.id}/export`), 'owner sees the export button');
+  // My Trips fields (phase 2) travel with the export when a trip has them; internal fields never do.
+  const extra = { quotes: [{ note: 'TEST DATA quote' }], shortlist: ['a'], rejected: [{ id: 'b', reason: 'TEST DATA' }], chosenOptionId: 'a', stage: 'deciding', decisions: [], snapshots: [{ at: 'TEST DATA' }], proposals: [] };
+  const full = dataRights.exportTrip({ ...store.read((d) => d.trips[trip.id]), ...extra });
+  for (const [k, v] of Object.entries(extra)) assert.deepEqual(full.trip[k], v, k);
+  assert.ok(!('ownerKey' in full.trip) && !('ai' in full.trip));
 });
 
 test('[REQ-47][TC-PRI-004] Nobody else can export or see the controls for my trip', async (t) => {

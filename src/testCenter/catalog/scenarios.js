@@ -188,7 +188,7 @@ const USABILITY = [
 const PRIVACY = [
   s('TC-PRI-001', 'Privacy page is public and linked from every page', 'GET /privacy, the home page and the deal desk page as a new visitor', '/privacy leads to a 200 page that explains what is stored and how long; every page footer links to it', null),
   s('TC-PRI-002', 'The request box asks customers to leave out personal details', 'GET / and /advisor', 'A note under the request box says not to include names, phone numbers, booking numbers or health details', null),
-  s('TC-PRI-003', 'Export my trip gives the owner a complete JSON copy', 'Plan a trip, then GET /advisor/trips/:id/export as the same visitor', 'JSON download (attachment, no-store) with the request, profile and report; no internal owner key or raw provider data', null),
+  s('TC-PRI-003', 'Export my trip gives the owner a complete JSON copy', 'Plan a trip, then GET /advisor/trips/:id/export as the same visitor', 'JSON download (attachment, no-store) with the request, profile, report and any My Trips fields (quotes, shortlist, decisions, snapshots); no internal owner key or raw provider data', null),
   s('TC-PRI-004', 'Nobody else can export or see the controls for my trip', 'Visitor B and signed-in customer C try to export visitor A\'s trip', '404 for both; the shared page has no export or delete controls', null),
   s('TC-PRI-005', 'Download my data includes everything and no password', 'Sign up, plan a trip, share it, send feedback, then GET /advisor/account/data', 'JSON with account, trips, search history, share links and feedback; no password, salt or session token hash', null),
   s('TC-PRI-006', 'Download my data needs a signed-in account', 'GET /advisor/account/data as a guest', 'Redirect to sign in; no data', null),

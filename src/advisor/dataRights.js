@@ -20,6 +20,8 @@ const SEARCH_RETENTION_DAYS = 90;
 const GUEST_TRIP_RETENTION_DAYS = 180;
 const DAY_MS = 86400000;
 
+const MY_TRIP_FIELDS = ['quotes', 'proposals', 'shortlist', 'rejected', 'chosenOptionId', 'stage', 'decisions', 'snapshots'];
+
 function clone(v) {
   return JSON.parse(JSON.stringify(v));
 }
@@ -42,6 +44,9 @@ function exportTrip(trip) {
       profile: t.profile || null,
       report: t.report || null,
       conversation: t.history || [],
+      // My Trips fields (vacation assistant phase 2), copied when present. They are the owner's
+      // own notes and choices, so they belong in the owner's export.
+      ...Object.fromEntries(MY_TRIP_FIELDS.filter((k) => t[k] !== undefined).map((k) => [k, t[k]])),
     },
   };
 }
@@ -163,5 +168,5 @@ function analyticsAllowed(req, cookies = {}) {
 
 module.exports = {
   SEARCH_RETENTION_DAYS, GUEST_TRIP_RETENTION_DAYS, CHOICE_COOKIE,
-  isOwner, exportTrip, exportAccount, deleteTrip, deleteAccount, applyRetention, analyticsAllowed,
+  MY_TRIP_FIELDS, isOwner, exportTrip, exportAccount, deleteTrip, deleteAccount, applyRetention, analyticsAllowed,
 };
