@@ -9,6 +9,7 @@ const { STATUS_LABEL } = require('../advisor/evidence');
 
 const DASHBOARD_TABS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'mytrip', label: 'My Trip' },
   { id: 'compare', label: 'Compare Trips' },
   { id: 'flights', label: 'Flights' },
   { id: 'stays', label: 'Hotels & Cruises' },
@@ -17,6 +18,7 @@ const DASHBOARD_TABS = [
   { id: 'quotes', label: 'Advisor Quotes' },
   { id: 'food', label: 'Food & Experiences' },
   { id: 'sources', label: 'Research & Sources' },
+  { id: 'history', label: 'History' },
 ];
 
 const EXAMPLES = [
@@ -198,10 +200,12 @@ function optionCard(o, report, { featured = false } = {}) {
 </article>`;
 }
 
-function compareTable(report) {
-  const opts = report.options;
+function compareTable(report, { trip = null, picks = [] } = {}) {
+  const ws = require('./tripWorkspaceViews');
+  const chosen = report.options.filter((o) => picks.includes(o.id));
+  const opts = chosen.length >= 2 ? chosen : report.options;
   const row = (label, fn) => `<tr><th scope="row">${esc(label)}</th>${opts.map((o) => `<td>${fn(o)}</td>`).join('')}</tr>`;
-  return `<div class="table-wrap"><table class="compare">
+  return `${report.options.length > 2 ? ws.pickForm(report, chosen.length >= 2 ? picks : []) : ''}<div class="table-wrap"><table class="compare">
 <thead><tr><th></th>${opts.map((o) => `<th scope="col">${o.images?.images?.[0] ? `<img class="thumb" src="${esc(o.images.images[0].url)}" alt="" loading="lazy">` : ''}${esc(o.shortName)}${o.badges.length ? `<br><span class="pill">${esc(o.badges[0])}</span>` : ''}</th>`).join('')}</tr></thead>
 <tbody>
 ${row('Match score', (o) => `<strong>${esc(o.score)}</strong>/100`)}
@@ -214,6 +218,7 @@ ${row('Room / cabin', (o) => esc(o.accommodation.find((a) => a.id === o.recommen
 ${row('Weather (typical)', (o) => (o.climate?.available ? `${esc(o.climate.avgHighF)}°F high${o.climate.seaTempF ? ` · sea ${esc(o.climate.seaTempF)}°F` : ''}` : '<span class="muted">not loaded</span>'))}
 ${row('Food match', (o) => (o.foodMatch?.hits?.length ? esc(o.foodMatch.hits.join(', ')) : '<span class="muted">no evidence</span>'))}
 ${row('Documents', (o) => esc(o.documents?.text?.split('.')[0] || '—'))}
+${ws.compareRows(report, opts, trip)}
 ${['budget', 'weather', 'accommodation', 'tripType', 'food', 'experience', 'convenience', 'priceConfidence'].map((k) => row(report.factorLabels[k], (o) => `<span class="meter"><span style="width:${Math.round(o.factors[k] * 100)}%"></span></span>`)).join('')}
 </tbody></table></div>`;
 }
@@ -507,7 +512,8 @@ function chatPanel(trip, { readOnly }) {
 </aside>`;
 }
 
-function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUrl = null, flash = null, proposalView = null }) {
+function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUrl = null, flash = null, proposalView = null, picks = [], history = null, lastDiff = null }) {
+  const ws = require('./tripWorkspaceViews');
   const report = trip.report;
   const rec = report.options.find((o) => o.id === report.recommendation?.optionId) || report.options[0];
   const others = report.options.filter((o) => o !== rec);
@@ -519,7 +525,9 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
       ${rec ? optionCard(rec, report, { featured: true }) : (cats.length ? '' : '<p>No options found for this request.</p>')}
       ${others.length ? `<h2 class="section-title">Other options</h2><div class="card-grid">${others.map((o) => optionCard(o, report)).join('')}</div>` : ''}
       ${cats.length ? `${hasOptions ? '<h2 class="section-title">Other kinds of trips</h2>' : ''}${categoryOverview(report)}` : ''}`,
-    compare: hasOptions ? compareTable(report) : '',
+    // My Trip and History are the owner's workspace (Phase 2): never on a share link.
+    mytrip: hasOptions && !readOnly && trip.research ? ws.myTripPanel(trip, { lastDiff }) : '',
+    compare: hasOptions ? compareTable(report, { trip: readOnly ? null : trip, picks }) : '',
     flights: hasOptions ? flightsPanel(report) : '',
     stays: hasOptions ? staysPanel(report) : '',
     itinerary: `${hasOptions ? itineraryPanel(report) : ''}${categoryItinerary(report)}`,
@@ -528,6 +536,7 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
     quotes: hasOptions && !readOnly && trip.research ? advisorQuotesPanel(report, trip, proposalView) : '',
     food: `${hasOptions ? foodPanel(report) : ''}${categoryHighlights(report)}`,
     sources: `${hasOptions ? sourcesPanel(report) : ''}${categorySources(report)}`,
+    history: hasOptions && !readOnly && trip.research ? ws.historyPanel(trip, history || {}) : '',
   };
   // Only show the sections that have real content for this trip (prompt section 6).
   const tabs = DASHBOARD_TABS.filter((t) => t.id === 'overview' || String(panels[t.id]).trim());
@@ -639,6 +648,13 @@ function tripsPage({ user, trips, history }) {
       body: trips.length ? `<div class="trip-tiles">${trips.map(tripTile).join('')}</div>` : '<div class="ui-empty"><p>No trips yet. <a href="/">Plan one</a>.</p></div>',
     }),
   ];
+  const comparable = trips.filter((t) => t.comparable);
+  if (comparable.length >= 2) {
+    sections.push(shell.section({
+      id: 'compare-trips', iconName: 'heart', title: 'Compare saved trips', summary: 'Tick two or more trips to see them side by side', pill: String(comparable.length),
+      body: `<form method="get" action="/advisor/trips/compare" class="compare-pick stack">${comparable.map((t) => `<label class="check"><input type="checkbox" name="ids" value="${esc(t.id)}"> ${esc(t.title)}${t.stage ? ` <span class="muted small">(${esc(require('../advisor/tripWorkspace').STAGES[t.stage] || t.stage)})</span>` : ''}</label>`).join('')}<button type="submit" class="ui-btn ui-btn-primary">Compare</button></form>`,
+    }));
+  }
   if (history.length) {
     sections.push(shell.section({
       id: 'history', iconName: 'clock', title: 'Recent searches', summary: `${history.length} search${history.length === 1 ? '' : 'es'} · last on ${esc(history[0].at.slice(0, 10))}`, pill: String(history.length),
@@ -659,4 +675,4 @@ function errorPage({ status, message, user }) {
   return layout({ title: `Error ${status}`, body: `<main class="narrow"><h1>${esc(message)}</h1><p><a href="/">Back to the Advisor</a></p></main>`, user });
 }
 
-module.exports = { landingPage, dashboardPage, authPage, accountPage, adminPage, errorPage, tripsPage, layout, tripTile, esc, money, DASHBOARD_TABS, EXAMPLES, __test: { gallery, imageFigure } };
+module.exports = { landingPage, dashboardPage, authPage, accountPage, adminPage, errorPage, tripsPage, layout, tripTile, esc, money, statusBadge, safeHref, DASHBOARD_TABS, EXAMPLES, __test: { gallery, imageFigure } };

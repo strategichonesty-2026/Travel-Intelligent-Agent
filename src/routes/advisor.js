@@ -15,6 +15,8 @@ const { parseTravelRequest } = require('../advisor/intentParser');
 const { buildReport, assemble } = require('../advisor/planService');
 const quotes = require('../advisor/quotes');
 const proposals = require('../advisor/proposals');
+const workspace = require('../advisor/tripWorkspace');
+const workspaceViews = require('../views/tripWorkspaceViews');
 const { handleMessage } = require('../advisor/conversation');
 const { planFor, PLANS } = require('../data/subscriptionPlans');
 const catalog = require('../data/advisorCatalog');
@@ -154,7 +156,7 @@ function loadTripFor(req, res) {
     res.status(404).send(views.errorPage({ status: 404, message: 'Trip not found', user: req.user }));
     return null;
   }
-  return trip;
+  return workspace.ensure(trip);
 }
 
 function publicTrip(trip) {
@@ -225,10 +227,37 @@ pages.get('/trips', (req, res) => {
   res.send(views.tripsPage({ user: req.user, trips, history: accounts.searchHistory(req.ownerKey, 10) }));
 });
 
+// Compare several saved trips side by side (Phase 2). Only the viewer's own trips are used.
+pages.get('/trips/compare', (req, res) => {
+  const ids = [].concat(req.query.ids || []).map(String).slice(0, 6);
+  const trips = ids.map((id) => accounts.getTrip(id)).filter((t) => t && t.report?.options?.length && accounts.canView(t, { user: req.user, guestId: req.guestId }));
+  res.send(workspaceViews.tripsComparePage({ user: req.user, rows: workspace.compareTrips(trips), layout: views.layout }));
+});
+
+function queryList(v) {
+  return [].concat(v || []).map(String).slice(0, 12);
+}
+
+/** Snapshot comparison for the History tab (?a=&b=), or the latest change when none is picked. */
+function historyView(trip, query) {
+  const snaps = trip.snapshots || [];
+  const a = snaps.find((s) => s.id === String(query.a || ''));
+  const b = snaps.find((s) => s.id === String(query.b || ''));
+  if (a && b && a !== b) return { a: a.id, b: b.id, diff: workspace.diffSnapshots(a, b) };
+  return {};
+}
+
+function lastDiffOf(trip) {
+  const snaps = trip.snapshots || [];
+  if (snaps.length < 2) return null;
+  return workspace.diffSnapshots(snaps[snaps.length - 2], snaps[snaps.length - 1]);
+}
+
 pages.get('/trips/:id', (req, res) => {
   const trip = loadTripFor(req, res);
   if (!trip) return;
-  res.send(views.dashboardPage({ trip, user: req.user, proposalView: proposals.compare(trip), tab: String(req.query.tab || 'overview'), flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null, shareUrl: req.query.share ? `${req.protocol}://${req.get('host')}/advisor/s/${encodeURIComponent(String(req.query.share))}` : null }));
+  const tab = String(req.query.tab || 'overview');
+  res.send(views.dashboardPage({ trip, user: req.user, proposalView: proposals.compare(trip), tab, picks: queryList(req.query.pick), history: historyView(trip, req.query), lastDiff: req.query.changed ? lastDiffOf(trip) : null, flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null, shareUrl: req.query.share ? `${req.protocol}://${req.get('host')}/advisor/s/${encodeURIComponent(String(req.query.share))}` : null }));
 });
 
 pages.post('/trips/:id/messages', requireSameOrigin, async (req, res, next) => {
@@ -237,7 +266,10 @@ pages.post('/trips/:id/messages', requireSameOrigin, async (req, res, next) => {
     if (!trip) return;
     const message = String(req.body?.message || '').trim();
     if (!message) return res.redirect(303, `/advisor/trips/${trip.id}`);
+    // Keep the results before and after a chat change as snapshots (Phase 2 history).
+    if (trip.research) workspace.addSnapshot(trip, trip.snapshots.length ? 'Before change' : 'Original research');
     const { trip: updated } = await handleMessage(trip, message, { fetchImpl: providerFetch(req) });
+    if (updated.research) workspace.addSnapshot(workspace.ensure(updated), `Chat: ${message.slice(0, 80)}`);
     accounts.saveTrip(updated);
     return res.redirect(303, `/advisor/trips/${trip.id}?tab=${encodeURIComponent(String(req.query.tab || 'overview'))}#chat`);
   } catch (err) {
@@ -317,6 +349,76 @@ pages.post('/trips/:id/proposals/:index/delete', requireSameOrigin, (req, res) =
     accounts.saveTrip(trip);
   }
   return res.redirect(303, `/advisor/trips/${trip.id}?tab=quotes#proposals`);
+});
+
+/* ---------- My Trips workspace (Phase 2) ---------- */
+
+function workspaceBack(res, trip, tab, msg, extra = '') {
+  return res.redirect(303, `/advisor/trips/${trip.id}?tab=${tab}${extra}${msg ? `&flash=${encodeURIComponent(msg)}` : ''}#${tab === 'history' ? 'history' : 'mytrip'}`);
+}
+
+pages.post('/trips/:id/choice', requireSameOrigin, (req, res) => {
+  const trip = loadTripFor(req, res);
+  if (!trip) return;
+  const result = workspace.setChoice(trip, String(req.body?.optionId || ''), String(req.body?.choice || ''), req.body?.reason);
+  if (!result.ok) return workspaceBack(res, trip, 'mytrip', result.error);
+  accounts.saveTrip(trip);
+  return workspaceBack(res, trip, 'mytrip', 'Saved.');
+});
+
+pages.post('/trips/:id/stage', requireSameOrigin, (req, res) => {
+  const trip = loadTripFor(req, res);
+  if (!trip) return;
+  const result = workspace.setStage(trip, String(req.body?.stage || ''));
+  if (result.ok) accounts.saveTrip(trip);
+  return workspaceBack(res, trip, 'mytrip', result.ok ? 'Stage updated.' : result.error);
+});
+
+/** Research again or re-price, keeping snapshots. Searches count toward the monthly plan limit. */
+async function reworkAndSave(req, res, trip, { profile, changes, needsResearch, reason }) {
+  if (needsResearch) {
+    const usage = usageLine(req);
+    if (usage.remaining <= 0) return workspaceBack(res, trip, 'mytrip', `You have used all ${usage.plan.tripPlansPerMonth} searches for this month. Nothing was changed.`);
+    usageMeter.recordSearch(req.ownerKey);
+  }
+  const { trip: updated } = await workspace.rework(trip, { profile, changes, needsResearch, reason, fetchImpl: providerFetch(req) });
+  updated.history = [...(updated.history || []), { at: new Date().toISOString(), kind: needsResearch ? 'refresh' : 'reprice', message: reason, reply: changes.length ? `Changed ${changes.map((c) => c.field).join(', ')}.` : 'Searched again with the same trip details.', changes }];
+  accounts.saveTrip(updated);
+  return workspaceBack(res, updated, 'mytrip', `${reason} done. Earlier results were kept in History.`, '&changed=1');
+}
+
+pages.post('/trips/:id/edit', requireSameOrigin, async (req, res, next) => {
+  try {
+    const trip = loadTripFor(req, res);
+    if (!trip) return;
+    if (!trip.research) return workspaceBack(res, trip, 'overview', 'Only Advisor trip reports can be edited here.');
+    const edit = workspace.applyEdit(trip.profile, req.body);
+    if (!edit.ok) return workspaceBack(res, trip, 'mytrip', `Not changed: ${edit.error}`);
+    if (!edit.changes.length) return workspaceBack(res, trip, 'mytrip', 'Nothing was different, so nothing changed.');
+    return await reworkAndSave(req, res, trip, { profile: edit.profile, changes: edit.changes, needsResearch: edit.needsResearch, reason: 'Trip details changed' });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+pages.post('/trips/:id/refresh', requireSameOrigin, async (req, res, next) => {
+  try {
+    const trip = loadTripFor(req, res);
+    if (!trip) return;
+    if (!trip.research) return workspaceBack(res, trip, 'overview', 'Only Advisor trip reports can be refreshed.');
+    return await reworkAndSave(req, res, trip, { profile: trip.profile, changes: [], needsResearch: true, reason: 'Prices refreshed' });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+pages.get('/trips/:id/export', (req, res) => {
+  const trip = loadTripFor(req, res);
+  if (!trip) return;
+  const name = `tia-trip-${trip.id.slice(0, 8)}-${new Date().toISOString().slice(0, 10)}.json`;
+  res.set('Content-Disposition', `attachment; filename="${name}"`);
+  res.set('Cache-Control', 'no-store');
+  res.type('application/json').send(JSON.stringify(workspace.exportTrip(trip), null, 2));
 });
 
 pages.post('/trips/:id/share', requireSameOrigin, (req, res) => {
