@@ -1,4 +1,4 @@
-# Known limitations (engine frozen 2026-12-03)
+# Known limitations (engine frozen 2026-12-03; UI items added with the Stages 2–5 build)
 
 On 2026-12-03 the product owner (Gopu) accepted Test 6 as "good enough" and **froze the travel
 engine**: the recommendation, ranking and pricing logic (`src/advisor/`, `src/intelligence/`,
@@ -16,6 +16,11 @@ changed, unless a critical defect is found. A critical defect is reported to the
 | 5 | Royal Caribbean gratuity rate ($18.50 per person per night) dates from Nov 2024. | Gratuity estimate may be slightly off. | Accepted |
 | 6 | Live flight prices (Duffel) are on hold until pricing is approved. Flights are estimates. | Flight cost labelled ESTIMATED. | Accepted |
 | 7 | The advisor can rank an option with an unpriced hotel as the cheapest. | Price shown as incomplete, but ranking can mislead. | Accepted (engine frozen) |
+| 8 | The "Need a hand?" helper matches words to 25 written help topics. It is not AI, so unusual wording can get the "I'm not sure" answer. | Customer may need the Help page. | Accepted (no paid AI) |
+| 9 | Customer Insights counts saved trips only. Page-by-page analytics (where people leave, time on page) is not built. | Owner sees totals, not page paths. | Open (release item 4) |
+| 10 | Provider Monitoring shows status, calls and errors. Response times are not recorded. | No speed alerts. | Accepted |
+| 11 | Travel Companion shows the plan and provider links; it does not store booking confirmations or the customer's own notes (own tasks can be used for notes). Tasks can be ticked, added and removed, not renamed. | Customer keeps confirmations in the provider's email or app. | Accepted |
+| 12 | Browser checks ran in Chromium (desktop, tablet and phone sizes). Safari, Firefox, real phones and screen readers were not tested. | Small layout differences possible. | Not verified |
 
 ## Release requirements still open before inviting beta testers
 

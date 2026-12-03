@@ -166,7 +166,7 @@ test('[REQ-13] multi-category request becomes one Advisor report; a category sea
   assert.match(trip.text, /data-tab="itinerary"/);
   assert.doesNotMatch(trip.text, /data-tab="flights"/, 'sections without content are hidden');
   const list = await b.req('GET', '/advisor/trips');
-  assert.equal((list.text.match(/class="trip-tile"/g) || []).length, 2);
+  assert.equal((list.text.match(/data-trip-card=/g) || []).length, 2);
 });
 
 test('[REQ-13] Cruise tab shows the Advisor\'s researched cruises instead of an empty page', async () => {

@@ -19,6 +19,9 @@ const EVIDENCE_DIR = path.join(OUT_DIR, 'evidence');
 const RAW = path.join(OUT_DIR, 'report.raw.json');
 const FINAL = path.join(OUT_DIR, 'report.json');
 const MAX_FILE_BYTES = 600 * 1024;
+// The live Test Center accepts uploads up to 8 MB. Screenshots are sent until this budget is used;
+// the rest are listed by name and stay in the CI artifact, so nothing is hidden.
+const MAX_TOTAL_BASE64 = 6 * 1024 * 1024;
 
 fs.rmSync(OUT_DIR, { recursive: true, force: true });
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -54,19 +57,43 @@ report.evidence.push({ type: 'log', title: 'Test execution log (summary and fail
 if (report.run.ciRunUrl) report.evidence.push({ type: 'ci_run', title: 'GitHub Actions workflow run', url: report.run.ciRunUrl });
 
 // Evidence 2: files saved by tests (screenshots, scan outputs).
+const crypto = require('crypto');
+const seen = new Map();
+const notSent = [];
+let sentBytes = 0;
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.txt': 'text/plain', '.json': 'application/json' };
+// One file per test case first, then the rest, so every test case keeps some evidence.
+const byCase = new Map();
 for (const name of fs.readdirSync(EVIDENCE_DIR).sort()) {
+  const key = name.split('__')[0];
+  byCase.set(key, [...(byCase.get(key) || []), name]);
+}
+const ordered = [];
+for (let i = 0; ordered.length < [...byCase.values()].flat().length; i += 1) {
+  for (const list of byCase.values()) if (list[i]) ordered.push(list[i]);
+}
+for (const name of ordered) {
   const ext = path.extname(name).toLowerCase();
   const full = path.join(EVIDENCE_DIR, name);
   if (!TYPES[ext] || fs.statSync(full).size > MAX_FILE_BYTES) continue;
   const [caseId, label = name] = path.basename(name, ext).split('__');
+  const bytes = fs.readFileSync(full);
+  const hash = crypto.createHash('sha256').update(bytes).digest('hex');
+  const base64 = bytes.toString('base64');
+  if (seen.has(hash)) { notSent.push(`${name} (same image as ${seen.get(hash)})`); continue; }
+  if (sentBytes + base64.length > MAX_TOTAL_BASE64) { notSent.push(`${name} (upload size limit; in the CI artifact)`); continue; }
+  seen.set(hash, name);
+  sentBytes += base64.length;
   const type = ext === '.json' && /audit/i.test(label) ? 'security_scan' : (TYPES[ext].startsWith('image/') ? 'screenshot' : 'report');
   report.evidence.push({
     type,
     title: label.replace(/[-_]/g, ' '),
     testCaseId: /^TC-[A-Z0-9]+-\d{3}$/.test(caseId) ? caseId : undefined,
-    file: { contentType: TYPES[ext], base64: fs.readFileSync(full).toString('base64') },
+    file: { contentType: TYPES[ext], base64 },
   });
+}
+if (notSent.length) {
+  report.evidence.push({ type: 'log', title: `Evidence files not uploaded (${notSent.length})`, text: `These files are kept in the "test-center-report" CI artifact but not sent to the Test Center:\n${notSent.join('\n')}` });
 }
 
 fs.writeFileSync(FINAL, `${JSON.stringify(report, null, 2)}\n`);

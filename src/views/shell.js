@@ -256,7 +256,7 @@ function siteHeader(opts = {}) {
       </details>
       ${link('cruise', 'Cruise', hrefFor('cruise'), 'ship')}
       <p class="sh-side-label">You</p>
-      ${link('profile', 'Profile', hrefFor('profile'), 'user')}
+      ${admin ? link('profile', 'Profile', hrefFor('profile'), 'user') : ''}
       ${link('privacy', 'Privacy and your data', '/privacy', 'shield')}
       ${admin ? link('test-center', 'Quality & Test Center', '/test-center', 'clipboard', ' sh-admin', '<span class="sh-long">Quality &amp; </span>Test Center') : ''}
       <div class="sh-side-note"><strong>Your plans stay yours.</strong> Explore at your pace. No pressure to book.</div>`;
@@ -292,9 +292,28 @@ function siteHeader(opts = {}) {
       </div>
   </nav>
 </header>
+${desk ? '' : helpWidget()}
 <nav class="sh-bottom" aria-label="Quick menu">
   ${bottomItems.map((n) => `<a href="${esc(n.href)}"${cur(n.id)}>${icon(n.icon)}<span>${esc(n.label.replace('Travel Companion', 'Companion').replace('Customer Insights', 'Insights').replace('Improvement Backlog', 'Backlog'))}</span></a>`).join('')}
 </nav>`;
+}
+
+/**
+ * "Need a hand?" helper (customer pages only). Answers come from POST /api/help/ask (the site's own
+ * help text). Without JavaScript the button is a plain link to the /help page.
+ */
+function helpWidget() {
+  const { SUGGESTIONS } = require('../experience/helpKnowledge');
+  return `<a class="help-launch" href="/help" data-help-toggle aria-controls="help-panel" aria-expanded="false">${icon('sparkle')}<span>Need a hand?</span></a>
+<section class="help-panel" id="help-panel" aria-label="Website helper" hidden>
+  <div class="help-head"><div><b>Need a hand?</b><small>Ask me how this website works</small></div><button type="button" class="help-close" data-help-close aria-label="Close the helper">${icon('x')}</button></div>
+  <div class="help-body" data-help-log aria-live="polite">
+    <p class="help-intro">I can help you find your way around, explain a price label, or take you to the right place.</p>
+    <div class="help-suggestions">${SUGGESTIONS.map((q) => `<button type="button" data-help-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+    <p class="help-msg bot">Hi! What are you trying to do today?</p>
+  </div>
+  <form class="help-compose" data-help-form action="/help" method="get"><label for="help-input" class="sr-only">Your question</label><input id="help-input" name="q" maxlength="300" autocomplete="off" placeholder="Ask me anything about the website"><button type="submit">Send</button></form>
+</section>`;
 }
 
 /* ---------------- collapsible page sections ---------------- */
