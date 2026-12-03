@@ -15,9 +15,18 @@ const PLANS = {
 // Visitors without an account (personal use / trying it out).
 const ANONYMOUS_PLAN = { id: 'anonymous', name: 'Guest', priceMonthlyUsd: 0, tripPlansPerMonth: Number(process.env.GUEST_PLANS_PER_MONTH || 3), savedTrips: 0, aiFollowUps: false, active: true };
 
+/**
+ * Monthly trip-plan and saved-trip limits are PAUSED while the owner tests the site (Gopu,
+ * 2026-12-03). Provider weekly limits and the AI monthly cap still apply, so costs stay capped.
+ * Before launch, turn the limits back on by setting TRIP_LIMITS=on (or changing the default here).
+ */
+function limitsPaused() {
+  return String(process.env.TRIP_LIMITS || 'paused').toLowerCase() !== 'on';
+}
+
 function planFor(user) {
   if (!user) return ANONYMOUS_PLAN;
   return PLANS[user.plan] || PLANS.free;
 }
 
-module.exports = { PLANS, ANONYMOUS_PLAN, planFor };
+module.exports = { PLANS, ANONYMOUS_PLAN, planFor, limitsPaused };
