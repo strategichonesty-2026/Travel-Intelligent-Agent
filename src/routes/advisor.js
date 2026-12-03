@@ -28,6 +28,7 @@ const { getCategory } = require('../intelligence/categories');
 const profileService = require('../services/profileService');
 const dataRights = require('../advisor/dataRights');
 const backup = require('../advisor/backup');
+const beta = require('../experience/beta');
 
 const pages = express.Router();
 const api = express.Router();
@@ -50,6 +51,9 @@ function cookieAttrs(req, maxAgeSec) {
 function identify(req, res, next) {
   const cookies = parseCookies(req.headers.cookie);
   req.user = accounts.userForSession(cookies[accounts.SESSION_COOKIE]);
+  // Private beta: a revoked tester is treated as signed out (their sessions are also deleted).
+  if (req.user && beta.isRevoked(req.user.id)) req.user = null;
+  if (req.user) beta.touch(req.user.id);
   req.sessionToken = cookies[accounts.SESSION_COOKIE] || null;
   let guest = cookies[accounts.GUEST_COOKIE];
   if (!guest || !/^[A-Za-z0-9_-]{16,40}$/.test(guest)) {
@@ -115,6 +119,9 @@ async function planTrip(req, text, { adjustProfile = null, allowMissingDates = f
   // Acceptance test runs (Quality & Test Center) are not a customer: no usage limit, no
   // de-duplication, no search history, and the trip is marked as test data.
   const testRun = Boolean(req.isAcceptanceRun);
+  // Private beta (2026-12-03): only invited testers (and the owner) may plan; testers have a trip limit.
+  const access = betaAccess(req);
+  if (!access.ok) return { status: access.status, error: access.message, beta: access.reason };
 
   const dup = testRun ? null : accounts.recentDuplicate(req.ownerKey, request);
   if (dup && accounts.getTrip(dup.tripId)) return { status: 200, trip: accounts.getTrip(dup.tripId), duplicate: true };
@@ -150,8 +157,14 @@ async function planTrip(req, text, { adjustProfile = null, allowMissingDates = f
     test: testRun || undefined,
   };
   accounts.saveTrip(trip);
+  if (access.tester) beta.recordTripCreated(req.user.id);
   if (!testRun) accounts.recordSearchHistory(req.ownerKey, request, trip.id);
   return { status: 201, trip };
+}
+
+/** Private beta check for anything that creates a trip or runs new research. */
+function betaAccess(req) {
+  return beta.planningAccess({ user: req.user, isAdmin: isAdmin(req), isAcceptanceRun: Boolean(req.isAcceptanceRun) });
 }
 
 function loadTripFor(req, res) {
@@ -197,6 +210,8 @@ pages.post('/trips/from-category', requireSameOrigin, async (req, res, next) => 
     const request = String(req.body?.request || '').trim().slice(0, 2000);
     const category = String(req.body?.category || '');
     if (!getCategory(category) || request.length < 3) return res.status(400).send(views.errorPage({ status: 400, message: 'Nothing to save', user: req.user }));
+    const access = betaAccess(req);
+    if (!access.ok) return res.status(access.status).send(views.errorPage({ status: access.status, message: access.message, user: req.user }));
     const injected = req.app?.locals?.advisorFetch;
     const run = await engine.run(request, {
       categoryOverride: category, today: req.app?.locals?.advisorToday || new Date(), homeProfile: profileService.getProfile(),
@@ -219,8 +234,9 @@ pages.post('/trips/from-category', requireSameOrigin, async (req, res, next) => 
       test: req.isAcceptanceRun || undefined,
     };
     accounts.saveTrip(trip);
+    if (access.tester) beta.recordTripCreated(req.user.id);
     if (!req.isAcceptanceRun) accounts.recordSearchHistory(req.ownerKey, request, trip.id);
-    return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Added to My trips. Create a free account to keep it on any device.')}`);
+    return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent(req.user ? 'Added to My trips.' : 'Added to My trips. Create a free account to keep it on any device.')}`);
   } catch (err) {
     return next(err);
   }
@@ -231,6 +247,13 @@ pages.get('/trips', (req, res) => {
   // Card details for My Trips (Let's Go Somewhere): read from each trip as stored; nothing is re-priced.
   const details = Object.fromEntries(trips.slice(0, 30).map((t) => [t.id, require('../experience/tripCards').cardFor(accounts.getTrip(t.id))]));
   res.send(views.tripsPage({ user: req.user, trips, details, history: accounts.searchHistory(req.ownerKey, 10) }));
+});
+
+// "Talk to my Travel Advisor" from any page: opens the chat on the visitor's most recent trip.
+pages.get('/trips/latest', (req, res) => {
+  const latest = accounts.listTrips(req.ownerKey, { limit: 20 }).filter((t) => !t.test)[0];
+  if (!latest) return res.redirect(303, `/?advisor=1#plan`);
+  return res.redirect(303, `/advisor/trips/${encodeURIComponent(latest.id)}#chat`);
 });
 
 // Compare several saved trips side by side (Phase 2). Only the viewer's own trips are used.
@@ -286,13 +309,13 @@ pages.post('/trips/:id/messages', requireSameOrigin, async (req, res, next) => {
 pages.post('/trips/:id/save', requireSameOrigin, (req, res) => {
   const trip = loadTripFor(req, res);
   if (!trip) return;
-  if (!req.user) return res.redirect(303, '/advisor/signup?next=save');
+  if (!req.user) return res.redirect(303, beta.settings().inviteOnly ? '/advisor/signin?next=save' : '/advisor/signup?next=save');
   const plan = planFor(req.user);
   const savedCount = accounts.listTrips(req.ownerKey, { savedOnly: true, limit: 10000 }).length;
   if (!trip.saved && !limitsPaused() && savedCount >= plan.savedTrips) return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent(`Your plan allows ${plan.savedTrips} saved trips.`)}`);
   trip.saved = true;
   accounts.saveTrip(trip);
-  return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Trip saved.')}`);
+  return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Your trip is saved. Find it any time in My Trips.')}`);
 });
 
 // Quotes the customer enters (Phase 1): re-price the trip from stored research, no provider calls.
@@ -483,6 +506,24 @@ pages.post('/trips/:id/delete', requireSameOrigin, (req, res) => {
   return res.redirect(303, '/advisor/trips');
 });
 
+// "Reset my test data": deletes the person's own trips, tasks and search history; keeps the account.
+pages.post('/account/reset', requireSameOrigin, (req, res) => {
+  if (!req.user) return res.redirect(303, '/advisor/signin');
+  const back = (msg) => res.redirect(303, `/advisor/account?data=${encodeURIComponent(msg)}#your-data`);
+  if (req.body?.confirm !== 'yes') return back('Tick the box to confirm resetting your test data.');
+  const r = beta.resetTripData(req.user.id);
+  return back(`Your test data was reset: ${r.trips} trip${r.trips === 1 ? '' : 's'} and their tasks deleted. Your account and invitation stay.`);
+});
+
+// General feedback about the beta (not tied to one trip).
+pages.post('/account/feedback', requireSameOrigin, (req, res) => {
+  if (!req.user) return res.redirect(303, '/advisor/signin');
+  const message = String(req.body?.message || '').trim();
+  if (!message && !req.body?.rating) return res.redirect(303, `/advisor/account?data=${encodeURIComponent('Please write a few words or pick a rating.')}#beta`);
+  accounts.addFeedback({ userId: req.user.id, tripId: null, rating: req.body?.rating, message });
+  return res.redirect(303, `/advisor/account?data=${encodeURIComponent('Thank you. Your feedback was sent to the site owner.')}#beta`);
+});
+
 pages.get('/account/data', (req, res) => {
   if (!req.user) return res.redirect(303, '/advisor/signin');
   sendJsonDownload(res, 'my-travel-advisor-data.json', dataRights.exportAccount(req.user.id));
@@ -495,6 +536,7 @@ pages.post('/account/delete', requireSameOrigin, (req, res) => {
   const check = accounts.authenticate({ email: req.user.email, password: req.body?.password });
   if (!check.ok) return back('Password is incorrect. Your account was not deleted.');
   dataRights.deleteAccount(req.user.id);
+  beta.forgetTester(req.user.id);
   res.append('Set-Cookie', `${accounts.SESSION_COOKIE}=; ${cookieAttrs(req, 0)}`);
   return res.redirect(303, `/advisor/privacy?flash=${encodeURIComponent('Your account and all its data were deleted.')}`);
 });
@@ -535,7 +577,8 @@ pages.get('/s/:token', (req, res) => {
 
 /* ---------- accounts ---------- */
 
-pages.get('/signup', (req, res) => res.send(views.authPage({ mode: 'signup', user: req.user })));
+const BETA_SIGNUP = "Let's Go Somewhere is in a private beta. Please use the invitation link you were sent to create your account.";
+pages.get('/signup', (req, res) => res.send(views.authPage({ mode: 'signup', user: req.user, notice: beta.settings().inviteOnly ? BETA_SIGNUP : null })));
 pages.get('/signin', (req, res) => res.send(views.authPage({ mode: 'signin', user: req.user })));
 
 function startSession(req, res, user) {
@@ -545,6 +588,8 @@ function startSession(req, res, user) {
 }
 
 pages.post('/signup', requireSameOrigin, (req, res) => {
+  // Invite-only: open sign-up is closed, except for the site owner's own admin email.
+  if (beta.settings().inviteOnly && !beta.isAdminEmail(req.body?.email)) return res.status(403).send(views.authPage({ mode: 'signup', notice: BETA_SIGNUP, email: req.body?.email }));
   const result = accounts.register(req.body || {});
   if (!result.ok) return res.status(400).send(views.authPage({ mode: 'signup', error: result.error, email: req.body?.email }));
   startSession(req, res, result.user);
@@ -554,6 +599,7 @@ pages.post('/signup', requireSameOrigin, (req, res) => {
 pages.post('/signin', requireSameOrigin, (req, res) => {
   const result = accounts.authenticate(req.body || {});
   if (!result.ok) return res.status(401).send(views.authPage({ mode: 'signin', error: result.error, email: req.body?.email }));
+  if (beta.isRevoked(result.user.id)) return res.status(403).send(views.authPage({ mode: 'signin', error: 'Your access to the private beta has ended. Thank you for testing.' }));
   startSession(req, res, result.user);
   return res.redirect(303, '/advisor/account');
 });
@@ -567,7 +613,7 @@ pages.post('/signout', requireSameOrigin, (req, res) => {
 pages.get('/account', (req, res) => {
   if (!req.user) return res.redirect(303, '/advisor/signin');
   const u = usageLine(req);
-  return res.send(views.accountPage({ user: req.user, plan: u.plan, usage: { used: u.used }, trips: accounts.listTrips(req.ownerKey), history: accounts.searchHistory(req.ownerKey, 20), plans: PLANS, dataFlash: req.query.data ? String(req.query.data).slice(0, 120) : null, retentionDays: dataRights.SEARCH_RETENTION_DAYS }));
+  return res.send(views.accountPage({ user: req.user, plan: u.plan, usage: { used: u.used }, trips: accounts.listTrips(req.ownerKey), history: accounts.searchHistory(req.ownerKey, 20), plans: PLANS, beta: beta.myBeta(req.user.id), dataFlash: req.query.data ? String(req.query.data).slice(0, 120) : null, retentionDays: dataRights.SEARCH_RETENTION_DAYS }));
 });
 
 /* ---------- admin ---------- */
@@ -701,4 +747,4 @@ api.post('/images/broken', requireSameOrigin, (req, res) => {
   return res.json({ ok: true });
 });
 
-module.exports = { pages, api, planTrip, parseCookies, identify, landingHero, usageLine, providerFetch, loadTripFor };
+module.exports = { pages, api, planTrip, parseCookies, identify, landingHero, usageLine, providerFetch, loadTripFor, betaAccess, startSession, cookieAttrs };
