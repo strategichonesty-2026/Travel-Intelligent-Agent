@@ -279,7 +279,7 @@ router.get('/', async (req, res, next) => {
       if (!process.env.ADMIN_PASSWORD) {
         body = views.profilePage({ profile, state: 'off' });
       } else if (!isAdmin(req)) {
-        res.set('WWW-Authenticate', 'Basic realm="Travel Intelligence Agent", charset="UTF-8"');
+        res.set('WWW-Authenticate', 'Basic realm="Lets Go Somewhere", charset="UTF-8"');
         return res.status(401).send('Sign-in required to view and edit the profile.');
       } else {
         body = views.profilePage({ profile, saved: req.query.saved === '1', state: 'edit' });

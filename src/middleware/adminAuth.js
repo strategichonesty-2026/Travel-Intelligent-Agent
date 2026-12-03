@@ -11,7 +11,7 @@ const { Buffer } = require('buffer');
  * Authorization header are never logged or echoed in any response.
  */
 
-const REALM = 'Travel Intelligence Agent';
+const REALM = "Let's Go Somewhere";
 
 function safeEqual(a, b) {
   const ha = crypto.createHash('sha256').update(String(a)).digest();

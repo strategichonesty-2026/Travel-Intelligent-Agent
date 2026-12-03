@@ -35,7 +35,7 @@ function money(n) {
 }
 
 function priceBadge(label) {
-  return `<span class="lbl ${PRICE_STYLE[label] || 'lbl-unverified'}">${esc(label || 'UNVERIFIED')}</span>`;
+  return `<span class="lbl ${PRICE_STYLE[label] || 'lbl-unverified'}">${esc(require('../advisor/evidence').plainLabel(label || 'UNVERIFIED'))}</span>`;
 }
 
 /** Plain-English list of what the engine understood, one chip per fact. */

@@ -21,7 +21,10 @@ function isUrl(str) {
 }
 
 function money(n) {
-  return `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  const v = Number(n);
+  // A unit price keeps its cents ($18.50, never $18.5 or a rounded $19).
+  const cents = Math.abs(v - Math.round(v)) >= 0.005;
+  return `$${v.toLocaleString('en-US', { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: 2 })}`;
 }
 
 function titleCase(s) {
@@ -30,8 +33,10 @@ function titleCase(s) {
 
 /* ---------------- labels ---------------- */
 
+const { plainLabel } = require('../advisor/evidence');
+
 function lbl(text, cls = 'neutral', title = '') {
-  return `<span class="ui-lbl ${esc(cls)}"${title ? ` title="${esc(title)}"` : ''}>${esc(text)}</span>`;
+  return `<span class="ui-lbl ${esc(cls)}"${title ? ` title="${esc(title)}"` : ''}>${esc(plainLabel(text))}</span>`;
 }
 
 const VERDICT = {
@@ -123,18 +128,18 @@ function dealCard(row) {
       <dl class="ui-facts">
         <div><dt>Dates</dt><dd>${esc(row.dates)}</dd></div>
         <div><dt>Length</dt><dd>${esc(row.duration)}</dd></div>
-        <div><dt>${isCamp ? 'Drive' : 'Getting there'}</dt><dd>${esc(row.flightSummary)}</dd></div>
+        <div><dt>${isCamp ? 'Drive' : 'Getting there'}</dt><dd>${esc(plainLabel(row.flightSummary))}</dd></div>
         <div><dt>Travel time</dt><dd>${lbl(row.travelTimeStatus.label, TRAVEL_TIME[row.travelTimeStatus.status] || 'neutral')}${row.travelTimeStatus.hours != null ? ` <span class="ui-tiny ui-muted">${esc(row.travelTimeStatus.hours)}h</span>` : ''}</dd></div>
       </dl>
       <div class="ui-price-row">${cost}<span class="ui-note">Budget: ${lbl(row.budgetStatus.label, BUDGET[row.budgetStatus.status] || 'neutral')}</span></div>
       <div class="ui-badges"><span class="ui-lbl neutral" title="Value score: how well price, season and preferences line up (higher is better)">Value ${row.valueScore != null ? esc(row.valueScore) : '—'}</span><span class="ui-lbl neutral" title="${esc(EVIDENCE_TITLE)}">Evidence ${esc(row.evidenceStatus)}</span>${bookingLbl(row.bookingStatus)}</div>
       <details class="ui-more"><summary>More details</summary><div class="ui-more-body">
         <ul>
-          <li><b>Stay:</b> ${esc(row.lodging)}${row.lodgingSource && row.lodgingCheckedAt ? ` <span class="ui-muted">(source: ${esc(row.lodgingSource)}, checked ${esc(row.lodgingCheckedAt.slice(0, 16).replace('T', ' '))} UTC)</span>` : ''}</li>
+          <li><b>Stay:</b> ${esc(plainLabel(row.lodging))}${row.lodgingSource && row.lodgingCheckedAt ? ` <span class="ui-muted">(source: ${esc(row.lodgingSource)}, checked ${esc(row.lodgingCheckedAt.slice(0, 16).replace('T', ' '))} UTC)</span>` : ''}</li>
           ${row.flightPrice?.amount != null ? `<li><b>Flight only:</b> $${esc(row.flightPrice.amount.toLocaleString())} flight only &middot; ${esc(row.flightPrice.label)}</li>` : ''}
           ${row.flightSource && row.flightCheckedAt ? `<li><b>Flight source:</b> ${esc(row.flightSource)}, checked ${esc(row.flightCheckedAt.slice(0, 16).replace('T', ' '))} UTC</li>` : ''}
-          ${row.totalCost.amount != null && row.totalCost.label ? `<li><b>Total cost label:</b> ${esc(row.totalCost.label)}</li>` : ''}
-          <li><b>Budget:</b> ${esc(row.budgetStatus.label)}</li>
+          ${row.totalCost.amount != null && row.totalCost.label ? `<li><b>Total cost label:</b> ${esc(plainLabel(row.totalCost.label))}</li>` : ''}
+          <li><b>Budget:</b> ${esc(plainLabel(row.budgetStatus.label))}</li>
         </ul>
       </div></details>
       <div class="ui-card-foot">
@@ -154,7 +159,7 @@ const SORTABLE_COLUMNS = [
 
 function dealRow(row) {
   const cand = CANDIDATE[row.candidateStatus] || CANDIDATE.UNVERIFIED;
-  const costText = row.totalCost.amount != null ? `$${row.totalCost.amount.toLocaleString()}` : 'UNVERIFIED';
+  const costText = row.totalCost.amount != null ? `$${row.totalCost.amount.toLocaleString()}` : 'Not priced yet';
   return `
   <tr>
     <td class="num">${row.rank}</td>
@@ -162,9 +167,9 @@ function dealRow(row) {
     <td>${lbl(row.candidateStatus.replace(/_/g, ' '), cand.cls, cand.title)}</td>
     <td>${esc(row.dates)}</td>
     <td>${esc(row.duration)}</td>
-    <td>${esc(row.flightSummary)}${row.flightPrice?.amount != null ? `<span class="mini">$${row.flightPrice.amount.toLocaleString()} flight only &middot; ${row.flightPrice.label}</span>` : ''}${row.flightSource && row.flightCheckedAt ? `<span class="mini">source: ${esc(row.flightSource)} &middot; checked ${esc(row.flightCheckedAt.slice(0, 16).replace('T', ' '))} UTC</span>` : ''}</td>
-    <td>${esc(row.lodging)}${row.lodgingSource && row.lodgingCheckedAt ? `<span class="mini">source: ${esc(row.lodgingSource)} &middot; checked ${esc(row.lodgingCheckedAt.slice(0, 16).replace('T', ' '))} UTC</span>` : ''}</td>
-    <td class="num">${costText}<span class="mini">${row.totalCost.label !== 'UNVERIFIED' ? row.totalCost.label : ''}</span></td>
+    <td>${esc(plainLabel(row.flightSummary))}${row.flightPrice?.amount != null ? `<span class="mini">$${row.flightPrice.amount.toLocaleString()} flight only &middot; ${row.flightPrice.label}</span>` : ''}${row.flightSource && row.flightCheckedAt ? `<span class="mini">source: ${esc(row.flightSource)} &middot; checked ${esc(row.flightCheckedAt.slice(0, 16).replace('T', ' '))} UTC</span>` : ''}</td>
+    <td>${esc(plainLabel(row.lodging))}${row.lodgingSource && row.lodgingCheckedAt ? `<span class="mini">source: ${esc(row.lodgingSource)} &middot; checked ${esc(row.lodgingCheckedAt.slice(0, 16).replace('T', ' '))} UTC</span>` : ''}</td>
+    <td class="num">${costText}<span class="mini">${row.totalCost.label !== 'UNVERIFIED' ? esc(plainLabel(row.totalCost.label)) : ''}</span></td>
     <td>${lbl(row.budgetStatus.label, BUDGET[row.budgetStatus.status] || 'neutral')}</td>
     <td>${lbl(row.travelTimeStatus.label, TRAVEL_TIME[row.travelTimeStatus.status] || 'neutral')}${row.travelTimeStatus.hours != null ? `<span class="mini">${row.travelTimeStatus.hours}h</span>` : ''}</td>
     <td class="num">${row.valueScore != null ? row.valueScore : '—'}</td>
@@ -260,7 +265,7 @@ function discoverPage(d) {
   }));
   sections.push(shell.section({
     iconName: 'info', title: 'How this list works', summary: 'Where ideas come from, how prices are labeled, what is excluded',
-    body: `<p class="sub">No destination required &mdash; the deal desk discovers candidates across researched camping data and the curated destination catalog, scored by season, preference match, and (for camping) real computed cost. Flight prices are shown only when they come from the provider's live (real) system; test-mode or missing data reads UNVERIFIED. Hotel results show names and ratings only &mdash; no hotel prices are available. Candidates that fail a hard budget/travel-time/qualification limit are excluded from ranking below${excludedCount || includeExcluded ? ` &mdash; <a href="${href.toggleExcludedHref()}">${includeExcluded ? 'hide excluded' : `show ${excludedCount} excluded`}</a>` : ''}.</p>`,
+    body: `<p class="sub">No destination required &mdash; the deal desk discovers candidates across researched camping data and the curated destination catalog, scored by season, preference match, and (for camping) real computed cost. Flight prices are shown only when they come from the provider's live (real) system; test-mode or missing data reads "Price not confirmed". Hotel results show names and ratings only &mdash; no hotel prices are available. Candidates that fail a hard budget/travel-time/qualification limit are excluded from ranking below${excludedCount || includeExcluded ? ` &mdash; <a href="${href.toggleExcludedHref()}">${includeExcluded ? 'hide excluded' : `show ${excludedCount} excluded`}</a>` : ''}.</p>`,
   }));
 
   return `
@@ -611,7 +616,7 @@ function destinationPage({ tabId, label, items, startDate, selectedPrefs, adviso
 function cruisePage({ options, researchedAt }) {
   const sections = [
     shell.section({
-      id: 'cruise-prices', iconName: 'info', title: 'How to read cruise prices', summary: 'ADVERTISED, VERIFIED and UNVERIFIED explained; what fares usually leave out',
+      id: 'cruise-prices', iconName: 'info', title: 'How to read cruise prices', summary: 'What "Advertised price", "Live price" and "Price not confirmed" mean; what fares usually leave out',
       body: `<p>${lbl('ADVERTISED', 'info', PRICE_TITLE.ADVERTISED)} a published fare we read on the linked page (your exact date and cabin not confirmed) · ${lbl('VERIFIED', 'ok', PRICE_TITLE.VERIFIED)} a live fare for your dates · ${lbl('UNVERIFIED', 'neutral', PRICE_TITLE.UNVERIFIED)} no fare confirmed. Fares usually exclude flights, gratuities, drinks and excursions.</p>`,
     }),
   ];

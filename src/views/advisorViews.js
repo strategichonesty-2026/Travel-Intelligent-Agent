@@ -312,7 +312,7 @@ function quotesSection(report, tripId) {
   const today = new Date().toISOString().slice(0, 10);
   return `<section class="panel-block" id="quotes"><h3>Prices you were quoted</h3>
   <p class="small muted">Got a price from a travel agent, a cruise line or a booking site? Add it here. It is counted as an advertised quote (not a live price) and replaces a planning estimate. Only you can see this list.</p>
-  ${list.length ? `<ul class="small">${list.map((q) => `<li><b>${esc(q.optionName)}</b> · ${esc(q.targetLabel)}: ${money(q.amount, q.currency)} ${esc(QUOTE_BASIS[q.basis] || q.basis).toLowerCase()} from ${esc(q.provider)}, quoted ${esc(q.quotedOn)}${q.sourceUrl && safeHref(q.sourceUrl) ? ` <a href="${safeHref(q.sourceUrl)}" target="_blank" rel="noopener">link</a>` : ''}${q.note ? ` <span class="muted">— ${esc(q.note)}</span>` : ''}
+  ${list.length ? `<ul class="small">${list.map((q) => `<li><b>${esc(q.optionName)}</b> · ${esc(q.targetLabel)}: ${unitMoney(q.amount, q.currency)} ${esc(QUOTE_BASIS[q.basis] || q.basis).toLowerCase()} from ${esc(q.provider)}, quoted ${esc(q.quotedOn)}${q.sourceUrl && safeHref(q.sourceUrl) ? ` <a href="${safeHref(q.sourceUrl)}" target="_blank" rel="noopener">link</a>` : ''}${q.note ? ` <span class="muted">— ${esc(q.note)}</span>` : ''}
     <form method="post" action="/advisor/trips/${esc(tripId)}/quotes/${esc(q.index)}/delete" class="inline"><button type="submit" class="btn-outline">Remove</button></form></li>`).join('')}</ul>` : '<p class="small">No quotes yet.</p>'}
   <details><summary>Add a quote</summary>
   <form method="post" action="/advisor/trips/${esc(tripId)}/quotes" class="stack quote-form">
@@ -391,7 +391,7 @@ function proposalComparison(view) {
   if (view.recommended && !cols.some((c) => c.kind === 'tia' && c.head.includes(esc(view.recommended.name)))) cols.push({ head: `We recommended: ${esc(view.recommended.name)}`, sm: view.recommended.summary, kind: 'tia' });
   const row = (label, fn) => `<tr><th scope="row">${label}</th>${cols.map((c) => `<td>${fn(c)}</td>`).join('')}</tr>`;
   return `<div class="table-wrap"><table class="simple compare-quotes"><thead><tr><th></th>${cols.map((c) => `<th scope="col">${c.head}</th>`).join('')}</tr></thead><tbody>
-  ${row('Main price', (c) => (c.kind === 'proposal' ? `${money(c.r.proposal.amount, c.r.proposal.currency)} ${c.r.proposal.basis === 'per_person' ? 'per person' : 'total'} ${statusBadge(c.r.proposal.confirmed ? 'ADVERTISED' : 'UNVERIFIED', { customer: true })}` : '<span class="muted">see Budget tab</span>'))}
+  ${row('Main price', (c) => (c.kind === 'proposal' ? `${unitMoney(c.r.proposal.amount, c.r.proposal.currency)} ${c.r.proposal.basis === 'per_person' ? 'per person' : 'total'} ${statusBadge(c.r.proposal.confirmed ? 'ADVERTISED' : 'UNVERIFIED', { customer: true })}` : '<span class="muted">see Budget tab</span>'))}
   ${row('Read from the pasted quote', (c) => (c.kind === 'proposal' && c.r.proposal.pasted?.found ? pastedFound(c.r.proposal.pasted.found) : '—'))}
   ${row('Missing from the quote', (c) => (c.kind === 'proposal' && c.r.proposal.pasted ? (c.r.proposal.pasted.missing.length ? `<ul class="small warn">${c.r.proposal.pasted.missing.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : 'nothing') : '—'))}
   ${row('Included in the package', (c) => (c.kind === 'proposal' ? (c.r.proposal.includes.length ? esc(c.r.proposal.includes.map((k) => INCLUDE_LABELS[k] || k).join(', ')) : '<span class="muted">nothing extra stated</span>') : esc(c.sm.includedByPackage.join(', ') || '—')))}
@@ -494,7 +494,7 @@ function sourcesPanel(report) {
 const LABEL_CLASS = { VERIFIED: 'st-verified_live', ADVERTISED: 'st-advertised', ESTIMATED: 'st-estimated', UNVERIFIED: 'st-unverified' };
 
 function priceLabel(label) {
-  return `<span class="badge ${LABEL_CLASS[label] || 'st-unverified'}" title="Price status">${esc(label || 'UNVERIFIED')}</span>`;
+  return `<span class="badge ${LABEL_CLASS[label] || 'st-unverified'}" title="Price status">${esc(require('../advisor/evidence').plainLabel(label || 'UNVERIFIED'))}</span>`;
 }
 
 function categoryResultsOf(report) {
@@ -502,7 +502,7 @@ function categoryResultsOf(report) {
 }
 
 function categoryItemCard(it) {
-  const amount = it.price?.amount != null ? `${it.price.totalLabel === 'at least' ? '<small>at least</small> ' : ''}${money(it.price.amount)} <small>${esc(it.price.basis || '')}</small>` : '<small>No price</small>';
+  const amount = it.price?.amount != null ? `${it.price.totalLabel === 'at least' ? '<small>at least</small> ' : ''}${unitMoney(it.price.amount)} <small>${esc(it.price.basis || '')}</small>` : '<small>No price</small>';
   return `<article class="panel-block cat-item">
     <h3>${esc(it.name)}</h3>
     ${it.location ? `<p class="muted small">${esc(it.location)}</p>` : ''}
@@ -612,7 +612,7 @@ function choicesDetails(report) {
   const stay = c.stay || {};
   if (c.budget != null) {
     parts.push(`<details class="more-options"><summary>Ways to stay within your ${money(c.budget, cur)} budget</summary>
-    ${stay.options?.length ? `<ul>${stay.options.map((x) => `<li>${esc(x.text)}${x.kind === 'fits' ? ` <span class="pos">${money(x.remaining, cur)} left</span>` : ''}</li>`).join('')}</ul>` : '<p>No researched option with a known main price fits yet.</p>'}
+    ${stay.options?.length ? `<ul>${stay.options.map((x) => `<li>${esc(x.text)}${x.kind === 'fits' ? ` <span class="pos">${money(x.remaining, cur)} left</span>` : ''}</li>`).join('')}</ul>` : '<p>None of the options we priced fits this budget yet.</p>'}
     <ul class="small">${(stay.tips || []).map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul></details>`);
   }
   if (c.upgrades?.length) {
