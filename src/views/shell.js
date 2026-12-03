@@ -270,6 +270,7 @@ function siteFooter() {
   return `<footer class="site-footer">
   <div class="site-footer-inner">
     <p>Travel Intelligence Agent is an independent advisor. We do not take bookings or payments: booking links go to the provider. Rankings come only from your preferences and the evidence shown; no commissions or paid placement affect them.</p>
+    <p><a href="/privacy">Privacy and your data</a> · what we store, how long we keep it, and how to download or delete it.</p>
     <p>Photos: Wikimedia Commons contributors and other credited photographers, under the licenses shown on each photo. Destination photos show the area, not a specific hotel, resort or campsite. Map data © OpenStreetMap contributors. Weather: Open-Meteo.</p>
   </div>
 </footer>`;

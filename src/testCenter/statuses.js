@@ -40,7 +40,7 @@ const IMPLEMENTATION_STATUS = Object.freeze({
 const TEST_CATEGORIES = Object.freeze([
   'unit', 'integration', 'api', 'e2e', 'regression', 'security', 'responsive', 'image', 'database', 'manual',
   // 2026-12 pre-launch customer-reality and resilience scenarios.
-  'incomplete', 'ambiguous', 'negative', 'provider_failure', 'resilience', 'usability', 'privacy',
+  'incomplete', 'ambiguous', 'negative', 'provider_failure', 'resilience', 'usability', 'privacy', 'backup',
 ]);
 
 /** Where a test's provider data came from. Recorded per result with tc:case { mode }. */

@@ -21,6 +21,8 @@ const { STATUS } = require('../advisor/evidence');
 const engine = require('../intelligence/engine');
 const { getCategory } = require('../intelligence/categories');
 const profileService = require('../services/profileService');
+const dataRights = require('../advisor/dataRights');
+const backup = require('../advisor/backup');
 
 const pages = express.Router();
 const api = express.Router();
@@ -226,7 +228,7 @@ pages.get('/trips', (req, res) => {
 pages.get('/trips/:id', (req, res) => {
   const trip = loadTripFor(req, res);
   if (!trip) return;
-  res.send(views.dashboardPage({ trip, user: req.user, tab: String(req.query.tab || 'overview'), flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null, shareUrl: req.query.share ? `${req.protocol}://${req.get('host')}/advisor/s/${encodeURIComponent(String(req.query.share))}` : null }));
+  res.send(views.dashboardPage({ trip, user: req.user, canManage: dataRights.isOwner(trip, { user: req.user, guestId: req.guestId }), tab: String(req.query.tab || 'overview'), flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null, shareUrl: req.query.share ? `${req.protocol}://${req.get('host')}/advisor/s/${encodeURIComponent(String(req.query.share))}` : null }));
 });
 
 pages.post('/trips/:id/messages', requireSameOrigin, async (req, res, next) => {
@@ -267,6 +269,74 @@ pages.post('/trips/:id/unshare', requireSameOrigin, (req, res) => {
   if (!trip) return;
   accounts.revokeShares(trip.id);
   return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Share links turned off.')}`);
+});
+
+/* ---------- data rights: export and delete (2026-12, pre-launch Phase B) ---------- */
+
+/** Only the trip's owner (account or this browser's guest id) may export or delete it; anyone else gets 404. */
+function ownedTrip(req, res) {
+  const trip = accounts.getTrip(req.params.id);
+  if (!trip || !dataRights.isOwner(trip, { user: req.user, guestId: req.guestId })) {
+    res.status(404).send(views.errorPage({ status: 404, message: 'Trip not found', user: req.user }));
+    return null;
+  }
+  return trip;
+}
+
+function sendJsonDownload(res, filename, data) {
+  res.set('Cache-Control', 'no-store');
+  res.set('Content-Disposition', `attachment; filename="${filename}"`);
+  res.type('application/json').send(JSON.stringify(data, null, 2));
+}
+
+pages.get('/trips/:id/export', (req, res) => {
+  const trip = ownedTrip(req, res);
+  if (!trip) return;
+  sendJsonDownload(res, `trip-${trip.id}.json`, dataRights.exportTrip(trip));
+});
+
+pages.post('/trips/:id/delete', requireSameOrigin, (req, res) => {
+  const trip = ownedTrip(req, res);
+  if (!trip) return;
+  if (req.body?.confirm !== 'yes') return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Tick the box to confirm deleting this trip.')}`);
+  dataRights.deleteTrip(trip.id);
+  return res.redirect(303, '/advisor/trips');
+});
+
+pages.get('/account/data', (req, res) => {
+  if (!req.user) return res.redirect(303, '/advisor/signin');
+  sendJsonDownload(res, 'my-travel-advisor-data.json', dataRights.exportAccount(req.user.id));
+});
+
+pages.post('/account/delete', requireSameOrigin, (req, res) => {
+  if (!req.user) return res.redirect(303, '/advisor/signin');
+  const back = (msg) => res.redirect(303, `/advisor/account?data=${encodeURIComponent(msg)}#your-data`);
+  if (req.body?.confirm !== 'yes') return back('Tick the box to confirm deleting your account.');
+  const check = accounts.authenticate({ email: req.user.email, password: req.body?.password });
+  if (!check.ok) return back('Password is incorrect. Your account was not deleted.');
+  dataRights.deleteAccount(req.user.id);
+  res.append('Set-Cookie', `${accounts.SESSION_COOKIE}=; ${cookieAttrs(req, 0)}`);
+  return res.redirect(303, `/advisor/privacy?flash=${encodeURIComponent('Your account and all its data were deleted.')}`);
+});
+
+/* ---------- privacy page and choices ---------- */
+
+pages.get('/privacy', (req, res) => {
+  const cookies = parseCookies(req.headers.cookie);
+  res.send(views.privacyPage({
+    user: req.user,
+    analyticsOn: dataRights.analyticsAllowed(req, cookies),
+    gpc: String(req.get('sec-gpc') || '').trim() === '1',
+    flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null,
+    searchDays: dataRights.SEARCH_RETENTION_DAYS,
+    guestDays: dataRights.GUEST_TRIP_RETENTION_DAYS,
+  }));
+});
+
+pages.post('/privacy/choices', requireSameOrigin, (req, res) => {
+  const value = req.body?.analytics === 'on' ? 'analytics-on' : 'analytics-off';
+  res.append('Set-Cookie', `${dataRights.CHOICE_COOKIE}=${value}; ${cookieAttrs(req, 365 * 86400)}`);
+  return res.redirect(303, `/advisor/privacy?flash=${encodeURIComponent('Your choice was saved.')}`);
 });
 
 pages.post('/trips/:id/feedback', requireSameOrigin, (req, res) => {
@@ -317,7 +387,7 @@ pages.post('/signout', requireSameOrigin, (req, res) => {
 pages.get('/account', (req, res) => {
   if (!req.user) return res.redirect(303, '/advisor/signin');
   const u = usageLine(req);
-  return res.send(views.accountPage({ user: req.user, plan: u.plan, usage: { used: u.used }, trips: accounts.listTrips(req.ownerKey), history: accounts.searchHistory(req.ownerKey, 20), plans: PLANS }));
+  return res.send(views.accountPage({ user: req.user, plan: u.plan, usage: { used: u.used }, trips: accounts.listTrips(req.ownerKey), history: accounts.searchHistory(req.ownerKey, 20), plans: PLANS, dataFlash: req.query.data ? String(req.query.data).slice(0, 120) : null, retentionDays: dataRights.SEARCH_RETENTION_DAYS }));
 });
 
 /* ---------- admin ---------- */
@@ -339,7 +409,25 @@ pages.get('/admin', requireAdvisorAdmin, (req, res) => {
     options: catalog.OPTIONS,
     users: store.read((doc) => Object.values(doc.users).map(accounts.publicUser)),
     flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null,
+    backups: backup.listBackups(),
+    adminAccess: backup.readAdminAccess(20),
+    recovery: store.recoveryStatus(),
   }));
+});
+
+/** Owner-only download of the whole advisor data file. Holds customer data, so every download is logged. */
+pages.get('/admin/backup', requireAdvisorAdmin, (req, res) => {
+  store.save();
+  let raw;
+  try {
+    raw = require('fs').readFileSync(store.storePath(), 'utf8');
+  } catch {
+    return res.status(404).send(views.errorPage({ status: 404, message: 'No data file yet', user: req.user }));
+  }
+  backup.logAdminAccess({ who: req.user ? req.user.email : 'admin password', action: 'downloaded backup', ip: req.ip });
+  res.set('Cache-Control', 'no-store');
+  res.set('Content-Disposition', `attachment; filename="advisor-backup-${new Date().toISOString().slice(0, 10)}.json"`);
+  return res.type('application/json').send(raw);
 });
 
 pages.post('/admin/prices', requireSameOrigin, requireAdvisorAdmin, (req, res) => {
