@@ -106,7 +106,7 @@ test('[REQ-21][TC-REQ21-002] Discover starts a trip from plain English and asks 
   const got = {
     homeHasComposer: /class="ask lgs-composer"/.test(home.text) && /Plan My Trip/.test(home.text),
     starterCards: (home.text.match(/<article class="lgs-card">/g) || []).length,
-    sampleLink: /<a class="lgs-sample-link" href="#more-examples">Sample of questions/.test(home.text)
+    sampleLink: /<div class="lgs-start-col"><button type="submit" class="lgs-start">Plan My Trip[\s\S]*?<a class="lgs-sample-link" href="#more-examples">[\s\S]*?Sample of questions/.test(home.text)
       && /id="more-examples"[\s\S]*?Click any box\./.test(home.text),
     tripId: Boolean(id),
     nextSteps,

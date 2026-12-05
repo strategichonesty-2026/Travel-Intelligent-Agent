@@ -293,7 +293,7 @@ function siteHeader(opts = {}) {
       </div>
   </nav>
 </header>
-${desk ? '' : helpWidget()}
+${desk ? '' : helpWidget({ signedIn: Boolean(user) })}
 <nav class="sh-bottom" aria-label="Quick menu">
   ${bottomItems.map((n) => `<a href="${esc(n.href)}"${cur(n.id)}>${icon(n.icon)}<span>${esc(n.label.replace('Travel Companion', 'Companion').replace('Customer Insights', 'Insights').replace('Improvement Backlog', 'Backlog'))}</span></a>`).join('')}
 </nav>`;
@@ -304,9 +304,11 @@ ${desk ? '' : helpWidget()}
  * advisor chat, so there is never a second floating chat button. Answers come from POST /api/help/ask (the site's own
  * help text). Without JavaScript the button is a plain link to the /help page.
  */
-function helpWidget() {
+function helpWidget({ signedIn = false } = {}) {
   const { SUGGESTIONS } = require('../experience/helpKnowledge');
-  return `<a class="help-launch" href="/help" data-help-toggle aria-controls="help-panel" aria-expanded="false">${icon('sparkle')}<span>Need help?</span></a>
+  // "Share feedback" (owner request 2026-12-05): testers can leave feedback from any page, any time.
+  const feedback = signedIn ? `<a class="feedback-launch" href="/advisor/feedback">${icon('heart')}<span>Share feedback</span></a>\n` : '';
+  return `${feedback}<a class="help-launch" href="/help" data-help-toggle aria-controls="help-panel" aria-expanded="false">${icon('sparkle')}<span>Need help?</span></a>
 <section class="help-panel" id="help-panel" aria-label="Need help?" hidden>
   <div class="help-head"><div><b>Need help?</b><small>Choose what you need</small></div><button type="button" class="help-close" data-help-close aria-label="Close">${icon('x')}</button></div>
   <div class="help-choices">
