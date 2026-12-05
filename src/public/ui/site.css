@@ -532,6 +532,10 @@ body.ui .lgs-hero h1 { font-family: var(--serif); font-size: clamp(2.1rem, 4.4vw
 .lgs-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
 .lgs-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(255, 255, 255, .4); color: #fff; background: rgba(255, 255, 255, .12); border-radius: 999px; padding: 7px 12px; font: 600 .8rem var(--sans); cursor: pointer; }
 .lgs-chip:hover { background: rgba(255, 255, 255, .24); }
+.lgs-sample-link { display: inline-flex; align-items: center; gap: 6px; padding: 7px 4px; font: 700 .82rem var(--sans); color: #fff !important; text-decoration: underline; text-underline-offset: 3px; }
+.lgs-sample-link:hover { color: #FFF0BD !important; }
+.lgs-examples-hint { margin: 4px 0 10px; font-size: .9rem; }
+#more-examples { scroll-margin-top: 80px; }
 .lgs-hero-note { margin: 14px 0 0; font-size: .8rem; color: #E1F1EB; }
 .lgs-hero-note a { color: #fff !important; }
 .lgs-hero-note span { display: block; margin-top: 2px; opacity: .9; }
