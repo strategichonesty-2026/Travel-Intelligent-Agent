@@ -694,6 +694,10 @@ const TEST_CASES = [
     'Owner request 2026-12-05: better feedback and one-click navigation.',
     'Testers are asked once after their first save; the form has a rating, 3 likes, 3 nice-to-haves, 8 features and free text; answers and per-feature averages show on Beta testers; empty forms are refused; summary tiles and "Feedback submitted" link to their sections.',
     { automated: true }),
+  c('TC-REQ22-026', ['REQ-22'], 'Sign-up asks for a name, shows it top right, and greets a returning email kindly', 'integration',
+    'Owner feedback 2026-12-05 after trying the sign-up.',
+    'First name is required and shown top right after joining; a returning email gets a "Welcome back" message with Sign in and nobody is signed in; the owner\'s email gets a "site owner" message.',
+    { automated: true }),
   // TQC-01 — section 19J, the Test Center's own acceptance checks
   ...[
     ['All acceptance requirements appear', 'The page lists REQ-01 to REQ-19 and REQ-40 to REQ-48, each once.', 'api'],
