@@ -606,9 +606,20 @@ const DAY_MS = 86400000;
  *   bad         not a valid email
  * signedInUser: someone already signed in to an account (but not a tester) joins with that account.
  */
-function selfRegister(email, { signedInUser = null } = {}, now = Date.now()) {
+function cleanName(x) {
+  return String(x || '').replace(/[<>"]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+}
+
+function selfRegister(email, { signedInUser = null, firstName = '', lastName = '' } = {}, now = Date.now()) {
   const e = signedInUser ? signedInUser.email : String(email || '').trim().toLowerCase();
   if (e.length > 254 || !EMAIL_RE.test(e)) return { ok: false, state: 'bad' };
+  const first = cleanName(firstName);
+  const last = cleanName(lastName);
+  // First name is asked on the sign-up form (owner request 2026-12-05); it is shown top right.
+  if (!signedInUser && !first) return { ok: false, state: 'noname' };
+  // The owner's email can never be claimed from the sign-up box: an account made with it would be
+  // an owner (admin) account. The owner signs in with the password instead.
+  if (!signedInUser && isAdminEmail(e)) return { ok: false, state: 'owner' };
   const pre = store.read((doc) => {
     const v = view(doc);
     const existing = Object.values(doc.users || {}).find((u) => u.email === e);
@@ -620,16 +631,18 @@ function selfRegister(email, { signedInUser = null } = {}, now = Date.now()) {
     else if (today >= v.settings.signupsPerDay) blocked = 'daily';
     return { existing, tester: existing ? v.testers[existing.id] : null, blocked };
   });
-  if (pre.tester) return { ok: false, state: 'exists' };
-  if (pre.existing && (!signedInUser || signedInUser.id !== pre.existing.id)) return { ok: false, state: 'exists' };
+  // Typing an email that already has an account never signs anyone in (privacy). The owner's own
+  // email gets its own message, so the owner knows to sign in with the password instead.
+  const ownerEmail = isAdminEmail(e) || pre.existing?.role === 'admin';
+  if (pre.tester) return { ok: false, state: ownerEmail ? 'owner' : 'exists' };
+  if (pre.existing && (!signedInUser || signedInUser.id !== pre.existing.id)) return { ok: false, state: ownerEmail ? 'owner' : 'exists' };
   if (pre.blocked) {
     joinWaitlist(e, now);
     return { ok: true, state: pre.blocked };
   }
   let user = signedInUser;
   if (!user) {
-    const nick = e.split('@')[0].replace(/[._+-]+/g, ' ').trim().slice(0, 40) || 'Tester';
-    const r = registerWithoutPassword({ email: e, name: nick.charAt(0).toUpperCase() + nick.slice(1) });
+    const r = registerWithoutPassword({ email: e, name: [first, last].filter(Boolean).join(' ').slice(0, 80) });
     if (!r.ok) return { ok: false, state: r.exists ? 'exists' : 'bad' };
     user = r.user;
   }

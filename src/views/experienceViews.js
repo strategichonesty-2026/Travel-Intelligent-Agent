@@ -395,23 +395,34 @@ const BETA_SHOTS = [
  * Private beta page (/beta/register, 2026-12-05): what the site does, screenshots, and one email box.
  * Joining starts at once while there are places; otherwise the email goes on the waiting list.
  */
-function betaPublicPage({ state = null, email = '', signedInEmail = null } = {}) {
+function betaPublicPage({ state = null, email = '', firstName = '', lastName = '', signedInEmail = null } = {}) {
   const msg = {
     full: ['flash', 'Thank you! The beta is full right now, so you are on the waiting list. We will let you in as soon as a place opens.'],
     daily: ['flash', 'Thank you! Lots of people joined today, so you are on the waiting list. We will let you in very soon.'],
     closed: ['flash', 'Thank you! Sign-up is paused right now, so you are on the waiting list. We will let you in as soon as it opens.'],
-    exists: ['error', 'This email is already a beta tester. To get back in, open your personal link (from your welcome page or account page), or sign in with your password if you added one. Lost your link? Ask the person who shared the beta with you.'],
     bad: ['error', 'Please enter a valid email address.'],
+    noname: ['error', 'Please tell us your first name, so we know what to call you.'],
     1: ['flash', 'Thank you! You are on the list.'],
     again: ['flash', 'You are already on the list.'],
   }[state];
-  const body = `${pageHead({ eyebrow: 'Private beta', title: 'A friendly helper for planning your vacation', sub: 'Let\'s Go Somewhere is free while we test it. Join with just your email and start planning right away.' })}
+  // An email that already has an account: a friendly "welcome back", never a sign-in (privacy).
+  const back = state === 'exists' || state === 'owner' ? `<section class="lgs-panel lgs-welcome-back" role="status">
+  <h2 class="lgs-panel-h">${state === 'owner' ? 'This is the site owner\'s email' : 'Welcome back! You are already a beta tester'}</h2>
+  <p>${state === 'owner' ? 'Please sign in with your password to use the site as the owner. To try the site as a tester, sign up with a different email (for example yourname+beta1@gmail.com).' : 'Good news: your tester account is already set up with this email. To keep your trips private, we never open an account from an email alone. Open your personal link (it is on your welcome page and account page) on this device, or sign in with your password if you added one. Lost your link? Ask the person who shared the beta with you and they will send it again.'}</p>
+  <p><a class="ui-btn ui-btn-primary" href="/advisor/signin">Sign in</a> <a class="ui-btn ui-btn-ghost" href="#signup">Use a different email</a></p>
+</section>` : '';
+  const body = `${pageHead({ eyebrow: 'Private beta', title: 'A friendly helper for planning your vacation', sub: 'Let\'s Go Somewhere is free while we test it. Join with your name and email and start planning right away.' })}
+${back}
 <section class="lgs-panel lgs-beta-signup" id="signup" aria-labelledby="signup-title">
   <h2 id="signup-title" class="lgs-panel-h">Join the beta</h2>
-  <p>Just your email. No password, and no email to check: you start straight away. We use your email only for your tester account. No newsletters, no selling, and you can delete your account at any time.</p>
+  <p>Just your name and email. No password, and no email to check: you start straight away. We show your name at the top of the page and use your email only for your tester account. No newsletters, no selling, and you can delete your account at any time.</p>
   ${msg ? `<p class="${msg[0]}" role="${msg[0] === 'error' ? 'alert' : 'status'}">${esc(msg[1])}</p>` : ''}
-  <form method="post" action="/beta/register" class="lgs-addtask">
-    ${signedInEmail ? `<p class="ui-small">You are signed in as <b>${esc(signedInEmail)}</b>. Join with this account.</p><input type="hidden" name="email" value="${esc(signedInEmail)}">` : `<label for="beta-email" class="sr-only">Your email</label>
+  <form method="post" action="/beta/register" class="lgs-addtask lgs-signup-fields">
+    ${signedInEmail ? `<p class="ui-small">You are signed in as <b>${esc(signedInEmail)}</b>. Join with this account.</p><input type="hidden" name="email" value="${esc(signedInEmail)}">` : `<label for="beta-first" class="sr-only">First name</label>
+    <input id="beta-first" name="firstName" required maxlength="40" autocomplete="given-name" placeholder="First name" value="${esc(firstName)}">
+    <label for="beta-last" class="sr-only">Last name</label>
+    <input id="beta-last" name="lastName" maxlength="40" autocomplete="family-name" placeholder="Last name" value="${esc(lastName)}">
+    <label for="beta-email" class="sr-only">Your email</label>
     <input id="beta-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" value="${esc(email)}">`}
     <div class="lgs-hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
     <button type="submit" class="ui-btn ui-btn-primary">Join and start planning</button>
