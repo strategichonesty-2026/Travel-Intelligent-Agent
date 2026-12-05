@@ -135,7 +135,7 @@
   function openTarget(id) {
     var el = id && document.getElementById(id);
     while (el && el !== document.body) {
-      if (el.tagName === 'DETAILS' && el.classList.contains('ui-sec')) el.open = true;
+      if (el.tagName === 'DETAILS' && (el.classList.contains('ui-sec') || el.classList.contains('lgs-fold'))) el.open = true;
       el = el.parentElement;
     }
   }
@@ -216,6 +216,39 @@
     panel.querySelectorAll('[data-help-q]').forEach(function (b) { b.addEventListener('click', function () { ask(b.getAttribute('data-help-q')); }); });
     form.addEventListener('submit', function (e) { e.preventDefault(); ask(input.value); input.value = ''; });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) setOpen(false); });
+  }
+
+  /* Discover keeps what the visitor typed (this device only) so they can carry on later (2026-12-05). */
+  var req = document.getElementById('request');
+  var DRAFT = 'lgs-draft';
+  var store = null;
+  try { store = window.localStorage; } catch { store = null; }
+  if (req && store) {
+    if (!req.value) { var kept = store.getItem(DRAFT); if (kept) req.value = kept; }
+    req.addEventListener('input', function () { try { if (req.value) store.setItem(DRAFT, req.value.slice(0, 2000)); else store.removeItem(DRAFT); } catch { /* storage full or off */ } });
+  }
+
+  /* Private beta: visitors can look around Discover, but planning asks them to register first. */
+  var gateRoot = document.querySelector('[data-beta-gate]');
+  if (gateRoot) {
+    var gateMsg = gateRoot.querySelector('[data-gate-msg]');
+    var showGate = function () {
+      if (!gateMsg) return;
+      gateMsg.hidden = false;
+      var btn = gateMsg.querySelector('[data-register]');
+      if (btn && btn.focus) btn.focus({ preventScroll: true });
+      gateMsg.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    };
+    if (req) {
+      req.addEventListener('focus', function () { if (gateMsg) gateMsg.hidden = false; });
+    }
+    gateRoot.querySelectorAll('form[action="/plan"]').forEach(function (f) {
+      f.addEventListener('submit', function (e) { e.preventDefault(); showGate(); });
+    });
+  } else if (req && store) {
+    /* Once a trip request is sent, the kept draft is no longer needed. */
+    var composer = req.form;
+    if (composer) composer.addEventListener('submit', function () { try { store.removeItem(DRAFT); } catch { /* ignore */ } });
   }
 
   /* Planning Desk: copy an invitation link; confirm before revoking or resetting a tester. */

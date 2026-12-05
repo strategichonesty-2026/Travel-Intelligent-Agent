@@ -157,7 +157,14 @@ const CHIPS = [
   ['cabin', 'Quiet cabin nearby', 'We want a quiet cabin by the water within 90 minutes of Minneapolis.'],
 ];
 
-function landingPage({ user, heroImage, recent = [], saved = [], questions = [], draft = '', error = null, usage = null, categories = null, action = '/plan', notice = null }) {
+/**
+ * gate (private beta, 2026-12-05): { registerHref, nickname?, joinAction?, email? } for visitors who
+ * cannot plan yet. The trip box becomes an email box with "Sign me up" (owner request 2026-12-05), and a
+ * thank-you message replaces the old private-beta notice. joinAction + email: an invitation link (the
+ * email is fixed and one tap joins). Other plan buttons on the page show "Please sign up" (site.js);
+ * without JavaScript the server answers the same message.
+ */
+function landingPage({ user, heroImage, recent = [], saved = [], questions = [], draft = '', error = null, usage = null, categories = null, action = '/plan', notice = null, gate = null }) {
   const shell = require('./shell');
   const pagePhotos = require('./pagePhotos');
   const heroPhoto = heroImage && heroImage.url
@@ -169,24 +176,35 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
       <form method="post" action="${esc(action)}"><input type="hidden" name="request" value="${esc(st.request)}"><button type="submit" class="lgs-textbtn">${esc(st.cta)} ${shell.icon('arrowRight')}</button></form></div>
     </article>`).join('');
   const body = `
-<main class="landing lgs-discover">
+<main class="landing lgs-discover"${gate ? ' data-beta-gate' : ''}>
   <div class="ui-page lgs-page">
   <p class="lgs-eyebrow">A more thoughtful way to travel</p>
   <section class="lgs-hero">
     ${heroPhoto}
     <div class="lgs-hero-copy">
       <p class="lgs-hero-kicker">Your personal travel assistant</p>
+      ${saved.length && user ? `<p class="lgs-resume"><a href="/advisor/trips/${esc(saved[0].id)}">${shell.icon('arrowRight')} Continue where you left off: <b>${esc(saved[0].title || 'your trip')}</b></a></p>` : ''}
       <h1>Let's find a trip<br>that feels right.</h1>
       <p class="lgs-hero-lede">You don't need to know where you want to go. Tell me what you have in mind, and I'll help you explore the possibilities.</p>
-      <form class="ask lgs-composer" method="post" action="${esc(action)}">
+      ${gate ? `<p class="lgs-beta-thanks" id="beta-thanks">${gate.nickname ? `<b>Hi ${esc(gate.nickname)}, thank you for joining us!</b>` : '<b>Thank you for stopping by, and for choosing to be one of our very first beta testers!</b>'} Sign up with just your email, explore how Let's Go Somewhere looks and feels, and tell us what you think. It is free, and your ideas will shape what we build next.</p>
+      <form class="ask lgs-composer lgs-signup-composer" method="post" action="${esc(gate.joinAction || '/beta/register')}" id="beta-signup">
+        <label for="beta-signup-email" class="sr-only">Your email</label>
+        ${gate.joinAction
+    ? `<input id="beta-signup-email" type="email" value="${esc(gate.email || '')}" readonly aria-readonly="true">`
+    : `<input id="beta-signup-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="Your email address">
+        <span class="lgs-hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></span>`}
+        <button type="submit" class="lgs-start">Sign me up ${shell.icon('arrowRight')}</button>
+      </form>
+      <p class="lgs-hero-note">No password and no email to check: you start right away. <a href="/beta/register">See what it does first</a> · <a href="/privacy#beta-signup">How we use your email</a>. Already a tester? Open your personal link.</p>
+      <div class="lgs-gate-msg" data-gate-msg${error ? '' : ' hidden'} role="status"><p><b>Please sign up as a beta tester first</b> to plan a trip. Just your email above, then you are in.</p><a class="ui-btn ui-btn-primary" href="#beta-signup" data-register>Sign me up ${shell.icon('arrowRight')}</a></div>` : `<form class="ask lgs-composer" method="post" action="${esc(action)}">
         <label for="request" class="sr-only">Describe your trip</label>
         <textarea id="request" name="request" rows="3" maxlength="2000" required placeholder="Tell me about the vacation you're imagining. For example: two of us from Minnesota, somewhere warm in January, maybe a cruise or Mexico, around $1,500.">${esc(draft)}</textarea>
         <button type="submit" class="lgs-start">Plan My Trip ${shell.icon('arrowRight')}</button>
-      </form>
-      ${notice ? `<p class="clarify" role="status">${esc(notice)} <a href="/beta">See what it does and ask to be kept posted</a>.</p>` : ''}
-      ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
-      <div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
-      <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>
+      </form>`}
+      ${notice && !gate ? `<p class="clarify" role="status">${esc(notice)} <a href="/beta/register">See what it does and join the beta</a>.</p>` : ''}
+      ${error && !gate ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
+      ${gate ? '' : `<div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
+      <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>`}
       ${questions.length ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul><p>Add it to your request above and press the button again.</p></div>` : ''}
     </div>
     ${heroImage && heroImage.url ? `<p class="lgs-hero-credit">Photo: ${shell.creditLine(heroImage)}</p>` : ''}
@@ -776,7 +794,7 @@ function chatPanel(trip, { readOnly }) {
 </aside>`;
 }
 
-function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUrl = null, flash = null, proposalView = null, picks = [], history = null, lastDiff = null, canManage = false }) {
+function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUrl = null, flash = null, askFeedback = false, proposalView = null, picks = [], history = null, lastDiff = null, canManage = false }) {
   const ws = require('./tripWorkspaceViews');
   const report = trip.report;
   const rec = report.options.find((o) => o.id === report.recommendation?.optionId) || report.options[0];
@@ -832,6 +850,7 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
       </div>`}
       ${shareUrl ? `<p class="share-url">Share link (read-only): <input readonly value="${esc(shareUrl)}" aria-label="Share link"></p>` : ''}
       ${flash ? `<p class="flash" role="status">${esc(flash)}</p>` : ''}
+      ${askFeedback && !readOnly ? `<p class="flash lgs-ask-feedback" role="status">Got 2 minutes? Tell us what you like and what you would add. <a class="ui-btn ui-btn-primary ui-btn-sm" href="/advisor/feedback?trip=${esc(trip.id)}">Give feedback</a></p>` : ''}
     </div>
   </section>
   <nav class="tabs" role="tablist" aria-label="Trip report sections">
@@ -842,7 +861,7 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
   </div>
   ${hasOptions ? chatPanel(trip, { readOnly }) : ''}
   ${readOnly || !canManage ? '' : `<section class="feedback trip-delete"><details><summary>Delete this trip</summary><form method="post" action="/advisor/trips/${esc(trip.id)}/delete"><p class="small">This removes the trip, its share links and the searches that point to it. It cannot be undone.</p><label><input type="checkbox" name="confirm" value="yes" required> Yes, delete this trip</label><button class="btn-outline" type="submit">Delete trip</button></form></details></section>`}
-  ${readOnly ? '' : `<section class="feedback"><details><summary>Was this helpful? Send feedback</summary><form method="post" action="/advisor/trips/${esc(trip.id)}/feedback"><label>Rating <select name="rating"><option value="">—</option>${[5, 4, 3, 2, 1].map((n) => `<option>${n}</option>`).join('')}</select></label><label for="fb">Comments</label><textarea id="fb" name="message" maxlength="2000" rows="3"></textarea><button class="btn-outline" type="submit">Send feedback</button></form></details></section>`}
+  ${readOnly ? '' : `<section class="feedback"><p><a class="ui-btn ui-btn-ghost ui-btn-sm" href="/advisor/feedback?trip=${esc(trip.id)}">Give feedback on the beta (2 minutes)</a></p><details><summary>Was this helpful? Send a quick rating</summary><form method="post" action="/advisor/trips/${esc(trip.id)}/feedback"><label>Rating <select name="rating"><option value="">—</option>${[5, 4, 3, 2, 1].map((n) => `<option>${n}</option>`).join('')}</select></label><label for="fb">Comments</label><textarea id="fb" name="message" maxlength="2000" rows="3"></textarea><button class="btn-outline" type="submit">Send feedback</button></form></details></section>`}
 </main>`;
   return layout({ title: trip.title, body, user, bodyClass: 'page-dash' });
 }
@@ -860,7 +879,7 @@ function authPage({ mode, error = null, user = null, email = '', notice = null }
     ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
     <button class="btn-primary" type="submit">${signup ? 'Create account' : 'Sign in'}</button>
   </form>
-  <p>${signup ? 'Already have an account? <a href="/advisor/signin">Sign in</a>' : 'New here? Let\'s Go Somewhere is in a private beta, so new accounts are made from an invitation link. <a href="/beta">Ask to be kept posted</a>.'}</p></main>`;
+  <p>${signup ? 'Already have an account? <a href="/advisor/signin">Sign in</a>' : 'Joined the beta with just your email? Open your personal link instead (it is on the welcome page and your account page). New here? <a href="/beta/register">Join the private beta</a>.'}</p></main>`;
   return layout({ title: signup ? 'Create account' : 'Sign in', body, user });
 }
 
@@ -873,11 +892,16 @@ function accountPage({ user, plan, usage, trips, history, plans, beta = null, da
       summary: `${esc(betaLeft)} of ${esc(beta.tripLimit)} free trip${beta.tripLimit === 1 ? '' : 's'} left · tell us what you think`,
       body: `<p>Welcome, ${esc(beta.nickname)}. Thank you for testing Let's Go Somewhere. It is free: there are no bookings, payments or subscriptions.</p>
   <p><strong>${esc(betaLeft)} of ${esc(beta.tripLimit)}</strong> new trip${beta.tripLimit === 1 ? '' : 's'} left. You can always open, change and ask about the trips you already have.</p>
-  <form method="post" action="/advisor/account/feedback" class="stack beta-feedback">
-    <fieldset class="beta-rating"><legend>How is it going? (optional)</legend>${[1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="rating" value="${n}"> ${n}</label>`).join(' ')}</fieldset>
-    <label>Your feedback<textarea name="message" maxlength="2000" rows="3" placeholder="What worked, what was confusing, what you wish it did"></textarea></label>
-    <button class="ui-btn ui-btn-primary" type="submit">Send feedback</button>
-  </form>`,
+  <p><a class="ui-btn ui-btn-primary" href="/advisor/feedback">Give feedback (about 2 minutes)</a></p>
+  ${beta.personalLink ? `<h3>Your personal link</h3>
+  <p class="small">Open this link on any phone or computer to get back to your trips. Keep it private: anyone with it can open your account.</p>
+  <div class="lgs-copy"><input readonly value="${esc(beta.personalLink)}" aria-label="Your personal link" data-copy-src><button type="button" class="ui-btn ui-btn-primary ui-btn-sm" data-copy>Copy link</button></div>` : ''}
+  ${beta.hasPassword ? '' : `<details class="beta-password"><summary>Add a password (optional)</summary>
+  <form method="post" action="/advisor/account/password" class="stack">
+    <p class="small">With a password you can also sign in with your email on any device, without your link.</p>
+    <label>Choose a password (at least 10 characters)<input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label>
+    <button class="ui-btn ui-btn-ghost" type="submit">Save password</button>
+  </form></details>`}`,
     })] : []),
     // Testers see the beta section instead of plans (no sales features in the beta).
     ...(beta ? [] : [shell.section({
@@ -906,7 +930,7 @@ function accountPage({ user, plan, usage, trips, history, plans, beta = null, da
   <details><summary>Delete my account and data</summary>
   <form method="post" action="/advisor/account/delete" class="stack">
     <p class="small">This permanently deletes your account, every trip you own, their share links, your search history and your feedback, and signs you out everywhere. Daily backup copies roll off within 7 days.</p>
-    <label>Your password<input type="password" name="password" autocomplete="current-password" required maxlength="200"></label>
+    ${beta && beta.hasPassword === false ? '' : '<label>Your password<input type="password" name="password" autocomplete="current-password" required maxlength="200"></label>'}
     <label><input type="checkbox" name="confirm" value="yes" required> Yes, delete my account and all my data</label>
     <button class="btn-outline" type="submit">Delete my account and data</button>
   </form></details>`,
@@ -1011,7 +1035,7 @@ function privacyPage({ user, analyticsOn, gpc, flash = null, searchDays, guestDa
   <section class="beta-privacy" id="private-beta" aria-labelledby="pb-title">
   <h2 id="pb-title">Private beta: the short version</h2>
   <ul>
-    <li><strong>What we collect from testers</strong>: your nickname or first name, your email, a password (stored only as a secure one-way hash), the trip requests you type, the trips and tasks you make, and feedback you send.</li>
+    <li><strong>What we collect from testers</strong>: your nickname or first name, your email, a password if you choose one (stored only as a secure one-way hash), the trip requests you type, the trips and tasks you make, and feedback you send.</li>
     <li><strong>Why we need your email</strong>: it is your sign-in name and how the site owner knows who was invited. We do not send marketing email, and we never share it.</li>
     <li><strong>What activity we record</strong>: when you joined, when you last used the site, when you create or save a trip, which kinds of trips you explored (for example camping or cruises), when you send feedback, and when your data is reset or your access changes. The site owner sees these dates and counts, not what you typed. We do not record keystrokes, screens or each page you visit, and we use no outside analytics.</li>
     <li><strong>How long test data is kept</strong>: until you reset it or delete your account, or until the private beta ends.</li>
@@ -1020,11 +1044,12 @@ function privacyPage({ user, analyticsOn, gpc, flash = null, searchDays, guestDa
   </ul>
   </section>
   <section class="beta-privacy" id="beta-signup" aria-labelledby="bs-title">
-  <h2 id="bs-title">"Keep me posted" on the beta page</h2>
+  <h2 id="bs-title">Joining the beta with your email</h2>
   <ul>
-    <li><strong>What we keep</strong>: only the email you type and the date. Nothing else is asked for.</li>
-    <li><strong>What we use it for</strong>: to tell you about changes and when a place in the beta opens up, and possibly to invite you. No newsletters, no selling, and we never share it.</li>
-    <li><strong>How long</strong>: until the beta ends, or sooner if you ask us to remove it.</li>
+    <li><strong>What we keep</strong>: the email you type and the date. If there is a place, it becomes your tester account (see "Private beta" above). If the beta is full, it goes on a waiting list. Nothing else is asked for.</li>
+    <li><strong>What we use it for</strong>: your tester account, or to let you in when a place opens. We do not send emails today. No newsletters, no selling, and we never share it.</li>
+    <li><strong>Your personal link</strong>: you get a private link that signs you in. Anyone with it can open your trips, so keep it to yourself. The site owner can make a new one, which stops the old one working. Your device remembers you for 90 days with a cookie that only does this.</li>
+    <li><strong>How long</strong>: until the beta ends, or sooner if you delete your account or ask us to remove your email.</li>
   </ul>
   </section>
   <h2>What we store</h2>

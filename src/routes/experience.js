@@ -3,7 +3,10 @@
  *
  *   GET /my-tasks                 My Tasks (customer)
  *   GET /companion                Travel Companion (customer)
- *   GET /beta                     Public beta page: what the site does, screenshots, "keep me posted" email
+ *   GET /beta                     Link to share: Discover with "Please register as a beta tester"
+ *   GET /beta/register            Private beta page: what the site does, screenshots, email-only sign-up
+ *   GET /beta/welcome             After joining: the tester's personal link, then start planning
+ *   GET /beta/me/:token           A tester's personal link: signs them back in on any device
  *   GET /planning-desk[/section]  Planning Desk (site owner only: admin password or admin account)
  *
  * Discover is the homepage (/) and My Trips is /advisor/trips; both already exist.
@@ -13,6 +16,7 @@ const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const views = require('../views/experienceViews');
 const { identify, startSession } = require('./advisor');
+const { renderDiscover } = require('./home');
 const beta = require('../experience/beta');
 const tasks = require('../experience/tripTasks');
 const help = require('../experience/helpKnowledge');
@@ -111,7 +115,7 @@ function originOf(req) {
 
 /** Beta testers page data, plus the copyable link of each pending invitation (owner only). */
 function testersData(req) {
-  return { ...beta.overview(), links: beta.pendingLinks(originOf(req)) };
+  return { ...beta.overview(), links: beta.pendingLinks(originOf(req)), personalLinks: beta.personalLinks(originOf(req)) };
 }
 
 router.post('/planning-desk/testers/invite', requireOwner, requireSameOrigin, (req, res) => {
@@ -124,7 +128,7 @@ router.post('/planning-desk/testers/invite', requireOwner, requireSameOrigin, (r
 });
 
 router.post('/planning-desk/testers/settings', requireOwner, requireSameOrigin, (req, res) => {
-  const r = beta.updateSettings({ tripLimit: req.body?.tripLimit, maxTesters: req.body?.maxTesters, inviteOnly: req.body?.inviteOnly === 'on' });
+  const r = beta.updateSettings({ tripLimit: req.body?.tripLimit, maxTesters: req.body?.maxTesters, inviteOnly: req.body?.inviteOnly === 'on', publicSignup: req.body?.publicSignup === 'on', ...(req.body?.signupsPerDay !== undefined ? { signupsPerDay: req.body.signupsPerDay } : {}) });
   return testersBack(res, r.ok ? 'Settings saved.' : r.error);
 });
 
@@ -146,6 +150,7 @@ router.post('/planning-desk/testers/:userId/:action', requireOwner, requireSameO
   if (!beta.testerRecord(userId)) return testersBack(res, 'Tester not found.');
   if (action === 'revoke') return testersBack(res, beta.revokeTester(userId).ok ? 'Access revoked. They have been signed out.' : 'Could not revoke.');
   if (action === 'restore') return testersBack(res, beta.restoreTester(userId).ok ? 'Access given back.' : 'Could not give access back (the account may be deleted).');
+  if (action === 'newlink') return testersBack(res, beta.replacePersonalLink(userId).ok ? 'New personal link made. The old one no longer works. Copy it from the tester\'s row.' : 'Could not make a new link.');
   if (action === 'reset') {
     const r = beta.resetTripData(userId, { resetCounter: true });
     return testersBack(res, `Trip data reset: ${r.trips} trip${r.trips === 1 ? '' : 's'} deleted, free trips given back.`);
@@ -157,43 +162,88 @@ router.post('/planning-desk/testers/waitlist/:id/remove', requireOwner, requireS
   testersBack(res, beta.removeFromWaitlist(String(req.params.id)).ok ? 'Email removed from the sign-up list.' : 'That email was not found.');
 });
 
-/* ---------------- Public beta page: "keep me posted" sign-up (2026-12-05) ---------------- */
+/* ---------------- Public beta: Discover first, then sign up with just an email (2026-12-05) ---------------- */
 
 // A handful of sign-ups per minute per visitor is plenty; stops anyone filling the list by script.
 const notifyLimit = rateLimit({ windowMs: 60 * 1000, limit: Number(process.env.BETA_SIGNUP_PER_MINUTE) || 5, standardHeaders: 'draft-8', legacyHeaders: false, message: 'Too many tries. Please wait a minute.' });
+// Personal and invite links: generous for real people, slow for anyone guessing.
+const linkLimit = rateLimit({ windowMs: 60 * 1000, limit: Number(process.env.BETA_LINK_PER_MINUTE) || 30, standardHeaders: 'draft-8', legacyHeaders: false, message: 'Too many tries. Please wait a minute.' });
 
-router.get('/beta', (req, res) => {
-  const state = ['1', 'again', 'bad'].includes(req.query.joined) ? req.query.joined : null;
-  res.send(views.betaPublicPage({ state }));
-});
-
-router.post('/beta/notify', notifyLimit, requireSameOrigin, (req, res) => {
-  // A hidden "website" box: people never fill it, simple bots do. Pretend it worked.
-  if (req.body?.website) return res.redirect(303, '/beta?joined=1#signup');
-  const r = beta.joinWaitlist(req.body?.email);
-  if (!r.ok) return res.status(400).send(views.betaPublicPage({ state: 'bad', email: String(req.body?.email || '').slice(0, 254) }));
-  return res.redirect(303, `/beta?joined=${r.already ? 'again' : '1'}#signup`);
-});
-
-/* ---------------- Private beta: the invited tester's join page ---------------- */
-
-router.get('/beta/join/:token', identify, (req, res) => {
+function noStore(res) {
   res.set('Cache-Control', 'no-store');
   res.set('X-Robots-Tag', 'noindex');
-  const c = beta.checkInvite(req.params.token);
-  if (!c.ok) return res.status(c.reason === 'invalid' ? 404 : 410).send(views.betaJoinPage({ state: c.reason }));
-  return res.send(views.betaJoinPage({ state: 'ok', invite: c.invite, signedInEmail: req.user?.email || null }));
+}
+
+// The link to share (Facebook etc.): opens Discover. Planning asks the visitor to register first.
+router.get('/beta', identify, (req, res) => {
+  // Old links to the sign-up message still work.
+  if (req.query.joined) return res.redirect(302, `/beta/register?joined=${encodeURIComponent(String(req.query.joined))}`);
+  return renderDiscover(req, res, { registerHref: '/beta/register' });
 });
 
-router.post('/beta/join/:token', identify, requireSameOrigin, (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  const r = beta.acceptInvite(req.params.token, { password: req.body?.password, signedInUser: req.user });
+const REGISTER_STATES = ['joined', 'exists', 'full', 'daily', 'closed', 'bad', '1', 'again'];
+
+// "Private beta" page: what the site does, screenshots, and the one-box email sign-up.
+router.get('/beta/register', identify, (req, res) => {
+  noStore(res);
+  if (req.user && beta.testerRecord(req.user.id)?.status === 'active') return res.redirect(303, '/');
+  const state = REGISTER_STATES.includes(req.query.joined) ? req.query.joined : null;
+  return res.send(views.betaPublicPage({ state, signedInEmail: req.user?.email || null }));
+});
+
+function registerHandler(req, res) {
+  noStore(res);
+  // A hidden "website" box: people never fill it, simple bots do. Pretend it worked.
+  if (req.body?.website) return res.redirect(303, '/beta/register?joined=full#signup');
+  const r = beta.selfRegister(req.body?.email, { signedInUser: req.user || null });
+  if (r.state === 'bad') return res.status(400).send(views.betaPublicPage({ state: 'bad', email: String(req.body?.email || '').slice(0, 254) }));
+  if (r.state !== 'joined') return res.redirect(303, `/beta/register?joined=${r.state}#signup`);
+  if (!req.user || req.user.id !== r.user.id) startSession(req, res, r.user, { long: true });
+  return res.redirect(303, '/beta/welcome');
+}
+router.post('/beta/register', notifyLimit, identify, requireSameOrigin, registerHandler);
+// The older "keep me posted" form posts here; it now signs people up the same way.
+router.post('/beta/notify', notifyLimit, identify, requireSameOrigin, registerHandler);
+
+// After joining: their personal link to save, then straight on to planning.
+router.get('/beta/welcome', identify, (req, res) => {
+  noStore(res);
+  if (!req.user) return res.redirect(303, '/beta/register');
+  const me = beta.myBeta(req.user.id);
+  if (!me) return res.redirect(303, '/beta/register');
+  return res.send(views.betaWelcomePage({ me, link: me.personalToken ? beta.personalLinkFor(me.personalToken, originOf(req)) : null }));
+});
+
+// A tester's personal link: signs them in on this device and takes them back to where they were.
+router.get('/beta/me/:token', linkLimit, identify, (req, res) => {
+  noStore(res);
+  const r = beta.checkPersonalLink(req.params.token);
+  if (!r.ok) return res.status(404).send(views.betaLinkProblemPage());
+  if (!req.user || req.user.id !== r.user.id) startSession(req, res, r.user, { long: true });
+  return res.redirect(303, '/');
+});
+
+/* ---------------- Private beta: an invited tester's link ---------------- */
+
+// The invite link opens Discover with a personal hello; Register goes to the one-tap join page.
+router.get('/beta/join/:token', linkLimit, identify, (req, res) => {
+  noStore(res);
+  const c = beta.checkInvite(req.params.token);
+  if (!c.ok) return res.status(c.reason === 'invalid' ? 404 : 410).send(views.betaJoinPage({ state: c.reason }));
+  if (req.query.step === 'join') return res.send(views.betaJoinPage({ state: 'ok', invite: c.invite, signedInEmail: req.user?.email || null }));
+  const joinPath = `/beta/join/${encodeURIComponent(req.params.token)}`;
+  return renderDiscover(req, res, { registerHref: `${joinPath}?step=join`, joinAction: joinPath, nickname: c.invite.nickname, email: c.invite.email });
+});
+
+router.post('/beta/join/:token', linkLimit, identify, requireSameOrigin, (req, res) => {
+  noStore(res);
+  const r = beta.acceptInvite(req.params.token, { password: req.body?.password || null, signedInUser: req.user });
   if (!r.ok) {
     if (r.invite) return res.status(400).send(views.betaJoinPage({ state: 'ok', invite: r.invite, error: r.reason === 'signin' ? 'signin' : r.error, signedInEmail: req.user?.email || null }));
     return res.status(r.reason === 'invalid' ? 404 : 410).send(views.betaJoinPage({ state: r.reason }));
   }
-  if (!req.user || req.user.id !== r.user.id) startSession(req, res, r.user);
-  return res.redirect(303, `/advisor/account?data=${encodeURIComponent('Welcome to the private beta! Start on Discover: tell me about the trip you have in mind.')}#beta`);
+  if (!req.user || req.user.id !== r.user.id) startSession(req, res, r.user, { long: true });
+  return res.redirect(303, '/beta/welcome');
 });
 
 router.get('/planning-desk', requireOwner, (req, res) => {

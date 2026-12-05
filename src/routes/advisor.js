@@ -29,6 +29,7 @@ const profileService = require('../services/profileService');
 const dataRights = require('../advisor/dataRights');
 const backup = require('../advisor/backup');
 const beta = require('../experience/beta');
+const feedbackForm = require('../experience/feedbackForm');
 
 const pages = express.Router();
 const api = express.Router();
@@ -286,7 +287,7 @@ pages.get('/trips/:id', (req, res) => {
   const trip = loadTripFor(req, res);
   if (!trip) return;
   const tab = String(req.query.tab || 'overview');
-  res.send(views.dashboardPage({ trip, user: req.user, canManage: dataRights.isOwner(trip, { user: req.user, guestId: req.guestId }), proposalView: proposals.compare(trip), tab, picks: queryList(req.query.pick), history: historyView(trip, req.query), lastDiff: req.query.changed ? lastDiffOf(trip) : null, flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null, shareUrl: req.query.share ? `${req.protocol}://${req.get('host')}/advisor/s/${encodeURIComponent(String(req.query.share))}` : null }));
+  res.send(views.dashboardPage({ trip, user: req.user, canManage: dataRights.isOwner(trip, { user: req.user, guestId: req.guestId }), proposalView: proposals.compare(trip), tab, picks: queryList(req.query.pick), history: historyView(trip, req.query), lastDiff: req.query.changed ? lastDiffOf(trip) : null, askFeedback: req.query.ask === 'feedback', flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null, shareUrl: req.query.share ? `${req.protocol}://${req.get('host')}/advisor/s/${encodeURIComponent(String(req.query.share))}` : null }));
 });
 
 pages.post('/trips/:id/messages', requireSameOrigin, async (req, res, next) => {
@@ -317,7 +318,10 @@ pages.post('/trips/:id/save', requireSameOrigin, (req, res) => {
   trip.saved = true;
   accounts.saveTrip(trip);
   if (firstSave) beta.recordEvent(req.user.id, 'trip_saved');
-  return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Your trip is saved. Find it any time in My Trips.')}`);
+  // Testers: after their first saved trip, a one-time nudge to the feedback form (2026-12-05).
+  const t = firstSave ? beta.testerRecord(req.user.id) : null;
+  const nudge = t && !t.feedbackNudged ? beta.markFeedbackNudged(req.user.id) : false;
+  return res.redirect(303, `/advisor/trips/${trip.id}?flash=${encodeURIComponent('Your trip is saved. Find it any time in My Trips.')}${nudge ? '&ask=feedback' : ''}`);
 });
 
 // Quotes the customer enters (Phase 1): re-price the trip from stored research, no provider calls.
@@ -521,10 +525,41 @@ pages.post('/account/reset', requireSameOrigin, (req, res) => {
 pages.post('/account/feedback', requireSameOrigin, (req, res) => {
   if (!req.user) return res.redirect(303, '/advisor/signin');
   const message = String(req.body?.message || '').trim();
-  if (!message && !req.body?.rating) return res.redirect(303, `/advisor/account?data=${encodeURIComponent('Please write a few words or pick a rating.')}#beta`);
-  accounts.addFeedback({ userId: req.user.id, tripId: null, rating: req.body?.rating, message });
+  const answers = feedbackForm.clean(req.body || {});
+  if (feedbackForm.isEmpty(answers, { rating: req.body?.rating, message })) return res.redirect(303, `/advisor/account?data=${encodeURIComponent('Please write a few words or pick a rating.')}#beta`);
+  beta.addFeedback({ userId: req.user.id, tripId: null, rating: req.body?.rating, message, ...answers });
   beta.recordEvent(req.user.id, 'feedback');
   return res.redirect(303, `/advisor/account?data=${encodeURIComponent('Thank you. Your feedback was sent to the site owner.')}#beta`);
+});
+
+/* ---------- the beta feedback form (2026-12-05): likes, nice-to-haves, feature ratings ---------- */
+
+pages.get('/feedback', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const tripId = typeof req.query.trip === 'string' ? req.query.trip : null;
+  const trip = tripId ? accounts.getTrip(tripId) : null;
+  const okTrip = trip && accounts.canView(trip, { user: req.user, guestId: req.guestId }) ? trip : null;
+  res.send(require('../views/experienceViews').feedbackPage({ trip: okTrip ? { id: okTrip.id, title: okTrip.title } : null, sent: req.query.sent === '1', empty: req.query.sent === '0', features: feedbackForm.FEATURES }));
+});
+
+pages.post('/feedback', requireSameOrigin, (req, res) => {
+  const tripId = typeof req.body?.trip === 'string' && req.body.trip ? req.body.trip : null;
+  const trip = tripId ? accounts.getTrip(tripId) : null;
+  const okTrip = trip && accounts.canView(trip, { user: req.user, guestId: req.guestId }) ? trip : null;
+  const message = String(req.body?.message || '').trim();
+  const answers = feedbackForm.clean(req.body || {});
+  const tripPart = okTrip ? `&trip=${encodeURIComponent(okTrip.id)}` : '';
+  if (feedbackForm.isEmpty(answers, { rating: req.body?.rating, message })) return res.redirect(303, `/advisor/feedback?sent=0${tripPart}`);
+  beta.addFeedback({ userId: req.user?.id || null, tripId: okTrip ? okTrip.id : null, rating: req.body?.rating, message, ...answers });
+  if (req.user) beta.recordEvent(req.user.id, 'feedback');
+  return res.redirect(303, `/advisor/feedback?sent=1${tripPart}`);
+});
+
+// Someone who joined with only an email may choose a password, to sign in anywhere without their link.
+pages.post('/account/password', requireSameOrigin, (req, res) => {
+  if (!req.user) return res.redirect(303, '/advisor/signin');
+  const r = beta.setPassword(req.user.id, req.body?.password);
+  return res.redirect(303, `/advisor/account?data=${encodeURIComponent(r.ok ? 'Password saved. You can now also sign in with your email and password.' : r.error)}#beta`);
 });
 
 pages.get('/account/data', (req, res) => {
@@ -536,8 +571,11 @@ pages.post('/account/delete', requireSameOrigin, (req, res) => {
   if (!req.user) return res.redirect(303, '/advisor/signin');
   const back = (msg) => res.redirect(303, `/advisor/account?data=${encodeURIComponent(msg)}#your-data`);
   if (req.body?.confirm !== 'yes') return back('Tick the box to confirm deleting your account.');
-  const check = accounts.authenticate({ email: req.user.email, password: req.body?.password });
-  if (!check.ok) return back('Password is incorrect. Your account was not deleted.');
+  // Accounts made from just an email have no password to type; the ticked box is the confirmation.
+  if (beta.hasPassword(req.user.id)) {
+    const check = accounts.authenticate({ email: req.user.email, password: req.body?.password });
+    if (!check.ok) return back('Password is incorrect. Your account was not deleted.');
+  }
   dataRights.deleteAccount(req.user.id);
   beta.forgetTester(req.user.id);
   res.append('Set-Cookie', `${accounts.SESSION_COOKIE}=; ${cookieAttrs(req, 0)}`);
@@ -585,10 +623,13 @@ const BETA_SIGNUP = "Let's Go Somewhere is in a private beta. Please use the inv
 pages.get('/signup', (req, res) => res.send(views.authPage({ mode: 'signup', user: req.user, notice: beta.settings().inviteOnly ? BETA_SIGNUP : null })));
 pages.get('/signin', (req, res) => res.send(views.authPage({ mode: 'signin', user: req.user })));
 
-function startSession(req, res, user) {
+/** long: beta testers stay signed in on this device for 90 days (2026-12-05). */
+function startSession(req, res, user, { long = false } = {}) {
+  const ttl = long ? beta.LONG_SESSION_TTL_MS : accounts.SESSION_TTL_MS;
   const token = accounts.createSession(user.id);
+  if (long) beta.extendSession(token, ttl);
   accounts.claimGuestTrips(req.guestId, user.id);
-  res.append('Set-Cookie', `${accounts.SESSION_COOKIE}=${token}; ${cookieAttrs(req, accounts.SESSION_TTL_MS / 1000)}`);
+  res.append('Set-Cookie', `${accounts.SESSION_COOKIE}=${token}; ${cookieAttrs(req, ttl / 1000)}`);
 }
 
 pages.post('/signup', requireSameOrigin, (req, res) => {
@@ -614,10 +655,18 @@ pages.post('/signout', requireSameOrigin, (req, res) => {
   return res.redirect(303, '/advisor');
 });
 
+function betaForAccount(req) {
+  const me = beta.myBeta(req.user.id);
+  if (!me) return null;
+  const origin = process.env.PUBLIC_SITE_URL || `${req.protocol}://${req.get('host')}`;
+  return { ...me, personalLink: me.personalToken ? beta.personalLinkFor(me.personalToken, origin) : null, personalToken: undefined };
+}
+
 pages.get('/account', (req, res) => {
+  res.set('Cache-Control', 'no-store');
   if (!req.user) return res.redirect(303, '/advisor/signin');
   const u = usageLine(req);
-  return res.send(views.accountPage({ user: req.user, plan: u.plan, usage: { used: u.used }, trips: accounts.listTrips(req.ownerKey), history: accounts.searchHistory(req.ownerKey, 20), plans: PLANS, beta: beta.myBeta(req.user.id), dataFlash: req.query.data ? String(req.query.data).slice(0, 120) : null, retentionDays: dataRights.SEARCH_RETENTION_DAYS }));
+  return res.send(views.accountPage({ user: req.user, plan: u.plan, usage: { used: u.used }, trips: accounts.listTrips(req.ownerKey), history: accounts.searchHistory(req.ownerKey, 20), plans: PLANS, beta: betaForAccount(req), dataFlash: req.query.data ? String(req.query.data).slice(0, 120) : null, retentionDays: dataRights.SEARCH_RETENTION_DAYS }));
 });
 
 /* ---------- admin ---------- */
