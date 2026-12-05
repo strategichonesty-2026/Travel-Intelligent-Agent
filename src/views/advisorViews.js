@@ -205,7 +205,7 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
       </form>`}
       ${notice && !gate ? `<p class="clarify" role="status">${esc(notice)} <a href="/beta/register">See what it does and join the beta</a>.</p>` : ''}
       ${error && !gate ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
-      ${gate ? '' : `<div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
+      ${gate ? '' : `<div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}<a class="lgs-sample-link" href="#more-examples">Sample of questions ${shell.icon('arrowRight')}</a></div>
       <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>`}
       ${questions.length ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul><p>Add it to your request above and press the button again.</p></div>` : ''}
     </div>
@@ -231,8 +231,9 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
     <div><h3>3 · See the full cost</h3><p>Flights, fares, gratuities, transfers and extras for your whole group. Every price says if it is confirmed, advertised or estimated.</p></div>
   </section>
 
-  <section class="lgs-section examples">
+  <section class="lgs-section examples" id="more-examples">
     <h2>More examples</h2>
+    <p class="ui-muted lgs-examples-hint">Click any box.</p>
     <div class="example-list">${EXAMPLES.map((e) => `<button type="button" class="example" data-example="${esc(e)}">${esc(e)}</button>`).join('')}</div>
   </section>
   ${recent.length ? `<section class="lgs-section recent"><h2>Recent searches</h2><ul>${recent.map((r) => `<li><a href="/advisor/trips/${esc(r.tripId)}">${esc(r.text)}</a> <span class="muted small">${esc(r.at.slice(0, 10))}</span></li>`).join('')}</ul></section>` : ''}

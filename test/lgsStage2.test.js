@@ -106,6 +106,8 @@ test('[REQ-21][TC-REQ21-002] Discover starts a trip from plain English and asks 
   const got = {
     homeHasComposer: /class="ask lgs-composer"/.test(home.text) && /Plan My Trip/.test(home.text),
     starterCards: (home.text.match(/<article class="lgs-card">/g) || []).length,
+    sampleLink: /<a class="lgs-sample-link" href="#more-examples">Sample of questions/.test(home.text)
+      && /id="more-examples"[\s\S]*?Click any box\./.test(home.text),
     tripId: Boolean(id),
     nextSteps,
     askBubble: /lgs-bubble/.test(questionBlock),
@@ -116,6 +118,7 @@ test('[REQ-21][TC-REQ21-002] Discover starts a trip from plain English and asks 
   recordActual(t, got);
   assert.ok(got.homeHasComposer, 'Discover has the request form');
   assert.equal(got.starterCards, 3, 'three starter ideas');
+  assert.ok(got.sampleLink, '"Sample of questions" link next to Plan My Trip jumps to More examples');
   assert.equal(got.nextSteps, 1, 'exactly one next step');
   assert.ok(got.askBubble, 'the question is shown as the assistant asking');
   assert.equal(got.questionMarks, 1, 'one question only');
