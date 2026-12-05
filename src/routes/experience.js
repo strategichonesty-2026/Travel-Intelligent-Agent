@@ -3,12 +3,14 @@
  *
  *   GET /my-tasks                 My Tasks (customer)
  *   GET /companion                Travel Companion (customer)
+ *   GET /beta                     Public beta page: what the site does, screenshots, "keep me posted" email
  *   GET /planning-desk[/section]  Planning Desk (site owner only: admin password or admin account)
  *
  * Discover is the homepage (/) and My Trips is /advisor/trips; both already exist.
  */
 
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
 const views = require('../views/experienceViews');
 const { identify, startSession } = require('./advisor');
 const beta = require('../experience/beta');
@@ -92,7 +94,7 @@ function deskData(section, req) {
   if (section === 'insights') return desk.insights();
   if (section === 'evidence') return desk.evidence();
   if (section === 'providers') return desk.providers();
-  if (section === 'testers') return { ...beta.overview(), flash: typeof req.query.flash === 'string' ? req.query.flash.slice(0, 160) : null };
+  if (section === 'testers') return { ...testersData(req), flash: typeof req.query.flash === 'string' ? req.query.flash.slice(0, 160) : null };
   const state = testCenterState(req);
   if (section === 'backlog') return desk.backlog(state);
   const aiClient = require('../advisor/aiClient');
@@ -107,10 +109,15 @@ function originOf(req) {
   return process.env.PUBLIC_SITE_URL || `${req.protocol}://${req.get('host')}`;
 }
 
+/** Beta testers page data, plus the copyable link of each pending invitation (owner only). */
+function testersData(req) {
+  return { ...beta.overview(), links: beta.pendingLinks(originOf(req)) };
+}
+
 router.post('/planning-desk/testers/invite', requireOwner, requireSameOrigin, (req, res) => {
   res.set('Cache-Control', 'no-store');
   const r = beta.createInvite({ nickname: req.body?.nickname, email: req.body?.email });
-  const data = beta.overview();
+  const data = testersData(req);
   if (!r.ok) return res.status(400).send(views.deskPage('testers', { ...data, error: r.error }));
   // The link (with its secret) is shown once, on this response only. It is never stored or logged.
   return res.send(views.deskPage('testers', { ...data, created: { nickname: r.invite.nickname, email: r.invite.email, expiresAt: r.invite.expiresAt, link: beta.linkFor(r.token, originOf(req)) } }));
@@ -129,7 +136,7 @@ router.post('/planning-desk/testers/invites/:id/cancel', requireOwner, requireSa
 router.post('/planning-desk/testers/invites/:id/replace', requireOwner, requireSameOrigin, (req, res) => {
   res.set('Cache-Control', 'no-store');
   const r = beta.replaceInvite(req.params.id);
-  const data = beta.overview();
+  const data = testersData(req);
   if (!r.ok) return res.status(400).send(views.deskPage('testers', { ...data, error: r.error }));
   return res.send(views.deskPage('testers', { ...data, created: { nickname: r.invite.nickname, email: r.invite.email, expiresAt: r.invite.expiresAt, link: beta.linkFor(r.token, originOf(req)), replaced: true } }));
 });
@@ -144,6 +151,28 @@ router.post('/planning-desk/testers/:userId/:action', requireOwner, requireSameO
     return testersBack(res, `Trip data reset: ${r.trips} trip${r.trips === 1 ? '' : 's'} deleted, free trips given back.`);
   }
   return next();
+});
+
+router.post('/planning-desk/testers/waitlist/:id/remove', requireOwner, requireSameOrigin, (req, res) => {
+  testersBack(res, beta.removeFromWaitlist(String(req.params.id)).ok ? 'Email removed from the sign-up list.' : 'That email was not found.');
+});
+
+/* ---------------- Public beta page: "keep me posted" sign-up (2026-12-05) ---------------- */
+
+// A handful of sign-ups per minute per visitor is plenty; stops anyone filling the list by script.
+const notifyLimit = rateLimit({ windowMs: 60 * 1000, limit: Number(process.env.BETA_SIGNUP_PER_MINUTE) || 5, standardHeaders: 'draft-8', legacyHeaders: false, message: 'Too many tries. Please wait a minute.' });
+
+router.get('/beta', (req, res) => {
+  const state = ['1', 'again', 'bad'].includes(req.query.joined) ? req.query.joined : null;
+  res.send(views.betaPublicPage({ state }));
+});
+
+router.post('/beta/notify', notifyLimit, requireSameOrigin, (req, res) => {
+  // A hidden "website" box: people never fill it, simple bots do. Pretend it worked.
+  if (req.body?.website) return res.redirect(303, '/beta?joined=1#signup');
+  const r = beta.joinWaitlist(req.body?.email);
+  if (!r.ok) return res.status(400).send(views.betaPublicPage({ state: 'bad', email: String(req.body?.email || '').slice(0, 254) }));
+  return res.redirect(303, `/beta?joined=${r.already ? 'again' : '1'}#signup`);
 });
 
 /* ---------------- Private beta: the invited tester's join page ---------------- */

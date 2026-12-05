@@ -183,7 +183,7 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
         <textarea id="request" name="request" rows="3" maxlength="2000" required placeholder="Tell me about the vacation you're imagining. For example: two of us from Minnesota, somewhere warm in January, maybe a cruise or Mexico, around $1,500.">${esc(draft)}</textarea>
         <button type="submit" class="lgs-start">Plan My Trip ${shell.icon('arrowRight')}</button>
       </form>
-      ${notice ? `<p class="clarify" role="status">${esc(notice)}</p>` : ''}
+      ${notice ? `<p class="clarify" role="status">${esc(notice)} <a href="/beta">See what it does and ask to be kept posted</a>.</p>` : ''}
       ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
       <div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
       <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>
@@ -860,7 +860,7 @@ function authPage({ mode, error = null, user = null, email = '', notice = null }
     ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
     <button class="btn-primary" type="submit">${signup ? 'Create account' : 'Sign in'}</button>
   </form>
-  <p>${signup ? 'Already have an account? <a href="/advisor/signin">Sign in</a>' : 'New here? Let\'s Go Somewhere is in a private beta, so new accounts are made from an invitation link.'}</p></main>`;
+  <p>${signup ? 'Already have an account? <a href="/advisor/signin">Sign in</a>' : 'New here? Let\'s Go Somewhere is in a private beta, so new accounts are made from an invitation link. <a href="/beta">Ask to be kept posted</a>.'}</p></main>`;
   return layout({ title: signup ? 'Create account' : 'Sign in', body, user });
 }
 
@@ -1017,6 +1017,14 @@ function privacyPage({ user, analyticsOn, gpc, flash = null, searchDays, guestDa
     <li><strong>How long test data is kept</strong>: until you reset it or delete your account, or until the private beta ends.</li>
     <li><strong>How to reset or delete</strong>: on <a href="/advisor/account#your-data">My account</a>, choose "Reset my test data" to delete your trips and tasks but keep your account, or "Delete my account and data" to remove everything and end your access.</li>
     <li><strong>No bookings or payments</strong>: Let's Go Somewhere is a free planning helper. We take no bookings, no payments and no card details. When you are ready to book, you book directly with the travel company.</li>
+  </ul>
+  </section>
+  <section class="beta-privacy" id="beta-signup" aria-labelledby="bs-title">
+  <h2 id="bs-title">"Keep me posted" on the beta page</h2>
+  <ul>
+    <li><strong>What we keep</strong>: only the email you type and the date. Nothing else is asked for.</li>
+    <li><strong>What we use it for</strong>: to tell you about changes and when a place in the beta opens up, and possibly to invite you. No newsletters, no selling, and we never share it.</li>
+    <li><strong>How long</strong>: until the beta ends, or sooner if you ask us to remove it.</li>
   </ul>
   </section>
   <h2>What we store</h2>

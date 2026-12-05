@@ -6,12 +6,18 @@
  *   invites   { [id]: { nickname, email, tokenHash, createdAt, expiresAt, usedAt, userId, cancelledAt } }
  *   testers   { [userId]: { nickname, invitedAt, joinedAt, status, tripsCreated, tripsTotal, firstTripAt,
  *                           firstSavedAt, lastActiveAt, revokedAt } }
+ *   waitlist  [ { id, email, at, invitedAt } ]   emails left on the public /beta page ("tell me when
+ *             there is news"). Shown to the owner on Beta testers. Nothing else is asked for.
  *   activity  [ { at, type, userId } ]   a short event list (last 500) for beta management only:
  *             invited, registered, trip_created, trip_saved, feedback, reset_self, reset_owner, revoked,
  *             restored. No page views, keystrokes, request text or conversations.
  *
  * Security:
- *   - An invite link carries a random 32-byte token. Only its sha256 hash is stored.
+ *   - An invite link carries a random 32-byte token. Its sha256 hash is used to check it. So that the
+ *     owner can copy a pending link again later (owner request 2026-12-05), the token is also kept
+ *     ENCRYPTED (AES-256-GCM) with a key made from a server secret (INVITE_LINK_SECRET, or else
+ *     ADMIN_PASSWORD), which is not in the data file. The data file or a backup alone never reveals
+ *     a working link. The encrypted copy is removed when the link is used, revoked or replaced.
  *   - A link works once, and only until it expires (7 days). Knowing the email is not enough:
  *     the tester must open the link and choose a password.
  *   - Revoking a tester ends their sessions at once; they cannot sign in or plan again.
@@ -32,6 +38,7 @@ const INVITE_TTL_MS = 7 * 86400000;
 const ACTIVITY_WRITE_EVERY_MS = 10 * 60000;
 const DEFAULT_MAX_TESTERS = 15; // the one place the default capacity is set; the owner can change it
 const ACTIVITY_KEEP = 500;
+const WAITLIST_KEEP = 2000;
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
 
 /** Default settings. Invite-only is on unless BETA_INVITE_ONLY=off (the automated tests use that). */
@@ -41,6 +48,36 @@ function defaultSettings(env = process.env) {
 
 function hashToken(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
+/** Key for the stored link copies. No server secret: links are shown once only, as before. */
+function linkKey(env = process.env) {
+  const secret = env.INVITE_LINK_SECRET || env.ADMIN_PASSWORD;
+  if (!secret) return null;
+  return crypto.createHash('sha256').update(`lgs-invite-link:${secret}`).digest();
+}
+
+function sealToken(token) {
+  const key = linkKey();
+  if (!key) return null;
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([c.update(String(token), 'utf8'), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64url');
+}
+
+/** Returns the plain token, or null if it cannot be opened (no secret, secret changed, tampered). */
+function openToken(box) {
+  const key = linkKey();
+  if (!key || typeof box !== 'string') return null;
+  try {
+    const raw = Buffer.from(box, 'base64url');
+    const d = crypto.createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
+    d.setAuthTag(raw.subarray(12, 28));
+    return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8');
+  } catch {
+    return null;
+  }
 }
 
 function section(doc) {
@@ -53,7 +90,7 @@ function section(doc) {
 /** Read-only view of doc.beta that never writes (an empty store stays empty). */
 function view(doc) {
   const b = doc.beta || {};
-  return { settings: { ...defaultSettings(), ...(b.settings || {}) }, invites: b.invites || {}, testers: b.testers || {}, activity: b.activity || [] };
+  return { settings: { ...defaultSettings(), ...(b.settings || {}) }, invites: b.invites || {}, testers: b.testers || {}, activity: b.activity || [], waitlist: b.waitlist || [] };
 }
 
 /** Adds one beta-management event (inside a store.update). Only the event type, time and account id. */
@@ -141,8 +178,9 @@ function createInvite({ nickname, email }, now = Date.now()) {
 /** Creates the invite record (inside a store.update) and returns the plain token once. */
 function issue(doc, nick, e, token, now) {
   const b = section(doc);
-  const invite = { id: store.newId(9), nickname: nick, email: e, tokenHash: hashToken(token), createdAt: new Date(now).toISOString(), expiresAt: now + INVITE_TTL_MS, usedAt: null, userId: null, cancelledAt: null };
+  const invite = { id: store.newId(9), nickname: nick, email: e, tokenHash: hashToken(token), tokenBox: sealToken(token), createdAt: new Date(now).toISOString(), expiresAt: now + INVITE_TTL_MS, usedAt: null, userId: null, cancelledAt: null };
   b.invites[invite.id] = invite;
+  for (const w of b.waitlist || []) if (w.email === e && !w.invitedAt) w.invitedAt = new Date(now).toISOString();
   logEvent(doc, 'invited', null, now);
   return { ok: true, token, invite: publicInvite(invite, now) };
 }
@@ -162,12 +200,30 @@ function replaceInvite(inviteId, now = Date.now()) {
       return { ok: false, error: `The beta is full (${view(doc).settings.maxTesters} places). Revoke someone or raise the maximum first.` };
     }
     if (!old.cancelledAt) old.cancelledAt = new Date(now).toISOString();
+    delete old.tokenBox;
     return issue(doc, old.nickname, old.email, token, now);
   });
 }
 
 function linkFor(token, origin) {
   return `${String(origin || '').replace(/\/$/, '')}/beta/join/${encodeURIComponent(token)}`;
+}
+
+/**
+ * Owner only: the copyable link of every PENDING invitation, as { [inviteId]: link }. Older
+ * invitations made before links were kept (or after the server secret changed) are left out; the
+ * owner can use "Replace link" for those.
+ */
+function pendingLinks(origin, now = Date.now()) {
+  return store.read((doc) => {
+    const out = {};
+    for (const i of Object.values(view(doc).invites)) {
+      if (i.usedAt || i.cancelledAt || i.expiresAt <= now || !i.tokenBox) continue;
+      const token = openToken(i.tokenBox);
+      if (token && hashToken(token) === i.tokenHash) out[i.id] = linkFor(token, origin);
+    }
+    return out;
+  });
 }
 
 /** Placeholder for a future email sender. Today the owner copies the link (no email service). */
@@ -221,6 +277,7 @@ function acceptInvite(token, { password = null, signedInUser = null } = {}, now 
     if (!inv || inv.usedAt) return { ok: false, reason: 'used' };
     inv.usedAt = new Date(now).toISOString();
     inv.userId = user.id;
+    delete inv.tokenBox;
     const prev = b.testers[user.id];
     b.testers[user.id] = {
       userId: user.id,
@@ -279,18 +336,33 @@ function cancelInvite(inviteId, now = Date.now()) {
     const inv = section(doc).invites[inviteId];
     if (!inv || inv.usedAt || inv.cancelledAt) return { ok: false };
     inv.cancelledAt = new Date(now).toISOString();
+    delete inv.tokenBox;
     return { ok: true };
   });
 }
 
 /**
- * Deletes one person's trips (and with them their tasks, share links and the trips' feedback)
+ * Deletes one person's trips (and with them their tasks and share links; their feedback is kept)
  * plus their search history. The account itself stays. Only this owner's data is touched.
  * resetCounter: the owner's reset also gives the tester their free trips back.
  */
 function resetTripData(userId, { resetCounter = false } = {}) {
   const ownerKey = `user:${userId}`;
   const ids = store.read((doc) => Object.values(doc.trips || {}).filter((t) => t.ownerKey === ownerKey).map((t) => t.id));
+  // Feedback is kept (the reset text promises it). Deleting a trip also deletes feedback linked to
+  // it, so first unlink this person's feedback from the trips that are about to go (fix 2026-12-05).
+  if (ids.length) {
+    const gone = new Set(ids);
+    store.update((doc) => {
+      for (const f of doc.feedback || []) {
+        if (f.userId === userId && gone.has(f.tripId)) {
+          f.tripTitle = doc.trips?.[f.tripId]?.title || null;
+          f.tripId = null;
+          f.tripDeleted = true;
+        }
+      }
+    });
+  }
   for (const id of ids) dataRights.deleteTrip(id);
   store.update((doc) => {
     doc.searches = (doc.searches || []).filter((s) => s.ownerKey !== ownerKey);
@@ -384,6 +456,43 @@ function myBeta(userId) {
   });
 }
 
+/* ---------------- Public sign-up list (/beta page) ---------------- */
+
+/** Someone leaves their email on the public beta page. Only the email and the time are stored. */
+function joinWaitlist(email, now = Date.now()) {
+  const e = String(email || '').trim().toLowerCase();
+  if (e.length > 254 || !EMAIL_RE.test(e)) return { ok: false, error: 'Please enter a valid email address.' };
+  return store.update((doc) => {
+    const b = section(doc);
+    if (!b.waitlist) b.waitlist = [];
+    if (b.waitlist.some((w) => w.email === e)) return { ok: true, already: true };
+    b.waitlist.push({ id: store.newId(9), email: e, at: new Date(now).toISOString(), invitedAt: null });
+    if (b.waitlist.length > WAITLIST_KEEP) b.waitlist.splice(0, b.waitlist.length - WAITLIST_KEEP);
+    return { ok: true, already: false };
+  });
+}
+
+function removeFromWaitlist(id) {
+  return store.update((doc) => {
+    const list = doc.beta?.waitlist || [];
+    const i = list.findIndex((w) => w.id === id);
+    if (i < 0) return { ok: false };
+    list.splice(i, 1);
+    return { ok: true };
+  });
+}
+
+/** Who sent a piece of feedback, in words the owner understands. */
+function feedbackAuthor(doc, f, v) {
+  if (!f.userId) return { who: 'Visitor (not signed in)', kind: 'visitor' };
+  const u = doc.users?.[f.userId];
+  const t = v.testers[f.userId];
+  if (u?.role === 'admin' || isAdminEmail(u?.email)) return { who: 'You (owner account)', kind: 'owner' };
+  if (t) return { who: `${t.nickname} (tester)`, kind: 'tester' };
+  if (u) return { who: u.name ? `${u.name} (account)` : 'Signed-in customer', kind: 'customer' };
+  return { who: '(account deleted)', kind: 'deleted' };
+}
+
 function categoriesOf(trip) {
   const out = new Set();
   if (trip.category) out.add(trip.category);
@@ -444,6 +553,14 @@ function overview(now = Date.now()) {
       feedback: registered.reduce((n, t) => n + t.feedback, 0),
     };
     // Each step counts people (distinct invited emails, then testers) who reached it.
+    // Every feedback message, newest first (2026-12-05: the owner asked to read them here).
+    const feedbackList = (doc.feedback || []).slice().reverse().map((f) => {
+      const a = feedbackAuthor(doc, f, v);
+      const trip = f.tripId ? doc.trips?.[f.tripId] : null;
+      return { at: f.at, rating: f.rating, message: f.message, who: a.who, kind: a.kind, about: trip ? trip.title || 'A trip' : f.tripDeleted ? `${f.tripTitle || 'A trip'} (trip since deleted)` : f.tripId ? 'A trip (since deleted)' : 'The beta in general', tripId: trip ? trip.id : null };
+    });
+    summary.feedbackAll = feedbackList.length;
+    const waitlist = (v.waitlist || []).slice().reverse();
     const invitedPeople = new Set(allInvites.map((i) => i.email).filter((e) => e !== '(deleted)')).size;
     const journey = [
       { step: 'Invitation created', n: Math.max(invitedPeople, registered.length) },
@@ -452,12 +569,12 @@ function overview(now = Date.now()) {
       { step: 'Trip saved', n: registered.filter((t) => t.everSaved).length },
       { step: 'Feedback submitted', n: registered.filter((t) => t.feedback > 0).length },
     ];
-    return { settings: v.settings, summary, journey, testers, invites, seatsUsed: summary.placesUsed };
+    return { settings: v.settings, summary, journey, testers, invites, feedbackList, waitlist, seatsUsed: summary.placesUsed };
   });
 }
 
 module.exports = {
   INVITE_TTL_MS, DEFAULT_MAX_TESTERS, defaultSettings, recordEvent, replaceInvite, settings, updateSettings, isAdminEmail, createInvite, linkFor, sendInvite, checkInvite, acceptInvite,
   testerRecord, isRevoked, revokeTester, restoreTester, cancelInvite, resetTripData, forgetTester, planningAccess, recordTripCreated,
-  touch, myBeta, overview, hashToken,
+  touch, myBeta, overview, hashToken, pendingLinks, joinWaitlist, removeFromWaitlist,
 };
