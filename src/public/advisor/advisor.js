@@ -80,7 +80,9 @@
       if (!data.points || !data.points.length) return;
       el.setAttribute('data-ready', '1');
       var map = L.map(el, { scrollWheelZoom: false });
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+      // OpenStreetMap's tile policy needs a Referer; the site sends none by default (same-origin),
+      // which made every tile an "Access blocked" image. Send only our origin, for tiles only.
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, referrerPolicy: 'strict-origin-when-cross-origin', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
       var bounds = [];
       data.points.forEach(function (p) {
         var m = L.circleMarker([p.lat, p.lon], { radius: 8, color: '#0a2f3c', weight: 2, fillColor: p.role.indexOf('airport') >= 0 ? '#2563a8' : '#e0603f', fillOpacity: 0.9 }).addTo(map);

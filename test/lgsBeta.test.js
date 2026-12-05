@@ -784,7 +784,8 @@ test('[REQ-22][TC-REQ22-023] sign up with just an email, get a personal link, co
   const tester = store.read((d) => d.beta.testers[userId]);
   const got = {
     join: join.location, welcome: welcome.status, linkShown: Boolean(m), days: sess ? Math.round((sess.expiresAt - sess.createdAt) / 86400000) : 0,
-    nickname: tester.nickname, nameTopRight: /sh-who-name">Zoe Lake</.test(welcome.text), source: tester.source, planned: planned.status, accountLink: m ? account.text.includes(m[1]) : false, addPassword: /Add a password/.test(account.text),
+    nickname: tester.nickname, nameTopRight: /sh-who-name">Zoe Lake</.test(welcome.text),
+    feedbackButton: /<a class="feedback-launch" href="\/advisor\/feedback">[\s\S]*?Share feedback/.test(home.text), guestFeedbackButton: /feedback-launch/.test((await client().req('GET', '/')).text), source: tester.source, planned: planned.status, accountLink: m ? account.text.includes(m[1]) : false, addPassword: /Add a password/.test(account.text),
     tokenStored: m ? raw.includes(decodeURIComponent(m[2])) : true, hashStored: m ? firstHash === beta.hashToken(decodeURIComponent(m[2])) : false,
     viaLink: viaLink.location, continueLink: /Continue where you left off/.test(home.text),
     strangerState: again.location, strangerSignedIn: strangerAccount.status === 200, signinNoPw: signinNoPw.status,
@@ -797,6 +798,8 @@ test('[REQ-22][TC-REQ22-023] sign up with just an email, get a personal link, co
   assert.equal(got.days, 90);
   assert.equal(got.nickname, 'Zoe Lake');
   assert.ok(got.nameTopRight, 'her name is shown top right');
+  assert.ok(got.feedbackButton, '"Share feedback" button on every page for a signed-in tester');
+  assert.equal(got.guestFeedbackButton, false, 'no feedback button for a visitor who has not signed up');
   assert.equal(got.source, 'public');
   assert.equal(got.planned, 303, 'can plan straight away');
   assert.ok(got.accountLink && got.addPassword);
