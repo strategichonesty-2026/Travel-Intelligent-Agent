@@ -31,7 +31,8 @@ function homeData(req, extra = {}) {
     user: req.user,
     heroImage: landingHero(),
     recent: accounts.searchHistory(req.ownerKey, 5),
-    saved: req.user ? accounts.listTrips(req.ownerKey, { savedOnly: true, limit: 6 }) : [],
+    // Most recent trips first, saved or not, so a tester who stopped half way can continue (2026-12-05).
+    saved: req.user ? accounts.listTrips(req.ownerKey, { limit: 6 }) : [],
     usage: usageLine(req).text,
     categories: CATEGORIES,
     action: '/plan',
@@ -48,11 +49,25 @@ router.get('/', (req, res, next) => {
   return identify(req, res, () => {
     const draft = typeof req.query.q === 'string' ? req.query.q.slice(0, 2000) : '';
     // Private beta: tell visitors up front that planning needs an invitation.
-    const access = betaAccess(req);
-    const notice = !access.ok && access.reason !== 'limit' ? access.message : null;
-    res.send(views.landingPage(homeData(req, { draft, notice })));
+    res.send(views.landingPage(homeData(req, { draft, ...gateFor(req) })));
   });
 });
+
+/**
+ * Private beta: visitors (and signed-in people who are not testers) see Discover with a
+ * "Please register as a beta tester" prompt. registerHref: where Register goes (default: public sign-up).
+ */
+function gateFor(req, { registerHref = '/beta/register', nickname = null } = {}) {
+  const access = betaAccess(req);
+  if (access.ok || access.reason === 'limit') return {};
+  if (access.reason === 'revoked') return { notice: access.message };
+  return { gate: { registerHref, nickname } };
+}
+
+/** Discover for a beta link (/beta, /beta/join/<token>): same page, Register goes where the link says. */
+function renderDiscover(req, res, gateOptions = {}) {
+  res.send(views.landingPage(homeData(req, gateFor(req, gateOptions))));
+}
 
 /** Adds what the unified engine knows to the Advisor's own profile (shared assumptions). */
 function adjustFor(understanding) {
@@ -76,7 +91,7 @@ router.post('/plan', identify, requireSameOrigin, async (req, res, next) => {
     }
     // Private beta: only invited testers (and the owner) can start new trip research.
     const access = betaAccess(req);
-    if (!access.ok) return res.status(access.status).send(views.landingPage(homeData(req, { draft: text, error: access.message })));
+    if (!access.ok) return res.status(access.status).send(views.landingPage(homeData(req, { draft: text, error: access.message, ...gateFor(req) })));
     const understanding = engine.understand(text, { today: today(req), homeProfile: profileService.getProfile() });
     const { routing } = understanding;
     if (routing.mode === MODE.CLARIFY) {
@@ -151,4 +166,4 @@ router.post('/api/intelligence/plan', identify, requireSameOrigin, async (req, r
   }
 });
 
-module.exports = { router, publicRun };
+module.exports = { router, publicRun, renderDiscover, gateFor };

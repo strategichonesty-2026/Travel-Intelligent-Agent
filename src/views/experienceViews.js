@@ -155,8 +155,10 @@ function when(iso) {
   return new Date(t).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 }
 
-function tile(label, value, note = '') {
-  return `<div class="ui-tile lgs-stat"><span class="ui-lbl">${esc(label)}</span><b>${esc(value)}</b>${note ? `<span class="ui-tiny ui-muted">${esc(note)}</span>` : ''}</div>`;
+function tile(label, value, note = '', href = null) {
+  const inner = `<span class="ui-lbl">${esc(label)}</span><b>${esc(value)}</b>${note ? `<span class="ui-tiny ui-muted">${esc(note)}</span>` : ''}`;
+  // A clickable tile jumps to (and opens) its section on the same page (owner request 2026-12-05).
+  return href ? `<a class="ui-tile lgs-stat lgs-stat-link" href="${esc(href)}">${inner}<span class="lgs-stat-go" aria-hidden="true">Open &rsaquo;</span></a>` : `<div class="ui-tile lgs-stat">${inner}</div>`;
 }
 
 function gateTag(status) {
@@ -281,17 +283,21 @@ function deskTesters(d) {
 </div>` : '';
   const max = Math.max(1, ...d.journey.map((j) => j.n));
   const journey = `<section class="lgs-panel" aria-labelledby="jr-title"><h2 id="jr-title" class="lgs-panel-h">Tester journey</h2>
-<ol class="lgs-funnel">${d.journey.map((j) => `<li><span>${esc(j.step)}</span><span class="lgs-bar" aria-hidden="true"><span style="width:${Math.round((j.n / max) * 100)}%"></span></span><b>${esc(j.n)}</b></li>`).join('')}</ol>
+<ol class="lgs-funnel">${d.journey.map((j) => `<li><span>${JOURNEY_LINKS[j.step] ? `<a href="${JOURNEY_LINKS[j.step]}">${esc(j.step)}</a>` : esc(j.step)}</span><span class="lgs-bar" aria-hidden="true"><span style="width:${Math.round((j.n / max) * 100)}%"></span></span><b>${esc(j.n)}</b></li>`).join('')}</ol>
 <p class="ui-tiny ui-muted">People who reached each step, counted from stored invitations, accounts, trips and feedback.</p></section>`;
+  const plinks = d.personalLinks || {};
+  const copyBox = (link, who, what = 'Invitation link') => `<div class="lgs-copy"><input readonly value="${esc(link)}" aria-label="${esc(`${what} for ${who}`)}" data-copy-src><button type="button" class="ui-btn ui-btn-primary ui-btn-sm" data-copy>Copy link</button></div>`;
   const rows = d.testers.map((t) => {
     const [label, cls] = TESTER_STATUS[t.status] || [t.status, 'gray'];
     const base = `/planning-desk/testers/${encodeURIComponent(t.userId)}`;
     const actions = t.status === 'deleted' ? '' : `${t.status === 'active' ? post(`${base}/revoke`, 'Revoke access', 'ui-btn ui-btn-ghost ui-btn-sm lgs-danger', `End ${t.nickname}'s access now? They will be signed out.`) : post(`${base}/restore`, 'Give access back')}
       ${post(`${base}/reset`, 'Reset trip data', 'ui-btn ui-btn-ghost ui-btn-sm', `Delete all of ${t.nickname}'s trips and tasks and give back their free trips? Their account stays.`)}`;
     const activity = `<details class="lgs-activity"><summary>Activity</summary>${t.activity.length ? `<ul>${t.activity.map((a) => `<li>${esc(EVENT_NAMES[a.type] || a.type)} <span class="ui-muted">${esc(when(a.at))}</span></li>`).join('')}</ul>` : '<p class="ui-small ui-muted">No activity recorded yet.</p>'}
-      <p class="ui-tiny ui-muted">Trips used toward the limit: ${esc(t.tripsCreated)} of ${esc(st.tripLimit)}. Trips kept now: ${esc(t.tripsNow)}.</p></details>`;
+      <p class="ui-tiny ui-muted">Trips used toward the limit: ${esc(t.tripsCreated)} of ${esc(st.tripLimit)}. Trips kept now: ${esc(t.tripsNow)}. Joined through ${t.source === 'public' ? 'the public beta page' : 'an invitation'}.</p>
+      ${t.status === 'active' && plinks[t.userId] ? `<p class="ui-tiny">Personal link (send it if they lost theirs):</p>${copyBox(plinks[t.userId], t.nickname, 'Personal link')}` : ''}
+      ${t.status === 'active' ? post(`${base}/newlink`, 'Make a new personal link', 'ui-btn ui-btn-ghost ui-btn-sm', `Make a new personal link for ${t.nickname}? The old link stops working.`) : ''}</details>`;
     return `<tr>
-  <td data-label="Tester"><b>${esc(t.nickname)}</b><br><span class="ui-small">${esc(t.email)}</span></td>
+  <td data-label="Tester"><b>${esc(t.nickname)}</b><br><span class="ui-small">${esc(t.email)}</span>${t.source === 'public' ? ' <span class="lgs-tag blue">Signed up</span>' : ''}</td>
   <td data-label="Registered">${esc(date(t.joinedAt))}</td>
   <td data-label="Last active">${esc(date(t.lastActiveAt))}</td>
   <td data-label="Status"><span class="lgs-tag ${cls}">${esc(label)}</span></td>
@@ -307,7 +313,6 @@ function deskTesters(d) {
 <tbody>${rows}</tbody></table></div>` : '<div class="ui-empty"><p>No testers have registered yet.</p></div>';
   const links = d.links || {};
   const fold = (id, title, count, inner, note = '') => `<details class="lgs-panel lgs-fold" id="${esc(id)}"><summary><span class="lgs-panel-h">${esc(title)}</span> <span class="lgs-fold-count">${esc(count)}</span>${note ? ` <span class="ui-tiny ui-muted">${esc(note)}</span>` : ''}<span class="lgs-fold-hint" aria-hidden="true"></span></summary>${inner}</details>`;
-  const copyBox = (link, who) => `<div class="lgs-copy"><input readonly value="${esc(link)}" aria-label="${esc(`Invitation link for ${who}`)}" data-copy-src><button type="button" class="ui-btn ui-btn-primary ui-btn-sm" data-copy>Copy link</button></div>`;
   const invites = d.invites.length ? `<ul class="lgs-deskl lgs-invites">${d.invites.map((i) => {
     const [label, cls] = INVITE_STATUS[i.status] || [i.status, 'gray'];
     const base = `/planning-desk/testers/invites/${encodeURIComponent(i.id)}`;
@@ -321,22 +326,35 @@ function deskTesters(d) {
     return `<li><span><b>${esc(i.nickname)}</b> · ${esc(i.email)}</span> <span class="lgs-tag ${cls}">${esc(label)}</span> <span class="ui-tiny ui-muted">created ${esc(date(i.createdAt))}${i.status === 'pending' ? `, expires ${esc(when(i.expiresAt))}` : ''}${i.usedAt ? `, registered ${esc(date(i.usedAt))}` : ''}</span> ${acts}${linkPart}</li>`;
   }).join('')}</ul>` : '<p class="ui-small ui-muted">No invitations yet.</p>';
   const fbList = d.feedbackList || [];
-  const feedback = fbList.length ? `<ul class="lgs-deskl lgs-feedback">${fbList.map((f) => `<li><div><b>${esc(f.who)}</b> <span class="ui-tiny ui-muted">${esc(when(f.at))} · about: ${f.tripId ? `<a href="/advisor/trips/${esc(f.tripId)}">${esc(f.about)}</a>` : esc(f.about)}${f.rating ? ` · rating ${esc(f.rating)} of 5` : ''}</span></div><p class="ui-small lgs-fb-text">${f.message ? esc(f.message) : '<i class="ui-muted">(rating only, no message)</i>'}</p></li>`).join('')}</ul>` : '<p class="ui-small ui-muted">No feedback yet.</p>';
+  const featureName = Object.fromEntries((sm.featureAverages || []).map((a) => [a.key, a.label]));
+  const fbBody = (f) => {
+    const parts = [];
+    if (f.likes.length) parts.push(`<div><b class="ui-small">Likes</b><ul class="ui-small">${f.likes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`);
+    if (f.wishes.length) parts.push(`<div><b class="ui-small">Nice to have</b><ul class="ui-small">${f.wishes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`);
+    const fr = Object.entries(f.features || {});
+    if (fr.length) parts.push(`<div><b class="ui-small">Feature ratings</b><ul class="ui-small lgs-fb-feat">${fr.map(([k, n]) => `<li>${esc(featureName[k] || k)}: <b>${n ? `${esc(n)} of 5` : 'did not try'}</b></li>`).join('')}</ul></div>`);
+    if (f.message) parts.push(`<p class="ui-small lgs-fb-text">${esc(f.message)}</p>`);
+    return parts.length ? `<div class="lgs-fb-body">${parts.join('')}</div>` : '<p class="ui-small lgs-fb-text"><i class="ui-muted">(rating only, no message)</i></p>';
+  };
+  const avg = (sm.featureAverages || []).filter((a) => a.count || a.notTried);
+  const avgTable = avg.length ? `<div class="lgs-table-wrap"><table class="lgs-table lgs-fb-avg"><caption class="ui-small">Average rating per feature (1 to 5)</caption><thead><tr><th scope="col">Feature</th><th scope="col">Average</th><th scope="col">Ratings</th><th scope="col">Did not try</th></tr></thead><tbody>${avg.map((a) => `<tr><td data-label="Feature">${esc(a.label)}</td><td data-label="Average"><b>${a.average === null ? '-' : esc(a.average.toFixed(1))}</b></td><td data-label="Ratings">${esc(a.count)}</td><td data-label="Did not try">${esc(a.notTried)}</td></tr>`).join('')}</tbody></table></div>` : '';
+  const feedback = fbList.length ? `${avgTable}<ul class="lgs-deskl lgs-feedback">${fbList.map((f) => `<li><div><b>${esc(f.who)}</b> <span class="ui-tiny ui-muted">${esc(when(f.at))} · about: ${f.tripId ? `<a href="/advisor/trips/${esc(f.tripId)}">${esc(f.about)}</a>` : esc(f.about)}${f.rating ? ` · rating ${esc(f.rating)} of 5` : ''}</span></div>${fbBody(f)}</li>`).join('')}</ul>` : '<p class="ui-small ui-muted">No feedback yet.</p>';
   const wl = d.waitlist || [];
-  const waitlist = wl.length ? `<ul class="lgs-deskl lgs-waitlist">${wl.map((w) => `<li><span><b>${esc(w.email)}</b> <span class="ui-tiny ui-muted">signed up ${esc(when(w.at))}${w.invitedAt ? ` · invited ${esc(date(w.invitedAt))}` : ''}</span></span>
-  ${w.invitedAt ? '' : `<form method="post" action="/planning-desk/testers/invite" class="lgs-inline lgs-wl-invite"><input type="hidden" name="email" value="${esc(w.email)}"><label class="sr-only" for="wl-${esc(w.id)}">Nickname for ${esc(w.email)}</label><input id="wl-${esc(w.id)}" name="nickname" required maxlength="40" placeholder="Nickname" autocomplete="off"><button class="ui-btn ui-btn-ghost ui-btn-sm" type="submit">Invite</button></form>`}
-  ${post(`/planning-desk/testers/waitlist/${encodeURIComponent(w.id)}/remove`, 'Remove', 'ui-btn ui-btn-ghost ui-btn-sm lgs-danger', `Remove ${w.email} from the sign-up list?`)}</li>`).join('')}</ul>` : '<p class="ui-small ui-muted">Nobody has signed up yet. Share your public beta page: <a href="/beta">/beta</a></p>';
+  const waitlist = wl.length ? `<ul class="lgs-deskl lgs-waitlist">${wl.map((w) => `<li><span><b>${esc(w.email)}</b> <span class="ui-tiny ui-muted">signed up ${esc(when(w.at))}${w.invitedAt ? ` · invited ${esc(date(w.invitedAt))}` : ''}${w.joinedAt ? ` · joined ${esc(date(w.joinedAt))}` : ''}</span></span>
+  ${w.invitedAt || w.joinedAt ? '' : `<form method="post" action="/planning-desk/testers/invite" class="lgs-inline lgs-wl-invite"><input type="hidden" name="email" value="${esc(w.email)}"><label class="sr-only" for="wl-${esc(w.id)}">Nickname for ${esc(w.email)}</label><input id="wl-${esc(w.id)}" name="nickname" required maxlength="40" placeholder="Nickname" autocomplete="off"><button class="ui-btn ui-btn-ghost ui-btn-sm" type="submit">Invite</button></form>`}
+  ${post(`/planning-desk/testers/waitlist/${encodeURIComponent(w.id)}/remove`, 'Remove', 'ui-btn ui-btn-ghost ui-btn-sm lgs-danger', `Remove ${w.email} from the sign-up list?`)}</li>`).join('')}</ul>` : '<p class="ui-small ui-muted">Nobody is waiting. Share your beta link: <a href="/beta">/beta</a></p>';
   const pendingCount = d.invites.filter((i) => i.status === 'pending').length;
   return `${d.flash ? `<p class="flash" role="status">${esc(d.flash)}</p>` : ''}${d.error ? `<p class="error" role="alert">${esc(d.error)}</p>` : ''}
 ${created}
 <section aria-label="Beta activity summary"><div class="ui-tiles lgs-stats lgs-beta-stats">
-${tile('Maximum testers', st.maxTesters, `${sm.placesUsed} of ${st.maxTesters} places used`)}
-${tile('Invitations pending', sm.pending)}
-${tile('Registered testers', sm.registered, sm.registered !== sm.active ? `${sm.active} active` : '')}
+${tile('Maximum testers', st.maxTesters, `${sm.placesUsed} of ${st.maxTesters} places used`, '#settings')}
+${tile('Invitations pending', sm.pending, '', '#invitations')}
+${tile('Registered testers', sm.registered, sm.registered !== sm.active ? `${sm.active} active` : '', '#testers-list')}
+${tile('Waiting list', sm.waitlistWaiting ?? 0, '', '#signups')}
 ${tile('Testers with a trip', sm.withTrip)}
 ${tile('Trips created', sm.totalTrips)}
 ${tile('Active in last 7 days', sm.active7d)}
-${tile('Feedback received', sm.feedbackAll ?? sm.feedback, sm.feedbackAll !== undefined && sm.feedbackAll !== sm.feedback ? `${sm.feedback} from testers` : '')}
+${tile('Feedback received', sm.feedbackAll ?? sm.feedback, sm.feedbackAll !== undefined && sm.feedbackAll !== sm.feedback ? `${sm.feedback} from testers` : '', '#feedback')}
 </div></section>
 ${journey}
 <section class="lgs-panel" aria-labelledby="inv-title"><h2 id="inv-title" class="lgs-panel-h">Invite a tester</h2>
@@ -346,21 +364,25 @@ ${sm.placesUsed >= st.maxTesters ? `<p class="error" role="alert">The beta is fu
   <label>Email<input name="email" type="email" required maxlength="254" autocomplete="off"></label>
   <button class="ui-btn ui-btn-primary" type="submit">Create invitation link</button>
 </form>
-<p class="ui-tiny ui-muted">No email is sent. You get a one-time link to copy and send yourself. It works only for this email and expires after 7 days. One pending invitation per email.</p></section>
+<p class="ui-tiny ui-muted">No email is sent. You get a one-time link to copy and send yourself. It works only for this email and expires after 7 days. One pending invitation per email. To let anyone join, share your beta link instead: <a href="/beta">/beta</a>.</p></section>
 <p class="ui-tiny ui-muted lgs-fold-tip">Click a heading to open or close it.</p>
 ${fold('testers-list', 'Testers', d.testers.length, table)}
 ${fold('invitations', 'Invitations', d.invites.length, invites, pendingCount ? `${pendingCount} pending` : '')}
 ${fold('feedback', 'Feedback messages', fbList.length, `${feedback}<p class="ui-tiny ui-muted">Every message sent from a trip page or the account page, newest first, from anyone (testers, customers, visitors and you).</p>`)}
-${fold('signups', 'Sign-up list (public beta page)', wl.length, `${waitlist}<p class="ui-tiny ui-muted">Emails left on <a href="/beta">your public beta page</a> by people who want news. Only the email and date are stored. Type a nickname and click Invite to make an invitation link for them.</p>`)}
-<section class="lgs-panel" aria-labelledby="set-title"><h2 id="set-title" class="lgs-panel-h">Beta settings</h2>
+${fold('signups', 'Waiting list (public beta page)', wl.length, `${waitlist}<p class="ui-tiny ui-muted">People who signed up on <a href="/beta">your beta link</a> while the beta was full, closed or over the daily limit (and older "keep me posted" emails). Only the email and date are stored. Type a nickname and click Invite to make an invitation link for them.</p>`)}
+<section class="lgs-panel" id="settings" aria-labelledby="set-title"><h2 id="set-title" class="lgs-panel-h">Beta settings</h2>
 <form method="post" action="/planning-desk/testers/settings" class="stack">
   <label>Free trips per tester<input name="tripLimit" type="number" min="0" max="100" required value="${esc(st.tripLimit)}"></label>
   <label>Maximum testers<input name="maxTesters" type="number" min="1" max="50" required value="${esc(st.maxTesters)}"></label>
-  <label><input type="checkbox" name="inviteOnly" value="on"${st.inviteOnly ? ' checked' : ''}> Invite only (recommended for the private beta)</label>
+  <label><input type="checkbox" name="inviteOnly" value="on"${st.inviteOnly ? ' checked' : ''}> Private beta: only testers can plan (recommended)</label>
+  <label><input type="checkbox" name="publicSignup" value="on"${st.publicSignup !== false ? ' checked' : ''}> Public sign-up on: anyone with your beta link (/beta) can join with their email while there are places</label>
+  <label>New sign-ups per day (others go to the waiting list)<input name="signupsPerDay" type="number" min="0" max="100" required value="${esc(st.signupsPerDay ?? 10)}"></label>
   <button class="ui-btn ui-btn-ocean" type="submit">Save settings</button>
 </form></section>
 ${dataNote('Counted from stored records only. Activity is limited to sign-up, trips, saves, feedback, resets and access changes: no page tracking, no keystrokes, no conversations, no passwords. Invitation links are stored encrypted and shown only to you. Your own owner account is never limited.')}`;
 }
+
+const JOURNEY_LINKS = { 'Feedback submitted': '#feedback', Registered: '#testers-list' };
 
 const BETA_SHOTS = [
   { src: '/ui/beta/discover.jpg', title: 'Tell it about your trip in your own words', text: 'No long forms. Say who is going, from where, roughly when and your budget.' },
@@ -369,14 +391,33 @@ const BETA_SHOTS = [
   { src: '/ui/beta/companion.jpg', title: 'Your trip in one place', text: 'Itinerary, documents, notes and useful links. Works on your phone.' },
 ];
 
-/** Public beta page (2026-12-05): what the site does, screenshots, and an email-only "keep me posted". */
-function betaPublicPage({ state = null, email = '' } = {}) {
+/**
+ * Private beta page (/beta/register, 2026-12-05): what the site does, screenshots, and one email box.
+ * Joining starts at once while there are places; otherwise the email goes on the waiting list.
+ */
+function betaPublicPage({ state = null, email = '', signedInEmail = null } = {}) {
   const msg = {
-    1: ['flash', 'Thank you! You are on the list. We will email you when there is news or a place opens up.'],
-    again: ['flash', 'You are already on the list. We will email you when there is news.'],
+    full: ['flash', 'Thank you! The beta is full right now, so you are on the waiting list. We will let you in as soon as a place opens.'],
+    daily: ['flash', 'Thank you! Lots of people joined today, so you are on the waiting list. We will let you in very soon.'],
+    closed: ['flash', 'Thank you! Sign-up is paused right now, so you are on the waiting list. We will let you in as soon as it opens.'],
+    exists: ['error', 'This email is already a beta tester. To get back in, open your personal link (from your welcome page or account page), or sign in with your password if you added one. Lost your link? Ask the person who shared the beta with you.'],
     bad: ['error', 'Please enter a valid email address.'],
+    1: ['flash', 'Thank you! You are on the list.'],
+    again: ['flash', 'You are already on the list.'],
   }[state];
-  const body = `${pageHead({ eyebrow: 'Private beta', title: 'A friendly helper for planning your vacation', sub: 'Let\'s Go Somewhere is being tested by a small group right now. Here is what it does. Leave your email and we will tell you when you can try it.' })}
+  const body = `${pageHead({ eyebrow: 'Private beta', title: 'A friendly helper for planning your vacation', sub: 'Let\'s Go Somewhere is free while we test it. Join with just your email and start planning right away.' })}
+<section class="lgs-panel lgs-beta-signup" id="signup" aria-labelledby="signup-title">
+  <h2 id="signup-title" class="lgs-panel-h">Join the beta</h2>
+  <p>Just your email. No password, and no email to check: you start straight away. We use your email only for your tester account. No newsletters, no selling, and you can delete your account at any time.</p>
+  ${msg ? `<p class="${msg[0]}" role="${msg[0] === 'error' ? 'alert' : 'status'}">${esc(msg[1])}</p>` : ''}
+  <form method="post" action="/beta/register" class="lgs-addtask">
+    ${signedInEmail ? `<p class="ui-small">You are signed in as <b>${esc(signedInEmail)}</b>. Join with this account.</p><input type="hidden" name="email" value="${esc(signedInEmail)}">` : `<label for="beta-email" class="sr-only">Your email</label>
+    <input id="beta-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" value="${esc(email)}">`}
+    <div class="lgs-hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <button type="submit" class="ui-btn ui-btn-primary">Join and start planning</button>
+  </form>
+  <p class="ui-tiny ui-muted">Already a tester? Open your personal link, or <a href="/advisor/signin">sign in</a> if you added a password. <a href="/privacy#beta-signup">How we use your email</a>.</p>
+</section>
 <section class="lgs-panel lgs-beta-promise">
   <ul class="lgs-beta-points">
     <li><b>A helper, not a shop.</b> We never sell trips, take bookings or take payments. When you are ready, you book with the provider yourself.</li>
@@ -387,26 +428,35 @@ function betaPublicPage({ state = null, email = '' } = {}) {
 <section aria-label="What it looks like" class="lgs-beta-shots">
 ${BETA_SHOTS.map((s) => `<figure class="lgs-panel"><img src="${esc(s.src)}" alt="${esc(`Screenshot: ${s.title}`)}" loading="lazy" width="1100" height="${s.src.includes('discover') ? 859 : 773}"><figcaption><b>${esc(s.title)}</b><span>${esc(s.text)}</span></figcaption></figure>`).join('\n')}
 </section>
-<section class="lgs-panel lgs-beta-signup" id="signup" aria-labelledby="signup-title">
-  <h2 id="signup-title" class="lgs-panel-h">Keep me posted</h2>
-  <p>Just your email. We use it only to tell you about changes and when a place in the beta opens up. No newsletters, no selling, and you can ask us to remove it at any time.</p>
-  ${msg ? `<p class="${msg[0]}" role="${msg[0] === 'error' ? 'alert' : 'status'}">${esc(msg[1])}</p>` : ''}
-  <form method="post" action="/beta/notify" class="lgs-addtask">
-    <label for="beta-email" class="sr-only">Your email</label>
-    <input id="beta-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" value="${esc(email)}">
-    <div class="lgs-hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
-    <button type="submit" class="ui-btn ui-btn-primary">Keep me posted</button>
-  </form>
-  <p class="ui-tiny ui-muted">Already invited? <a href="/advisor/signin">Sign in</a>. <a href="/privacy#beta-signup">How we use your email</a>.</p>
-</section>`;
+<p class="lgs-center"><a class="ui-btn ui-btn-ghost" href="#signup">Join the beta</a> <a class="ui-btn ui-btn-ghost" href="/">Look around first</a></p>`;
   return page({ title: 'Private beta', body });
 }
 
-/** The page an invited tester opens from their link. */
+/** After joining: the personal link to keep, then on to Discover. */
+function betaWelcomePage({ me, link }) {
+  const body = `${pageHead({ eyebrow: 'Private beta', title: `Welcome, ${me.nickname}!`, sub: 'You are in. Here is the one thing to keep, then you can start planning.' })}
+<section class="lgs-panel lgs-welcome">
+  <h2 class="lgs-panel-h">Your personal link</h2>
+  <p>This phone or computer will remember you for 90 days. To come back on another device, or to carry on later, open this link. Copy it somewhere safe, for example a note or a message to yourself.</p>
+  ${link ? `<div class="lgs-copy"><input readonly value="${esc(link)}" aria-label="Your personal link" data-copy-src><button type="button" class="ui-btn ui-btn-primary ui-btn-sm" data-copy>Copy link</button></div>
+  <p class="ui-tiny ui-muted">Keep it private: anyone with this link can open your trips. You can find it again on your <a href="/advisor/account#beta">account page</a>.</p>` : '<p class="ui-small ui-muted">Your link will be on your <a href="/advisor/account#beta">account page</a>.</p>'}
+  <p><a class="ui-btn ui-btn-primary" href="/">Start planning ${icon('arrowRight')}</a></p>
+  <p class="ui-small">Free trips: ${esc(Math.max(0, me.tripLimit - me.tripsCreated))} of ${esc(me.tripLimit)}. When you have tried it, please <a href="/advisor/feedback">tell us what you think</a> (about 2 minutes).</p>
+</section>`;
+  return page({ title: 'Welcome to the beta', body });
+}
+
+/** A personal link that does not work (wrong, replaced, or access ended). */
+function betaLinkProblemPage() {
+  return page({ title: 'Link not working', body: `${pageHead({ eyebrow: 'Private beta', title: 'This personal link does not work' })}
+<div class="ui-empty">${icon('lock')}<strong>Please check you copied the whole link</strong><p>A link stops working when a newer one is made, or when beta access ends. Ask the person who shared the beta with you for your current link.</p><a class="ui-btn ui-btn-ghost" href="/beta/register">Back to the beta page</a></div>` });
+}
+
+/** The join step of an invitation link: one tap, no password needed (2026-12-05). */
 function betaJoinPage({ state, invite = null, error = null, signedInEmail = null }) {
   const MSG = {
     invalid: ['This invitation link does not work', 'Please check you copied the whole link, or ask the person who invited you for a new one.'],
-    used: ['This invitation has already been used', 'Each link works once. If it was you, just sign in. Otherwise ask for a new link.'],
+    used: ['This invitation has already been used', 'Each link works once. If it was you, open your personal link or sign in. Otherwise ask for a new link.'],
     expired: ['This invitation has expired', 'Links work for 7 days. Ask the person who invited you for a new one.'],
     revoked: ['This invitation is no longer valid', 'It was revoked or replaced by a newer link. Please use the newest link you were sent, or ask for a new one.'],
   };
@@ -422,14 +472,38 @@ function betaJoinPage({ state, invite = null, error = null, signedInEmail = null
   ${error && !needsSignin ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
   <form method="post" class="stack">
     <label>Email<input type="email" value="${esc(invite.email)}" readonly aria-readonly="true"></label>
-    ${signedInEmail === invite.email ? '<p class="ui-small">You are signed in with this email.</p>' : '<label>Choose a password (at least 10 characters)<input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label>'}
-    <button class="ui-btn ui-btn-primary" type="submit">Join the private beta</button>
+    ${signedInEmail === invite.email ? '<p class="ui-small">You are signed in with this email.</p>' : '<p class="ui-small">No password needed. This device will remember you, and you get a personal link to come back any time.</p>'}
+    <button class="ui-btn ui-btn-primary" type="submit">Join and start planning</button>
   </form>
   <p class="ui-tiny ui-muted">We keep your nickname, email and the trips you make. <a href="/privacy#private-beta">How we use your data</a>.</p>
 </section>`;
   }
   return page({ title: 'Join the private beta', body: `${pageHead({ eyebrow: 'Private beta', title: 'Join Let\'s Go Somewhere' })}
 ${body}` });
+}
+
+/** The beta feedback form (2026-12-05). Every part is optional. */
+function feedbackPage({ trip = null, sent = false, empty = false, features = [] }) {
+  const boxes = (name, label, ph) => `<fieldset class="lgs-fb-boxes"><legend>${esc(label)}</legend>${[1, 2, 3].map((i) => `<label class="sr-only" for="${name}${i}">${esc(label)} ${i}</label><input id="${name}${i}" name="${name}${i}" maxlength="200" placeholder="${esc(`${i}. ${ph}`)}">`).join('')}</fieldset>`;
+  const stars = (name, labelText) => `<fieldset class="lgs-fb-rate"><legend>${labelText}</legend>${[1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="${name}" value="${n}"> ${n}</label>`).join('')}${name === 'rating' ? '' : `<label class="lgs-fb-na"><input type="radio" name="${name}" value="na"> Did not try</label>`}</fieldset>`;
+  const body = sent
+    ? `${pageHead({ eyebrow: 'Private beta', title: 'Thank you!', sub: 'Your feedback was sent to the site owner. It really helps.' })}
+<div class="lgs-panel"><p><a class="ui-btn ui-btn-primary" href="${trip ? `/advisor/trips/${esc(trip.id)}` : '/'}">${trip ? 'Back to your trip' : 'Back to Discover'}</a> <a class="ui-btn ui-btn-ghost" href="/advisor/feedback${trip ? `?trip=${esc(trip.id)}` : ''}">Send more</a></p></div>`
+    : `${pageHead({ eyebrow: 'Private beta', title: 'Tell us what you think', sub: `About 2 minutes. Every question is optional: answer only what you like.${trip ? ` About: ${trip.title || 'your trip'}.` : ''}` })}
+${empty ? '<p class="error" role="alert">Please answer at least one question before sending.</p>' : ''}
+<form method="post" action="/advisor/feedback" class="lgs-panel stack lgs-fb-form">
+  ${trip ? `<input type="hidden" name="trip" value="${esc(trip.id)}">` : ''}
+  ${stars('rating', '<b>1.</b> Overall, how is it? (1 = poor, 5 = great)')}
+  ${boxes('likes', '2. Three things you like', 'Something you like')}
+  ${boxes('wishes', '3. Three things that would be nice to have', 'Something you would add or change')}
+  <fieldset class="lgs-fb-features"><legend><b>4.</b> Rate each part you tried (1 = poor, 5 = great)</legend>
+    ${features.map((f) => stars(`f_${f.key}`, esc(f.label))).join('\n    ')}
+  </fieldset>
+  <label><b>5.</b> Anything else?<textarea name="message" maxlength="2000" rows="3" placeholder="What worked, what was confusing, what you wish it did"></textarea></label>
+  <button class="ui-btn ui-btn-primary" type="submit">Send feedback</button>
+  <p class="ui-tiny ui-muted">Please leave out names, phone numbers and booking numbers. The site owner reads every answer.</p>
+</form>`;
+  return page({ title: 'Beta feedback', body });
 }
 
 function deskPage(key, data = {}) {
@@ -449,4 +523,4 @@ function deskDenied({ passwordSet }) {
   });
 }
 
-module.exports = { pageHead, page, helpPage, betaPublicPage, tasksPage, companionPage, deskPage, deskDenied, betaJoinPage, profileChips, stageLabel, optionTotal, money, DESK_PAGES };
+module.exports = { pageHead, page, helpPage, betaPublicPage, betaWelcomePage, betaLinkProblemPage, feedbackPage, tasksPage, companionPage, deskPage, deskDenied, betaJoinPage, profileChips, stageLabel, optionTotal, money, DESK_PAGES };

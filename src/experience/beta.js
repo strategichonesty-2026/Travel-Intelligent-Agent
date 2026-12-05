@@ -19,7 +19,11 @@
  *     ADMIN_PASSWORD), which is not in the data file. The data file or a backup alone never reveals
  *     a working link. The encrypted copy is removed when the link is used, revoked or replaced.
  *   - A link works once, and only until it expires (7 days). Knowing the email is not enough:
- *     the tester must open the link and choose a password.
+ *     the tester must open the link. Since 2026-12-05 a password is optional.
+ *   - Public sign-up (2026-12-05): anyone can join with just an email from /beta/register while there
+ *     is room (maxTesters, signupsPerDay, publicSignup switch); others go on the waiting list. Each
+ *     tester gets a personal link (/beta/me/<token>, same protection as invite links) and stays signed
+ *     in on their device for 90 days. Typing an existing email NEVER signs anyone in.
  *   - Revoking a tester ends their sessions at once; they cannot sign in or plan again.
  *
  * Delivery: the owner copies the link and sends it personally (decision 2026-12-03). sendInvite()
@@ -33,17 +37,19 @@ const { Buffer } = require('buffer');
 const store = require('../advisor/store');
 const accounts = require('../advisor/accounts');
 const dataRights = require('../advisor/dataRights');
+const feedbackForm = require('./feedbackForm');
 
 const INVITE_TTL_MS = 7 * 86400000;
 const ACTIVITY_WRITE_EVERY_MS = 10 * 60000;
 const DEFAULT_MAX_TESTERS = 15; // the one place the default capacity is set; the owner can change it
 const ACTIVITY_KEEP = 500;
+const DEFAULT_SIGNUPS_PER_DAY = 10; // public sign-ups let in per 24 hours; more go to the waiting list
 const WAITLIST_KEEP = 2000;
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
 
 /** Default settings. Invite-only is on unless BETA_INVITE_ONLY=off (the automated tests use that). */
 function defaultSettings(env = process.env) {
-  return { inviteOnly: String(env.BETA_INVITE_ONLY || '').toLowerCase() !== 'off', tripLimit: 1, maxTesters: DEFAULT_MAX_TESTERS };
+  return { inviteOnly: String(env.BETA_INVITE_ONLY || '').toLowerCase() !== 'off', tripLimit: 1, maxTesters: DEFAULT_MAX_TESTERS, publicSignup: true, signupsPerDay: DEFAULT_SIGNUPS_PER_DAY };
 }
 
 function hashToken(token) {
@@ -125,6 +131,12 @@ function updateSettings(input = {}) {
     const n = Number(input.tripLimit);
     if (!Number.isInteger(n) || n < 0 || n > 100) return { ok: false, error: 'Trip limit must be a whole number from 0 to 100.' };
     next.tripLimit = n;
+  }
+  if (input.publicSignup !== undefined) next.publicSignup = input.publicSignup === true || input.publicSignup === 'on' || input.publicSignup === 'true';
+  if (input.signupsPerDay !== undefined) {
+    const n = Number(input.signupsPerDay);
+    if (!Number.isInteger(n) || n < 0 || n > 100) return { ok: false, error: 'Sign-ups per day must be a whole number from 0 to 100.' };
+    next.signupsPerDay = n;
   }
   if (input.maxTesters !== undefined) {
     const n = Number(input.maxTesters);
@@ -267,10 +279,12 @@ function acceptInvite(token, { password = null, signedInUser = null } = {}, now 
     if (!signedInUser || signedInUser.id !== existing.id) return { ok: false, reason: 'signin', invite };
     user = signedInUser;
   } else {
-    const r = accounts.register({ email: invite.email, password, name: invite.nickname });
+    // Since 2026-12-05 a password is optional: one tap joins, and a personal link brings them back.
+    const r = password ? accounts.register({ email: invite.email, password, name: invite.nickname }) : registerWithoutPassword({ email: invite.email, name: invite.nickname });
     if (!r.ok) return { ok: false, reason: 'password', error: r.error, invite };
     user = r.user;
   }
+  const personal = crypto.randomBytes(32).toString('base64url');
   return store.update((doc) => {
     const b = section(doc);
     const inv = b.invites[check.inviteId];
@@ -291,9 +305,12 @@ function acceptInvite(token, { password = null, signedInUser = null } = {}, now 
       firstSavedAt: prev?.firstSavedAt || null,
       lastActiveAt: inv.usedAt,
       revokedAt: null,
+      source: 'invite',
+      linkHash: hashToken(personal),
+      linkBox: sealToken(personal),
     };
     logEvent(doc, 'registered', user.id, now);
-    return { ok: true, user };
+    return { ok: true, user, personalToken: personal };
   });
 }
 
@@ -446,13 +463,199 @@ function touch(userId, now = Date.now()) {
   });
 }
 
+/** True the first time only: the tester is shown the feedback nudge once (after their first save). */
+function markFeedbackNudged(userId) {
+  return store.update((doc) => {
+    const t = doc.beta?.testers?.[userId];
+    if (!t || t.feedbackNudged) return false;
+    t.feedbackNudged = true;
+    return true;
+  });
+}
+
 /** What a tester sees on their own account page. */
 function myBeta(userId) {
   return store.read((doc) => {
     const v = view(doc);
     const t = v.testers[userId];
     if (!t) return null;
-    return { nickname: t.nickname, status: t.status, tripsCreated: t.tripsCreated || 0, tripLimit: v.settings.tripLimit, joinedAt: t.joinedAt };
+    const token = t.linkBox ? openToken(t.linkBox) : null;
+    const user = doc.users?.[userId];
+    return { nickname: t.nickname, status: t.status, tripsCreated: t.tripsCreated || 0, tripLimit: v.settings.tripLimit, joinedAt: t.joinedAt, personalToken: token && hashToken(token) === t.linkHash ? token : null, hasPassword: Boolean(user && !user.noPassword) };
+  });
+}
+
+/* ---------------- Accounts without a password (2026-12-05) ---------------- */
+// Kept here, not in advisor/accounts.js, because that file is part of the frozen engine (engineFreeze.json).
+
+const LONG_SESSION_TTL_MS = 90 * 86400000;
+
+/**
+ * An account made from just an email. It gets a random password nobody knows, so it can never be
+ * opened by typing the email alone. The person gets back in through their remembered device or their
+ * personal link, and can choose a password later (setPassword).
+ */
+function registerWithoutPassword({ email, name }) {
+  const r = accounts.register({ email, password: crypto.randomBytes(32).toString('base64url'), name });
+  if (!r.ok) return { ...r, exists: /already exists/.test(r.error || '') };
+  store.update((doc) => { if (doc.users[r.user.id]) doc.users[r.user.id].noPassword = true; });
+  return r;
+}
+
+function hasPassword(userId) {
+  return store.read((doc) => Boolean(doc.users?.[userId] && !doc.users[userId].noPassword));
+}
+
+/** Sets a password on an account that has none yet. */
+function setPassword(userId, password) {
+  if (String(password || '').length < 10 || String(password).length > 200) return { ok: false, error: 'Use a password of at least 10 characters.' };
+  return store.update((doc) => {
+    const u = doc.users?.[userId];
+    if (!u) return { ok: false, error: 'Account not found.' };
+    if (!u.noPassword) return { ok: false, error: 'This account already has a password.' };
+    const { salt, hash } = accounts.hashPassword(password);
+    u.salt = salt;
+    u.passwordHash = hash;
+    delete u.noPassword;
+    return { ok: true };
+  });
+}
+
+/** Lets a session (made by accounts.createSession) last 90 days: testers stay signed in on their device. */
+function extendSession(token, ttlMs = LONG_SESSION_TTL_MS) {
+  if (!token) return;
+  const h = hashToken(token);
+  store.update((doc) => {
+    const sess = doc.sessions?.[h];
+    if (sess) sess.expiresAt = Date.now() + ttlMs;
+  });
+}
+
+/** Stores feedback with the longer beta form's answers (likes, nice-to-haves, feature ratings). */
+function addFeedback({ userId, tripId, rating, message, likes = [], wishes = [], features = {} }) {
+  accounts.addFeedback({ userId, tripId, rating, message });
+  if (!likes.length && !wishes.length && !Object.keys(features).length) return;
+  store.update((doc) => {
+    const entry = doc.feedback[doc.feedback.length - 1];
+    if (!entry) return;
+    if (likes.length) entry.likes = likes.slice(0, 3).map((x) => String(x).slice(0, 200));
+    if (wishes.length) entry.wishes = wishes.slice(0, 3).map((x) => String(x).slice(0, 200));
+    if (Object.keys(features).length) entry.features = features;
+  });
+}
+
+/* ---------------- Personal links and public sign-up (2026-12-05) ---------------- */
+
+function personalLinkFor(token, origin) {
+  return `${String(origin || '').replace(/\/$/, '')}/beta/me/${encodeURIComponent(token)}`;
+}
+
+/**
+ * A tester's personal link signs them back in on any device. Like an invite it is a random 32-byte
+ * token: only its hash is used to check it, plus an encrypted copy so the tester (account page) and
+ * the owner (Beta testers) can see it again. Works only for an active tester.
+ */
+function checkPersonalLink(token) {
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) return { ok: false };
+  const h = Buffer.from(hashToken(token));
+  return store.read((doc) => {
+    const t = Object.values(view(doc).testers).find((x) => x.linkHash && crypto.timingSafeEqual(Buffer.from(x.linkHash), h));
+    if (!t || t.status !== 'active' || !doc.users?.[t.userId]) return { ok: false };
+    return { ok: true, user: accounts.publicUser(doc.users[t.userId]) };
+  });
+}
+
+/** Makes a new personal link for a tester (the old one stops working). Returns the plain token. */
+function replacePersonalLink(userId) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  return store.update((doc) => {
+    const t = doc.beta?.testers?.[userId];
+    if (!t) return { ok: false };
+    t.linkHash = hashToken(token);
+    t.linkBox = sealToken(token);
+    return { ok: true, token };
+  });
+}
+
+/** Owner only: { [userId]: link } for every tester whose personal link can be shown. */
+function personalLinks(origin) {
+  return store.read((doc) => {
+    const out = {};
+    for (const t of Object.values(view(doc).testers)) {
+      if (!t.linkBox) continue;
+      const token = openToken(t.linkBox);
+      if (token && hashToken(token) === t.linkHash) out[t.userId] = personalLinkFor(token, origin);
+    }
+    return out;
+  });
+}
+
+const DAY_MS = 86400000;
+
+/**
+ * Someone signs up on the public beta page with only their email (owner decision 2026-12-05).
+ * They start at once if there is room; otherwise they go on the waiting list. Typing an email that
+ * already has an account never signs anyone in: that person uses their personal link or password.
+ *
+ * Returns { ok, state, user?, token? }. state:
+ *   joined      new tester, signed in now (token = their personal link token)
+ *   exists      the email already has an account (nothing changes, nobody is signed in)
+ *   full        all places taken: added to the waiting list
+ *   daily       today's sign-up limit reached: added to the waiting list
+ *   closed      the owner turned public sign-up off: added to the waiting list
+ *   bad         not a valid email
+ * signedInUser: someone already signed in to an account (but not a tester) joins with that account.
+ */
+function selfRegister(email, { signedInUser = null } = {}, now = Date.now()) {
+  const e = signedInUser ? signedInUser.email : String(email || '').trim().toLowerCase();
+  if (e.length > 254 || !EMAIL_RE.test(e)) return { ok: false, state: 'bad' };
+  const pre = store.read((doc) => {
+    const v = view(doc);
+    const existing = Object.values(doc.users || {}).find((u) => u.email === e);
+    const since = now - DAY_MS;
+    const today = Object.values(v.testers).filter((t) => t.source === 'public' && Date.parse(t.joinedAt) >= since).length;
+    let blocked = null;
+    if (!v.settings.publicSignup) blocked = 'closed';
+    else if (seatsUsed(v, now) >= v.settings.maxTesters) blocked = 'full';
+    else if (today >= v.settings.signupsPerDay) blocked = 'daily';
+    return { existing, tester: existing ? v.testers[existing.id] : null, blocked };
+  });
+  if (pre.tester) return { ok: false, state: 'exists' };
+  if (pre.existing && (!signedInUser || signedInUser.id !== pre.existing.id)) return { ok: false, state: 'exists' };
+  if (pre.blocked) {
+    joinWaitlist(e, now);
+    return { ok: true, state: pre.blocked };
+  }
+  let user = signedInUser;
+  if (!user) {
+    const nick = e.split('@')[0].replace(/[._+-]+/g, ' ').trim().slice(0, 40) || 'Tester';
+    const r = registerWithoutPassword({ email: e, name: nick.charAt(0).toUpperCase() + nick.slice(1) });
+    if (!r.ok) return { ok: false, state: r.exists ? 'exists' : 'bad' };
+    user = r.user;
+  }
+  const token = crypto.randomBytes(32).toString('base64url');
+  return store.update((doc) => {
+    const b = section(doc);
+    const at = new Date(now).toISOString();
+    b.testers[user.id] = {
+      userId: user.id,
+      nickname: user.name || e.split('@')[0],
+      invitedAt: null,
+      joinedAt: at,
+      status: 'active',
+      tripsCreated: 0,
+      tripsTotal: 0,
+      firstTripAt: null,
+      firstSavedAt: null,
+      lastActiveAt: at,
+      revokedAt: null,
+      source: 'public',
+      linkHash: hashToken(token),
+      linkBox: sealToken(token),
+    };
+    for (const w of b.waitlist || []) if (w.email === e && !w.joinedAt) w.joinedAt = at;
+    logEvent(doc, 'registered', user.id, now);
+    return { ok: true, state: 'joined', user, token };
   });
 }
 
@@ -534,6 +737,7 @@ function overview(now = Date.now()) {
         firstTripAt: t.firstTripAt || null,
         categories: [...new Set(trips.flatMap(categoriesOf))].sort(),
         feedback: feedbackOf(t.userId),
+        source: t.source === 'public' ? 'public' : 'invite',
         activity: v.activity.filter((a) => a.userId === t.userId).slice(-12).reverse().map((a) => ({ at: a.at, type: a.type })),
       };
     }).sort((a, b) => String(b.joinedAt).localeCompare(String(a.joinedAt)));
@@ -557,13 +761,15 @@ function overview(now = Date.now()) {
     const feedbackList = (doc.feedback || []).slice().reverse().map((f) => {
       const a = feedbackAuthor(doc, f, v);
       const trip = f.tripId ? doc.trips?.[f.tripId] : null;
-      return { at: f.at, rating: f.rating, message: f.message, who: a.who, kind: a.kind, about: trip ? trip.title || 'A trip' : f.tripDeleted ? `${f.tripTitle || 'A trip'} (trip since deleted)` : f.tripId ? 'A trip (since deleted)' : 'The beta in general', tripId: trip ? trip.id : null };
+      return { at: f.at, rating: f.rating, message: f.message, likes: f.likes || [], wishes: f.wishes || [], features: f.features || null, who: a.who, kind: a.kind, about: trip ? trip.title || 'A trip' : f.tripDeleted ? `${f.tripTitle || 'A trip'} (trip since deleted)` : f.tripId ? 'A trip (since deleted)' : 'The beta in general', tripId: trip ? trip.id : null };
     });
     summary.feedbackAll = feedbackList.length;
+    summary.featureAverages = feedbackForm.featureAverages(doc.feedback || []);
+    summary.waitlistWaiting = (v.waitlist || []).filter((w) => !w.invitedAt && !w.joinedAt).length;
     const waitlist = (v.waitlist || []).slice().reverse();
     const invitedPeople = new Set(allInvites.map((i) => i.email).filter((e) => e !== '(deleted)')).size;
     const journey = [
-      { step: 'Invitation created', n: Math.max(invitedPeople, registered.length) },
+      { step: 'Invitation created or signed up', n: Math.max(invitedPeople + registered.filter((t) => t.source === 'public').length, registered.length) },
       { step: 'Registered', n: registered.length },
       { step: 'First trip created', n: summary.withTrip },
       { step: 'Trip saved', n: registered.filter((t) => t.everSaved).length },
@@ -577,4 +783,5 @@ module.exports = {
   INVITE_TTL_MS, DEFAULT_MAX_TESTERS, defaultSettings, recordEvent, replaceInvite, settings, updateSettings, isAdminEmail, createInvite, linkFor, sendInvite, checkInvite, acceptInvite,
   testerRecord, isRevoked, revokeTester, restoreTester, cancelInvite, resetTripData, forgetTester, planningAccess, recordTripCreated,
   touch, myBeta, overview, hashToken, pendingLinks, joinWaitlist, removeFromWaitlist,
+  DEFAULT_SIGNUPS_PER_DAY, LONG_SESSION_TTL_MS, registerWithoutPassword, hasPassword, setPassword, extendSession, addFeedback, selfRegister, markFeedbackNudged, checkPersonalLink, replacePersonalLink, personalLinks, personalLinkFor,
 };

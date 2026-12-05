@@ -19,6 +19,8 @@ process.env.PAGE_PHOTOS = 'off';
 process.env.BETA_INVITE_ONLY = 'on';
 process.env.LIVE_DATA_RATE_LIMIT_PER_MINUTE = '1000';
 process.env.BETA_SIGNUP_PER_MINUTE = '100';
+process.env.BETA_LINK_PER_MINUTE = '1000';
+process.env.RATE_LIMIT_PER_MINUTE = '5000';
 delete process.env.ANTHROPIC_API_KEY;
 delete process.env.DUFFEL_ACCESS_TOKEN;
 delete process.env.TRAVELPAYOUTS_TOKEN;
@@ -111,21 +113,24 @@ after(async () => {
 /* ---------------- Invitations ---------------- */
 
 test('[REQ-22][TC-REQ22-001] owner invites a tester; the link works once and only the hash is stored', async (t) => {
-  recordCase(t, { input: 'Owner creates an invite for "Ana", ana@example.test on the Planning Desk; Ana opens the link and chooses a password; the link is opened again', expected: 'A one-time link is shown once; the store holds only a sha256 hash, never the token; Ana gets a tester account with her nickname and is signed in; the second use is refused', mode: 'MOCKED' });
+  recordCase(t, { input: 'Owner creates an invite for "Ana", ana@example.test on the Planning Desk; Ana opens the link (Discover with a hello), taps Register and joins with one tap (no password); the link is opened again', expected: 'A one-time link is shown once; the store holds only a sha256 hash, never the token; the link opens Discover with "Hi Ana" and a Register button to the join step; Ana gets a tester account with her nickname, no password, and is signed in; the second use is refused', mode: 'MOCKED' });
   resetBeta();
   const inv = await invite('Ana', 'ana@example.test');
   const token = decodeURIComponent(inv.path.split('/').pop());
   const raw = fs.readFileSync(store.storePath(), 'utf8');
   const stored = store.read((d) => Object.values(d.beta.invites)[0]);
   const c = client();
-  const page = await c.req('GET', inv.path);
-  const join = await c.req('POST', inv.path, { form: { password: PASSWORD } });
+  const discover = await c.req('GET', inv.path);
+  const page = await c.req('GET', `${inv.path}?step=join`);
+  const join = await c.req('POST', inv.path, { form: {} });
   const account = await c.req('GET', '/advisor/account');
   const again = await client().req('GET', inv.path);
   const againPost = await client().req('POST', inv.path, { form: { password: PASSWORD } });
   const got = {
     linkShown: Boolean(inv.path), tokenInStore: raw.includes(token), hashStored: stored.tokenHash === beta.hashToken(token),
-    joinPage: page.status, emailFixed: /value="ana@example.test" readonly/.test(page.text), join: join.status,
+    discover: discover.status, discoverHello: /Hi Ana! You are invited/.test(discover.text) && discover.text.includes(`${inv.path}?step=join`) && /lgs-discover/.test(discover.text),
+    joinPage: page.status, emailFixed: /value="ana@example.test" readonly/.test(page.text), noPasswordBox: !/type="password"/.test(page.text), join: join.status, joinTo: join.location,
+    noPassword: store.read((d) => Object.values(d.users).find((u) => u.email === 'ana@example.test')?.noPassword === true),
     accountShowsBeta: /Private beta/.test(account.text) && /Welcome, Ana/.test(account.text),
     secondOpen: again.status, secondPost: againPost.status, expiresInDays: Math.round((stored.expiresAt - Date.parse(stored.createdAt)) / 86400000),
   };
@@ -133,9 +138,14 @@ test('[REQ-22][TC-REQ22-001] owner invites a tester; the link works once and onl
   assert.ok(got.linkShown);
   assert.equal(got.tokenInStore, false, 'plain token never stored');
   assert.equal(got.hashStored, true);
+  assert.equal(got.discover, 200);
+  assert.ok(got.discoverHello, 'the invite link opens Discover with a hello and Register');
   assert.equal(got.joinPage, 200);
   assert.equal(got.emailFixed, true, 'email comes from the invite');
+  assert.ok(got.noPasswordBox, 'no password needed');
   assert.equal(got.join, 303);
+  assert.equal(got.joinTo, '/beta/welcome');
+  assert.ok(got.noPassword);
   assert.equal(got.accountShowsBeta, true);
   assert.equal(got.secondOpen, 410, 'used link refused');
   assert.equal(got.secondPost, 410);
@@ -210,7 +220,7 @@ test('[REQ-22][TC-REQ22-004] visitors see the homepage but only invited testers 
   const legacyPlan = await plan(legacy);
   const after = store.read((d) => Object.keys(d.trips).length);
   const ownerPlan = await plan(owner());
-  const got = { homeNotice: /private beta/.test(home.text), home: home.status, discover: discover.status, discoverMsg: /private beta/.test(discover.text), adv: adv.status, apiPlan: apiPlan.status, intel: intel.status, cat: cat.status, legacySignedIn: Boolean(legacy.jar.tia_session || Object.keys(legacy.jar).some((k) => /session/.test(k))), legacyPlan: legacyPlan.status, tripsCreated: after - before, ownerPlan: ownerPlan.status };
+  const got = { homeNotice: /Please register as a beta tester/.test(home.text) && /href="\/beta\/register"/.test(home.text), home: home.status, discover: discover.status, discoverMsg: /Please register as a beta tester/.test(discover.text) && !/data-gate-msg hidden/.test(discover.text), adv: adv.status, apiPlan: apiPlan.status, intel: intel.status, cat: cat.status, legacySignedIn: Boolean(legacy.jar.tia_session || Object.keys(legacy.jar).some((k) => /session/.test(k))), legacyPlan: legacyPlan.status, tripsCreated: after - before, ownerPlan: ownerPlan.status };
   recordActual(t, got);
   assert.equal(got.home, 200);
   assert.ok(got.homeNotice, 'visitors are told about the private beta');
@@ -601,7 +611,7 @@ test('[REQ-22][TC-REQ22-018] Beta Testers page works on a phone and a desktop (b
   }
   recordActual(t, out);
   for (const r of Object.values(out)) {
-    assert.equal(r.tiles, 7);
+    assert.equal(r.tiles, 8);
     assert.equal(r.journey, 5);
     assert.equal(r.rows, 2);
     assert.ok(r.closedAtStart, 'sections start closed');
@@ -667,16 +677,17 @@ test('[REQ-22][TC-REQ22-020] feedback is kept when trip data is reset, and every
   assert.ok(got.shown && got.who && got.deletedNote);
 });
 
-test('[REQ-22][TC-REQ22-021] public beta page: screenshots, helper wording, email-only sign-up shown to the owner', async (t) => {
-  recordCase(t, { input: 'A visitor opens /beta, leaves an email twice (once in capitals), a bad email, and a bot fills the hidden box; the owner opens Beta testers, invites the person from the list, then removes another entry', expected: '/beta is public, says it is a helper that never sells or books, shows 4 customer screenshots and asks only for an email; the email is stored once with a date; bad email refused; bot entry not stored; the owner sees the list and can invite or remove; no owner-only page appears in the screenshots list', mode: 'MOCKED' });
+test('[REQ-22][TC-REQ22-021] public beta page: screenshots, helper wording, email-only sign-up; waiting list when sign-up is paused', async (t) => {
+  recordCase(t, { input: 'A visitor opens /beta/register. The owner pauses public sign-up; visitors then leave an email twice (once in capitals, once through the older /beta/notify form), a bad email, and a bot fills the hidden box; the owner opens Beta testers, invites the person from the waiting list, then removes another entry', expected: 'The page is public, says it is a helper that never sells or books, shows 4 customer screenshots and asks only for an email; with sign-up paused each email goes on the waiting list once, with a date, and nobody gets an account; bad email refused; bot entry not stored; the owner sees the waiting list and can invite or remove', mode: 'MOCKED' });
   resetBeta();
   const v = client();
-  const pageRes = await v.req('GET', '/beta');
-  const one = await v.req('POST', '/beta/notify', { form: { email: 'pat@example.test' } });
+  const pageRes = await v.req('GET', '/beta/register');
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: 1, maxTesters: 15, inviteOnly: 'on', signupsPerDay: 10 } });
+  const one = await v.req('POST', '/beta/register', { form: { email: 'pat@example.test' } });
   const two = await v.req('POST', '/beta/notify', { form: { email: 'PAT@example.test' } });
-  const bad = await v.req('POST', '/beta/notify', { form: { email: 'not-an-email' } });
-  await v.req('POST', '/beta/notify', { form: { email: 'bot@example.test', website: 'http://spam' } });
-  await client().req('POST', '/beta/notify', { form: { email: 'quin@example.test' } });
+  const bad = await v.req('POST', '/beta/register', { form: { email: 'not-an-email' } });
+  await v.req('POST', '/beta/register', { form: { email: 'bot@example.test', website: 'http://spam' } });
+  await client().req('POST', '/beta/register', { form: { email: 'quin@example.test' } });
   const list = store.read((d) => d.beta.waitlist.map((w) => ({ ...w })));
   const desk = (await owner().req('GET', '/planning-desk/testers')).text;
   const inviteFromList = await owner().req('POST', '/planning-desk/testers/invite', { form: { nickname: 'Pat', email: 'pat@example.test' } });
@@ -685,11 +696,11 @@ test('[REQ-22][TC-REQ22-021] public beta page: screenshots, helper wording, emai
   const imgs = [...pageRes.text.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]);
   const imgStatus = await Promise.all(imgs.map(async (src) => (await fetch(`${base}${src}`)).status));
   const got = {
-    status: pageRes.status, helper: /never sell trips, take bookings or take payments/.test(pageRes.text), emailOnly: (() => { const f = (pageRes.text.match(/<form method="post" action="\/beta\/notify"[\s\S]*?<\/form>/) || [''])[0]; return [...f.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).join(',') === 'email,website'; })(),
+    status: pageRes.status, helper: /never sell trips, take bookings or take payments/.test(pageRes.text), emailOnly: (() => { const f = (pageRes.text.match(/<form method="post" action="\/beta\/register"[\s\S]*?<\/form>/) || [''])[0]; return [...f.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).join(',') === 'email,website'; })(),
     imgs: imgs.length, imgStatus, noOwnerPages: !/planning-desk|privacy\.jpg|account\.jpg|admin/.test(imgs.join(' ')),
     one: one.location, two: two.location, bad: bad.status, botStored: list.some((w) => w.email === 'bot@example.test'),
-    stored: list.map((w) => w.email).sort(), keys: Object.keys(list[0]).sort(),
-    deskShows: desk.includes('pat@example.test') && /Sign-up list/.test(desk), invited: inviteFromList.status,
+    stored: list.map((w) => w.email).sort(), keys: Object.keys(list[0]).sort(), accounts: store.read((d) => Object.values(d.users).filter((u) => /pat@|quin@/.test(u.email)).length),
+    deskShows: desk.includes('pat@example.test') && /Waiting list/.test(desk), invited: inviteFromList.status,
     afterRemove: store.read((d) => d.beta.waitlist.map((w) => ({ email: w.email, invited: Boolean(w.invitedAt) }))),
   };
   recordActual(t, got);
@@ -698,13 +709,173 @@ test('[REQ-22][TC-REQ22-021] public beta page: screenshots, helper wording, emai
   assert.equal(got.imgs, 4);
   assert.deepEqual(got.imgStatus, [200, 200, 200, 200]);
   assert.ok(got.noOwnerPages);
-  assert.equal(got.one, '/beta?joined=1#signup');
-  assert.equal(got.two, '/beta?joined=again#signup');
+  assert.equal(got.one, '/beta/register?joined=closed#signup');
+  assert.equal(got.two, '/beta/register?joined=closed#signup');
   assert.equal(got.bad, 400);
   assert.equal(got.botStored, false);
   assert.deepEqual(got.stored, ['pat@example.test', 'quin@example.test']);
   assert.deepEqual(got.keys, ['at', 'email', 'id', 'invitedAt']);
+  assert.equal(got.accounts, 0, 'nobody gets an account while sign-up is paused');
   assert.ok(got.deskShows);
   assert.equal(got.invited, 200);
   assert.deepEqual(got.afterRemove, [{ email: 'pat@example.test', invited: true }]);
+});
+
+/* ---------------- Public sign-up with just an email (owner decision 2026-12-05) ---------------- */
+
+test('[REQ-22][TC-REQ22-022] the shared /beta link opens Discover; planning asks visitors to register first', async (t) => {
+  recordCase(t, { input: 'A visitor opens /beta (the link for Facebook), then presses Plan my trip without JavaScript; a signed-in tester opens /beta and /beta/register', expected: '/beta shows Discover with a private-beta banner, a Register button to /beta/register and the hidden "Please register as a beta tester" message; planning without registering shows that message (403) and creates no trip; a tester sees Discover with no prompt and /beta/register sends them to Discover', mode: 'MOCKED' });
+  resetBeta();
+  const v = client();
+  const page = await v.req('GET', '/beta');
+  const before = store.read((d) => Object.keys(d.trips).length);
+  const tryPlan = await v.req('POST', '/plan', { form: { request: BENCHMARK_REQUEST } });
+  const ted = await newTester('Ted', 'ted@example.test');
+  const tedBeta = await ted.c.req('GET', '/beta');
+  const tedRegister = await ted.c.req('GET', '/beta/register');
+  const got = {
+    status: page.status, discover: /lgs-discover/.test(page.text) && /data-beta-gate/.test(page.text), banner: /Private beta: free while we test/.test(page.text),
+    register: (page.text.match(/href="\/beta\/register" data-register/g) || []).length, hiddenMsg: /data-gate-msg hidden/.test(page.text) && /Please register as a beta tester/.test(page.text),
+    plan: tryPlan.status, planMsg: /Please register as a beta tester/.test(tryPlan.text) && !/data-gate-msg hidden/.test(tryPlan.text), trips: store.read((d) => Object.keys(d.trips).length) - before,
+    tester: tedBeta.status, testerGate: /data-beta-gate/.test(tedBeta.text), testerRegister: tedRegister.location,
+  };
+  recordActual(t, got);
+  assert.equal(got.status, 200);
+  assert.ok(got.discover && got.banner && got.hiddenMsg);
+  assert.equal(got.register, 2, 'banner and message both offer Register');
+  assert.equal(got.plan, 403);
+  assert.ok(got.planMsg);
+  assert.equal(got.trips, 0);
+  assert.equal(got.tester, 200);
+  assert.equal(got.testerGate, false);
+  assert.equal(got.testerRegister, '/');
+});
+
+test('[REQ-22][TC-REQ22-023] sign up with just an email, get a personal link, come back and continue; an email alone never opens an account', async (t) => {
+  recordCase(t, { input: 'Visitor Zoe signs up on /beta/register with only her email, plans a trip, then comes back on another device with her personal link; a stranger types Zoe\'s email on the sign-up page and on sign-in; Zoe adds a password; the owner makes a new personal link', expected: 'Zoe is signed in at once (no password, no email check), sees her personal link on the welcome and account pages, and her device remembers her for 90 days; she can plan; her personal link signs her in elsewhere and Discover offers "Continue where you left off" with her trip; the stranger is never signed in; the link is stored only as a hash plus an encrypted copy; after a new link is made the old one stops working; a revoked tester\'s link does not work', mode: 'MOCKED' });
+  resetBeta();
+  const zoe = client();
+  const join = await zoe.req('POST', '/beta/register', { form: { email: 'Zoe.Lake@example.test' } });
+  const welcome = await zoe.req('GET', '/beta/welcome');
+  const m = welcome.text.match(/value="(https?:\/\/[^"]+\/beta\/me\/([^"]+))"/);
+  const sess = store.read((d) => Object.values(d.sessions).find((x) => d.users[x.userId]?.email === 'zoe.lake@example.test'));
+  const planned = await zoe.req('POST', '/plan', { form: { request: BENCHMARK_REQUEST } });
+  const account = await zoe.req('GET', '/advisor/account');
+  const raw = fs.readFileSync(store.storePath(), 'utf8');
+  const other = client();
+  const viaLink = await other.req('GET', new URL(m[1]).pathname);
+  const home = await other.req('GET', '/');
+  const stranger = client();
+  const again = await stranger.req('POST', '/beta/register', { form: { email: 'zoe.lake@example.test' } });
+  const strangerAccount = await stranger.req('GET', '/advisor/account');
+  const signinNoPw = await client().req('POST', '/advisor/signin', { form: { email: 'zoe.lake@example.test', password: '' } });
+  const setPw = await zoe.req('POST', '/advisor/account/password', { form: { password: 'zoe-password-123' } });
+  const signinPw = await client().req('POST', '/advisor/signin', { form: { email: 'zoe.lake@example.test', password: 'zoe-password-123' } });
+  const userId = store.read((d) => Object.values(d.users).find((u) => u.email === 'zoe.lake@example.test').id);
+  const firstHash = store.read((d) => d.beta.testers[userId].linkHash);
+  await owner().req('POST', `/planning-desk/testers/${userId}/newlink`);
+  const oldLink = await client().req('GET', new URL(m[1]).pathname);
+  const newLink = beta.personalLinks(base)[userId];
+  const newWorks = await client().req('GET', new URL(newLink).pathname);
+  await owner().req('POST', `/planning-desk/testers/${userId}/revoke`);
+  const revoked = await client().req('GET', new URL(newLink).pathname);
+  const tester = store.read((d) => d.beta.testers[userId]);
+  const got = {
+    join: join.location, welcome: welcome.status, linkShown: Boolean(m), days: sess ? Math.round((sess.expiresAt - sess.createdAt) / 86400000) : 0,
+    nickname: tester.nickname, source: tester.source, planned: planned.status, accountLink: m ? account.text.includes(m[1]) : false, addPassword: /Add a password/.test(account.text),
+    tokenStored: m ? raw.includes(decodeURIComponent(m[2])) : true, hashStored: m ? firstHash === beta.hashToken(decodeURIComponent(m[2])) : false,
+    viaLink: viaLink.location, continueLink: /Continue where you left off/.test(home.text),
+    strangerState: again.location, strangerSignedIn: strangerAccount.status === 200, signinNoPw: signinNoPw.status,
+    setPw: /Password%20saved/.test(setPw.location || ''), signinPw: signinPw.status, oldLink: oldLink.status, newWorks: newWorks.location, revoked: revoked.status,
+  };
+  recordActual(t, got);
+  assert.equal(got.join, '/beta/welcome');
+  assert.equal(got.welcome, 200);
+  assert.ok(got.linkShown);
+  assert.equal(got.days, 90);
+  assert.equal(got.nickname, 'Zoe lake');
+  assert.equal(got.source, 'public');
+  assert.equal(got.planned, 303, 'can plan straight away');
+  assert.ok(got.accountLink && got.addPassword);
+  assert.equal(got.tokenStored, false);
+  assert.ok(got.hashStored);
+  assert.equal(got.viaLink, '/');
+  assert.ok(got.continueLink, 'Discover offers to continue the latest trip');
+  assert.equal(got.strangerState, '/beta/register?joined=exists#signup');
+  assert.equal(got.strangerSignedIn, false, 'typing an email never signs anyone in');
+  assert.equal(got.signinNoPw, 401);
+  assert.ok(got.setPw);
+  assert.equal(got.signinPw, 303);
+  assert.equal(got.oldLink, 404);
+  assert.equal(got.newWorks, '/');
+  assert.equal(got.revoked, 404);
+});
+
+test('[REQ-22][TC-REQ22-024] when the beta is full or today\'s limit is reached, new sign-ups go on the waiting list', async (t) => {
+  recordCase(t, { input: 'Maximum testers 2 and 1 sign-up per day: three people sign up on /beta/register; the owner raises the daily limit; then the beta fills', expected: 'The first joins; the second goes on the waiting list ("Lots of people joined today"); after raising the daily limit the next joins; once 2 places are used the next goes on the waiting list ("The beta is full"); waiting people get no account; the owner sees them under Waiting list', mode: 'MOCKED' });
+  resetBeta();
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: 1, maxTesters: 2, inviteOnly: 'on', publicSignup: 'on', signupsPerDay: 1 } });
+  const a = await client().req('POST', '/beta/register', { form: { email: 'amy.w@example.test' } });
+  const b = await client().req('POST', '/beta/register', { form: { email: 'bo.w@example.test' } });
+  const bPage = await client().req('GET', b.location);
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: 1, maxTesters: 2, inviteOnly: 'on', publicSignup: 'on', signupsPerDay: 10 } });
+  const c = await client().req('POST', '/beta/register', { form: { email: 'cal.w@example.test' } });
+  const d = await client().req('POST', '/beta/register', { form: { email: 'dot.w@example.test' } });
+  const dPage = await client().req('GET', d.location);
+  const desk = (await owner().req('GET', '/planning-desk/testers')).text;
+  const got = {
+    a: a.location, b: b.location, bMsg: /Lots of people joined today/.test(bPage.text), c: c.location, d: d.location, dMsg: /The beta is full/.test(dPage.text),
+    testers: store.read((x) => Object.values(x.beta.testers).length), waiting: store.read((x) => x.beta.waitlist.map((w) => w.email).sort()),
+    accountsForWaiting: store.read((x) => Object.values(x.users).filter((u) => /bo\.w@|dot\.w@/.test(u.email)).length), deskWaiting: /Waiting list/.test(desk) && desk.includes('dot.w@example.test'),
+  };
+  recordActual(t, got);
+  assert.equal(got.a, '/beta/welcome');
+  assert.equal(got.b, '/beta/register?joined=daily#signup');
+  assert.ok(got.bMsg);
+  assert.equal(got.c, '/beta/welcome');
+  assert.equal(got.d, '/beta/register?joined=full#signup');
+  assert.ok(got.dMsg);
+  assert.equal(got.testers, 2);
+  assert.deepEqual(got.waiting, ['bo.w@example.test', 'dot.w@example.test']);
+  assert.equal(got.accountsForWaiting, 0);
+  assert.ok(got.deskWaiting);
+});
+
+test('[REQ-22][TC-REQ22-025] feedback form: likes, nice-to-haves and feature ratings reach the owner; counts and journey link to their sections', async (t) => {
+  recordCase(t, { input: 'Tester Uma saves her first trip, then fills the feedback form (rating 4, 2 likes, 1 nice-to-have, 3 feature ratings incl. "did not try"); she sends an empty form; the owner opens Beta testers', expected: 'After the first save she is asked once for feedback; the form has an overall rating, 3 like boxes, 3 nice-to-have boxes, 8 features to rate and a free text box; her answers are stored and shown on her feedback card plus an average per feature; an empty form is refused; Maximum testers, Invitations pending, Registered testers, Waiting list and Feedback tiles and the "Feedback submitted" journey step link to their sections', mode: 'MOCKED' });
+  resetBeta();
+  const uma = await newTester('Uma', 'uma.w@example.test');
+  const p = await plan(uma.c);
+  const tripId = p.location.split('?')[0].split('/').pop();
+  const save = await uma.c.req('POST', `/advisor/trips/${tripId}/save`);
+  const save2 = await uma.c.req('POST', `/advisor/trips/${tripId}/save`);
+  const nudgePage = await uma.c.req('GET', save.location);
+  const form = await uma.c.req('GET', `/advisor/feedback?trip=${tripId}`);
+  const sent = await uma.c.req('POST', '/advisor/feedback', { form: { trip: tripId, rating: '4', likes1: 'Honest prices', likes2: 'Easy to start', wishes1: 'Hotel photos', f_discover: '5', f_options: '3', f_companion: 'na', message: 'nice-marker' } });
+  const empty = await uma.c.req('POST', '/advisor/feedback', { form: { trip: tripId } });
+  const desk = (await owner().req('GET', '/planning-desk/testers')).text;
+  const entry = store.read((d) => d.feedback[d.feedback.length - 1]);
+  const got = {
+    nudge: /ask=feedback/.test(save.location || ''), nudgeOnce: !/ask=feedback/.test(save2.location || ''), nudgeShown: /Give feedback/.test(nudgePage.text) && /lgs-ask-feedback/.test(nudgePage.text),
+    form: form.status, likeBoxes: (form.text.match(/name="likes\d"/g) || []).length, wishBoxes: (form.text.match(/name="wishes\d"/g) || []).length,
+    features: (form.text.match(/name="f_[a-z]+" value="na"/g) || []).length, textBox: /name="message"/.test(form.text),
+    sent: sent.location, empty: empty.location, stored: { rating: entry.rating, likes: entry.likes, wishes: entry.wishes, features: entry.features, tripId: entry.tripId === tripId },
+    deskCard: desk.includes('Honest prices') && desk.includes('Hotel photos') && /Discover: asking for a trip in your own words: <b>5 of 5<\/b>/.test(desk) && /Travel Companion: <b>did not try<\/b>/.test(desk),
+    avgTable: /Average rating per feature/.test(desk),
+    tileLinks: ['#settings', '#invitations', '#testers-list', '#signups', '#feedback'].filter((h) => desk.includes(`class="ui-tile lgs-stat lgs-stat-link" href="${h}"`)),
+    journeyLink: /<a href="#feedback">Feedback submitted<\/a>/.test(desk), settingsId: /id="settings"/.test(desk),
+  };
+  recordActual(t, got);
+  assert.ok(got.nudge && got.nudgeOnce && got.nudgeShown);
+  assert.equal(got.form, 200);
+  assert.equal(got.likeBoxes, 3);
+  assert.equal(got.wishBoxes, 3);
+  assert.equal(got.features, 8);
+  assert.ok(got.textBox);
+  assert.match(got.sent, /sent=1/);
+  assert.match(got.empty, /sent=0/);
+  assert.deepEqual(got.stored, { rating: 4, likes: ['Honest prices', 'Easy to start'], wishes: ['Hotel photos'], features: { discover: 5, options: 3, companion: 0 }, tripId: true });
+  assert.ok(got.deskCard && got.avgTable);
+  assert.equal(got.tileLinks.length, 5);
+  assert.ok(got.journeyLink && got.settingsId);
 });
