@@ -57,11 +57,11 @@ router.get('/', (req, res, next) => {
  * Private beta: visitors (and signed-in people who are not testers) see Discover with a
  * "Please register as a beta tester" prompt. registerHref: where Register goes (default: public sign-up).
  */
-function gateFor(req, { registerHref = '/beta/register', nickname = null } = {}) {
+function gateFor(req, { registerHref = '/beta/register', nickname = null, joinAction = null, email = null } = {}) {
   const access = betaAccess(req);
   if (access.ok || access.reason === 'limit') return {};
   if (access.reason === 'revoked') return { notice: access.message };
-  return { gate: { registerHref, nickname } };
+  return { gate: { registerHref, nickname, joinAction, email } };
 }
 
 /** Discover for a beta link (/beta, /beta/join/<token>): same page, Register goes where the link says. */

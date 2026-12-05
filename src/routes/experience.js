@@ -231,7 +231,8 @@ router.get('/beta/join/:token', linkLimit, identify, (req, res) => {
   const c = beta.checkInvite(req.params.token);
   if (!c.ok) return res.status(c.reason === 'invalid' ? 404 : 410).send(views.betaJoinPage({ state: c.reason }));
   if (req.query.step === 'join') return res.send(views.betaJoinPage({ state: 'ok', invite: c.invite, signedInEmail: req.user?.email || null }));
-  return renderDiscover(req, res, { registerHref: `/beta/join/${encodeURIComponent(req.params.token)}?step=join`, nickname: c.invite.nickname });
+  const joinPath = `/beta/join/${encodeURIComponent(req.params.token)}`;
+  return renderDiscover(req, res, { registerHref: `${joinPath}?step=join`, joinAction: joinPath, nickname: c.invite.nickname, email: c.invite.email });
 });
 
 router.post('/beta/join/:token', linkLimit, identify, requireSameOrigin, (req, res) => {

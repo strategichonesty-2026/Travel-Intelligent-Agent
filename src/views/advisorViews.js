@@ -158,9 +158,11 @@ const CHIPS = [
 ];
 
 /**
- * gate (private beta, 2026-12-05): { registerHref, nickname? } for visitors who cannot plan yet. They
- * can look around Discover; typing or pressing a plan button shows "Please register as a beta tester"
- * with a Register button (site.js). Without JavaScript the server answers the same message.
+ * gate (private beta, 2026-12-05): { registerHref, nickname?, joinAction?, email? } for visitors who
+ * cannot plan yet. The trip box becomes an email box with "Sign me up" (owner request 2026-12-05), and a
+ * thank-you message replaces the old private-beta notice. joinAction + email: an invitation link (the
+ * email is fixed and one tap joins). Other plan buttons on the page show "Please sign up" (site.js);
+ * without JavaScript the server answers the same message.
  */
 function landingPage({ user, heroImage, recent = [], saved = [], questions = [], draft = '', error = null, usage = null, categories = null, action = '/plan', notice = null, gate = null }) {
   const shell = require('./shell');
@@ -176,7 +178,6 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
   const body = `
 <main class="landing lgs-discover"${gate ? ' data-beta-gate' : ''}>
   <div class="ui-page lgs-page">
-  ${gate ? `<div class="lgs-beta-banner" role="note"><p><b>${gate.nickname ? `Hi ${esc(gate.nickname)}! You are invited to the private beta.` : 'Private beta: free while we test.'}</b> Look around, then register in one step to plan your trip.</p><a class="ui-btn ui-btn-primary ui-btn-sm" href="${esc(gate.registerHref)}" data-register>Register as a beta tester</a></div>` : ''}
   <p class="lgs-eyebrow">A more thoughtful way to travel</p>
   <section class="lgs-hero">
     ${heroPhoto}
@@ -185,16 +186,25 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
       ${saved.length && user ? `<p class="lgs-resume"><a href="/advisor/trips/${esc(saved[0].id)}">${shell.icon('arrowRight')} Continue where you left off: <b>${esc(saved[0].title || 'your trip')}</b></a></p>` : ''}
       <h1>Let's find a trip<br>that feels right.</h1>
       <p class="lgs-hero-lede">You don't need to know where you want to go. Tell me what you have in mind, and I'll help you explore the possibilities.</p>
-      <form class="ask lgs-composer" method="post" action="${esc(action)}">
+      ${gate ? `<p class="lgs-beta-thanks" id="beta-thanks">${gate.nickname ? `<b>Hi ${esc(gate.nickname)}, thank you for joining us!</b>` : '<b>Thank you for stopping by, and for choosing to be one of our very first beta testers!</b>'} Sign up with just your email, explore how Let's Go Somewhere looks and feels, and tell us what you think. It is free, and your ideas will shape what we build next.</p>
+      <form class="ask lgs-composer lgs-signup-composer" method="post" action="${esc(gate.joinAction || '/beta/register')}" id="beta-signup">
+        <label for="beta-signup-email" class="sr-only">Your email</label>
+        ${gate.joinAction
+    ? `<input id="beta-signup-email" type="email" value="${esc(gate.email || '')}" readonly aria-readonly="true">`
+    : `<input id="beta-signup-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="Your email address">
+        <span class="lgs-hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></span>`}
+        <button type="submit" class="lgs-start">Sign me up ${shell.icon('arrowRight')}</button>
+      </form>
+      <p class="lgs-hero-note">No password and no email to check: you start right away. <a href="/beta/register">See what it does first</a> · <a href="/privacy#beta-signup">How we use your email</a>. Already a tester? Open your personal link.</p>
+      <div class="lgs-gate-msg" data-gate-msg${error ? '' : ' hidden'} role="status"><p><b>Please sign up as a beta tester first</b> to plan a trip. Just your email above, then you are in.</p><a class="ui-btn ui-btn-primary" href="#beta-signup" data-register>Sign me up ${shell.icon('arrowRight')}</a></div>` : `<form class="ask lgs-composer" method="post" action="${esc(action)}">
         <label for="request" class="sr-only">Describe your trip</label>
         <textarea id="request" name="request" rows="3" maxlength="2000" required placeholder="Tell me about the vacation you're imagining. For example: two of us from Minnesota, somewhere warm in January, maybe a cruise or Mexico, around $1,500.">${esc(draft)}</textarea>
         <button type="submit" class="lgs-start">Plan My Trip ${shell.icon('arrowRight')}</button>
-      </form>
-      ${gate ? `<div class="lgs-gate-msg" data-gate-msg${error ? '' : ' hidden'} role="status"><p><b>Please register as a beta tester</b> to plan your trip. It takes one step and it is free.</p><a class="ui-btn ui-btn-primary" href="${esc(gate.registerHref)}" data-register>Register as a beta tester ${shell.icon('arrowRight')}</a></div>` : ''}
+      </form>`}
       ${notice && !gate ? `<p class="clarify" role="status">${esc(notice)} <a href="/beta/register">See what it does and join the beta</a>.</p>` : ''}
       ${error && !gate ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
-      <div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
-      <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>
+      ${gate ? '' : `<div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
+      <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>`}
       ${questions.length ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul><p>Add it to your request above and press the button again.</p></div>` : ''}
     </div>
     ${heroImage && heroImage.url ? `<p class="lgs-hero-credit">Photo: ${shell.creditLine(heroImage)}</p>` : ''}

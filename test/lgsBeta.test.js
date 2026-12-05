@@ -128,7 +128,7 @@ test('[REQ-22][TC-REQ22-001] owner invites a tester; the link works once and onl
   const againPost = await client().req('POST', inv.path, { form: { password: PASSWORD } });
   const got = {
     linkShown: Boolean(inv.path), tokenInStore: raw.includes(token), hashStored: stored.tokenHash === beta.hashToken(token),
-    discover: discover.status, discoverHello: /Hi Ana! You are invited/.test(discover.text) && discover.text.includes(`${inv.path}?step=join`) && /lgs-discover/.test(discover.text),
+    discover: discover.status, discoverHello: /Hi Ana, thank you for joining us!/.test(discover.text) && discover.text.includes(`action="${inv.path}"`) && /value="ana@example.test" readonly/.test(discover.text) && />Sign me up/.test(discover.text) && /lgs-discover/.test(discover.text),
     joinPage: page.status, emailFixed: /value="ana@example.test" readonly/.test(page.text), noPasswordBox: !/type="password"/.test(page.text), join: join.status, joinTo: join.location,
     noPassword: store.read((d) => Object.values(d.users).find((u) => u.email === 'ana@example.test')?.noPassword === true),
     accountShowsBeta: /Private beta/.test(account.text) && /Welcome, Ana/.test(account.text),
@@ -220,7 +220,7 @@ test('[REQ-22][TC-REQ22-004] visitors see the homepage but only invited testers 
   const legacyPlan = await plan(legacy);
   const after = store.read((d) => Object.keys(d.trips).length);
   const ownerPlan = await plan(owner());
-  const got = { homeNotice: /Please register as a beta tester/.test(home.text) && /href="\/beta\/register"/.test(home.text), home: home.status, discover: discover.status, discoverMsg: /Please register as a beta tester/.test(discover.text) && !/data-gate-msg hidden/.test(discover.text), adv: adv.status, apiPlan: apiPlan.status, intel: intel.status, cat: cat.status, legacySignedIn: Boolean(legacy.jar.tia_session || Object.keys(legacy.jar).some((k) => /session/.test(k))), legacyPlan: legacyPlan.status, tripsCreated: after - before, ownerPlan: ownerPlan.status };
+  const got = { homeNotice: /Thank you for stopping by/.test(home.text) && /action="\/beta\/register"/.test(home.text) && !/sign in with the account you made from your invitation/.test(home.text), home: home.status, discover: discover.status, discoverMsg: /Please sign up as a beta tester first/.test(discover.text) && !/data-gate-msg hidden/.test(discover.text), adv: adv.status, apiPlan: apiPlan.status, intel: intel.status, cat: cat.status, legacySignedIn: Boolean(legacy.jar.tia_session || Object.keys(legacy.jar).some((k) => /session/.test(k))), legacyPlan: legacyPlan.status, tripsCreated: after - before, ownerPlan: ownerPlan.status };
   recordActual(t, got);
   assert.equal(got.home, 200);
   assert.ok(got.homeNotice, 'visitors are told about the private beta');
@@ -724,7 +724,7 @@ test('[REQ-22][TC-REQ22-021] public beta page: screenshots, helper wording, emai
 /* ---------------- Public sign-up with just an email (owner decision 2026-12-05) ---------------- */
 
 test('[REQ-22][TC-REQ22-022] the shared /beta link opens Discover; planning asks visitors to register first', async (t) => {
-  recordCase(t, { input: 'A visitor opens /beta (the link for Facebook), then presses Plan my trip without JavaScript; a signed-in tester opens /beta and /beta/register', expected: '/beta shows Discover with a private-beta banner, a Register button to /beta/register and the hidden "Please register as a beta tester" message; planning without registering shows that message (403) and creates no trip; a tester sees Discover with no prompt and /beta/register sends them to Discover', mode: 'MOCKED' });
+  recordCase(t, { input: 'A visitor opens /beta (the link for Facebook), then presses Plan my trip without JavaScript; a signed-in tester opens /beta and /beta/register', expected: '/beta shows Discover with a thank-you message, an email box with "Sign me up" instead of the trip box, and the hidden "Please sign up as a beta tester first" message; planning without registering shows that message (403) and creates no trip; a tester sees Discover with no prompt and /beta/register sends them to Discover', mode: 'MOCKED' });
   resetBeta();
   const v = client();
   const page = await v.req('GET', '/beta');
@@ -734,15 +734,17 @@ test('[REQ-22][TC-REQ22-022] the shared /beta link opens Discover; planning asks
   const tedBeta = await ted.c.req('GET', '/beta');
   const tedRegister = await ted.c.req('GET', '/beta/register');
   const got = {
-    status: page.status, discover: /lgs-discover/.test(page.text) && /data-beta-gate/.test(page.text), banner: /Private beta: free while we test/.test(page.text),
-    register: (page.text.match(/href="\/beta\/register" data-register/g) || []).length, hiddenMsg: /data-gate-msg hidden/.test(page.text) && /Please register as a beta tester/.test(page.text),
-    plan: tryPlan.status, planMsg: /Please register as a beta tester/.test(tryPlan.text) && !/data-gate-msg hidden/.test(tryPlan.text), trips: store.read((d) => Object.keys(d.trips).length) - before,
+    status: page.status, discover: /lgs-discover/.test(page.text) && /data-beta-gate/.test(page.text), banner: /Thank you for stopping by/.test(page.text),
+    emailBox: (() => { const f = (page.text.match(/<form class="ask lgs-composer lgs-signup-composer" method="post" action="\/beta\/register"[\s\S]*?<\/form>/) || [''])[0]; return [...f.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).join(',') === 'email,website' && />Sign me up/.test(f) && /placeholder="Your email address"/.test(f); })(),
+    noTripBox: !/id="request"/.test(page.text), hiddenMsg: /data-gate-msg hidden/.test(page.text) && /Please sign up as a beta tester first/.test(page.text),
+    plan: tryPlan.status, planMsg: /Please sign up as a beta tester first/.test(tryPlan.text) && !/data-gate-msg hidden/.test(tryPlan.text), trips: store.read((d) => Object.keys(d.trips).length) - before,
     tester: tedBeta.status, testerGate: /data-beta-gate/.test(tedBeta.text), testerRegister: tedRegister.location,
   };
   recordActual(t, got);
   assert.equal(got.status, 200);
   assert.ok(got.discover && got.banner && got.hiddenMsg);
-  assert.equal(got.register, 2, 'banner and message both offer Register');
+  assert.ok(got.emailBox, 'the trip box is replaced by an email box with "Sign me up"');
+  assert.ok(got.noTripBox);
   assert.equal(got.plan, 403);
   assert.ok(got.planMsg);
   assert.equal(got.trips, 0);
