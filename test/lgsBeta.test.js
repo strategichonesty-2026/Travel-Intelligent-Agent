@@ -18,6 +18,7 @@ process.env.ADMIN_EMAILS = 'owner@example.test';
 process.env.PAGE_PHOTOS = 'off';
 process.env.BETA_INVITE_ONLY = 'on';
 process.env.LIVE_DATA_RATE_LIMIT_PER_MINUTE = '1000';
+process.env.BETA_SIGNUP_PER_MINUTE = '100';
 delete process.env.ANTHROPIC_API_KEY;
 delete process.env.DUFFEL_ACCESS_TOKEN;
 delete process.env.TRAVELPAYOUTS_TOKEN;
@@ -84,7 +85,7 @@ async function plan(c, request = BENCHMARK_REQUEST) {
 }
 
 function resetBeta() {
-  store.update((d) => { delete d.beta; });
+  store.update((d) => { delete d.beta; d.feedback = []; });
 }
 
 before(async () => {
@@ -461,7 +462,7 @@ test('[REQ-22][TC-REQ22-011] owner revokes and resets a tester; a revoked tester
 });
 
 test('[REQ-22][TC-REQ22-012] Beta testers table shows the agreed columns and nothing private (no tokens, passwords or conversations)', async (t) => {
-  recordCase(t, { input: 'Tester Nia plans a trip with a private sentence and chats; owner opens Planning Desk > Beta testers', expected: 'Her row shows nickname, email, registration date, last activity, status, trips created, saved trips, categories and feedback count; the page has no request, chat or feedback text, no password hash or salt, no invite token or hash', mode: 'MOCKED' });
+  recordCase(t, { input: 'Tester Nia plans a trip with a private sentence and chats; owner opens Planning Desk > Beta testers', expected: 'Her row shows nickname, email, registration date, last activity, status, trips created, saved trips, categories and feedback count; her feedback message is readable in "Feedback messages" (owner request 2026-12-05); the page has no request or chat text, no password hash or salt, no invite token hash, and no link for her used invitation', mode: 'MOCKED' });
   resetBeta();
   const nia = await newTester('Nia', 'nia@example.test');
   const secret = 'Our private anniversary surprise';
@@ -473,10 +474,11 @@ test('[REQ-22][TC-REQ22-012] Beta testers table shows the agreed columns and not
   const inv = store.read((d) => Object.values(d.beta.invites)[0]);
   const got = {
     nickname: page.includes('Nia'), email: page.includes('nia@example.test'), status: />Active</.test(page), trips: /data-label="Trips created">1</.test(page), saved: /data-label="Saved trips">0</.test(page), registered: /data-label="Registered">\d{4}-\d\d-\d\d</.test(page), lastActive: /data-label="Last active">\d{4}-\d\d-\d\d</.test(page), feedbackCount: /data-label="Feedback">1</.test(page), categories: /data-label="Explored">(?!none)[A-Z]/.test(page) && !page.includes('[object'),
-    leaks: { request: page.includes(secret), chat: page.includes('zebra-chat-marker'), feedbackText: page.includes('feedback-marker'), hash: page.includes(u.passwordHash), salt: page.includes(u.salt), inviteHash: page.includes(inv.tokenHash), joinLink: /\/beta\/join\//.test(page) },
+    feedbackShown: page.includes('feedback-marker') && /Nia \(tester\)/.test(page),
+    leaks: { request: page.includes(secret), chat: page.includes('zebra-chat-marker'), hash: page.includes(u.passwordHash), salt: page.includes(u.salt), inviteHash: page.includes(inv.tokenHash), joinLink: /\/beta\/join\//.test(page) },
   };
   recordActual(t, got);
-  for (const k of ['nickname', 'email', 'status', 'trips', 'saved', 'registered', 'lastActive', 'feedbackCount', 'categories']) assert.ok(got[k], k);
+  for (const k of ['nickname', 'email', 'status', 'trips', 'saved', 'registered', 'lastActive', 'feedbackCount', 'categories', 'feedbackShown']) assert.ok(got[k], k);
   assert.ok(Object.values(got.leaks).every((v) => v === false), JSON.stringify(got.leaks));
 });
 
@@ -580,6 +582,8 @@ test('[REQ-22][TC-REQ22-018] Beta Testers page works on a phone and a desktop (b
     const tiles = await page.locator('.lgs-beta-stats .lgs-stat').count();
     const journey = await page.locator('.lgs-funnel li').count();
     const rows = await page.locator('.lgs-testers-table tbody tr').count();
+    const closedAtStart = await page.locator('details.lgs-fold').evaluateAll((els) => els.every((el) => !el.open));
+    await page.locator('#testers-list > summary').click();
     await page.locator('.lgs-activity summary').first().click();
     const activityOpen = await page.locator('.lgs-activity').first().evaluate((el) => el.open);
     const overflowList = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
@@ -589,10 +593,10 @@ test('[REQ-22][TC-REQ22-018] Beta Testers page works on a phone and a desktop (b
     await page.fill('input[name=email]', `x${width}@example.test`);
     await page.click('text=Create invitation link');
     await page.waitForLoadState('load');
-    const linkBox = await page.locator('[data-copy-src]').isVisible();
-    const copyBtn = await page.locator('[data-copy]').isVisible();
+    const linkBox = await page.locator('.lgs-invite-ok [data-copy-src]').isVisible();
+    const copyBtn = await page.locator('.lgs-invite-ok [data-copy]').isVisible();
     const overflowAfter = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    out[width] = { tiles, journey, rows, activityOpen, linkBox, copyBtn, overflow: overflowList || overflowAfter, errors };
+    out[width] = { tiles, journey, rows, closedAtStart, activityOpen, linkBox, copyBtn, overflow: overflowList || overflowAfter, errors };
     await ctx.close();
   }
   recordActual(t, out);
@@ -600,9 +604,107 @@ test('[REQ-22][TC-REQ22-018] Beta Testers page works on a phone and a desktop (b
     assert.equal(r.tiles, 7);
     assert.equal(r.journey, 5);
     assert.equal(r.rows, 2);
+    assert.ok(r.closedAtStart, 'sections start closed');
     assert.ok(r.activityOpen);
     assert.ok(r.linkBox && r.copyBtn);
     assert.equal(r.overflow, false);
     assert.deepEqual(r.errors, []);
   }
+});
+
+/* ---------------- Owner requests 2026-12-05 ---------------- */
+
+test('[REQ-22][TC-REQ22-019] the link of every pending invitation stays copyable for the owner, stored only encrypted', async (t) => {
+  recordCase(t, { input: 'Owner creates invites for Lea and Max, then opens Beta testers again later; Lea joins; an older invite made before links were kept (no encrypted copy) is in the list; a visitor and a signed-in tester open the page', expected: 'Both pending links are shown with a Copy button on later visits and work; the plain token is not in the data file; after Lea joins her link is no longer shown and its encrypted copy is deleted; the older invite says to use Replace link; visitors and testers cannot see the page', mode: 'MOCKED' });
+  resetBeta();
+  const lea = await invite('Lea', 'lea@example.test');
+  const max = await invite('Max', 'max@example.test');
+  const raw = fs.readFileSync(store.storePath(), 'utf8');
+  const later = (await owner().req('GET', '/planning-desk/testers')).text;
+  const shown = (p) => later.includes(`${base}${p}`);
+  const got = { leaShown: shown(lea.path), maxShown: shown(max.path), tokenInFile: [lea.path, max.path].some((p) => raw.includes(decodeURIComponent(p.split('/').pop()))), boxStored: store.read((d) => Object.values(d.beta.invites).every((i) => typeof i.tokenBox === 'string')) };
+  await client().req('POST', lea.path, { form: { password: PASSWORD } });
+  store.update((d) => { delete Object.values(d.beta.invites).find((i) => i.email === 'max@example.test').tokenBox; });
+  const after = (await owner().req('GET', '/planning-desk/testers')).text;
+  got.leaGoneAfterJoin = !after.includes(`${base}${lea.path}`);
+  got.leaBoxDeleted = store.read((d) => !Object.values(d.beta.invites).find((i) => i.email === 'lea@example.test').tokenBox);
+  got.olderHint = /older link was not saved/.test(after);
+  got.maxLinkStillWorks = (await client().req('GET', max.path)).status;
+  got.visitor = (await client().req('GET', '/planning-desk/testers')).status;
+  const ned = await newTester('Ned', 'ned@example.test');
+  got.tester = (await ned.c.req('GET', '/planning-desk/testers')).status;
+  recordActual(t, got);
+  assert.ok(got.leaShown && got.maxShown, 'links shown again later');
+  assert.equal(got.tokenInFile, false);
+  assert.ok(got.boxStored);
+  assert.ok(got.leaGoneAfterJoin && got.leaBoxDeleted);
+  assert.ok(got.olderHint);
+  assert.equal(got.maxLinkStillWorks, 200);
+  assert.ok([401, 403].includes(got.visitor) && [401, 403].includes(got.tester));
+});
+
+test('[REQ-22][TC-REQ22-020] feedback is kept when trip data is reset, and every message is readable on Beta testers', async (t) => {
+  recordCase(t, { input: 'Tester Oli sends feedback on their trip and general feedback; a visitor sends general feedback; then Oli resets their test data and the owner also resets it', expected: 'All 3 messages stay in the store and appear under "Feedback messages" with who sent them; Oli\'s trip feedback now says the trip was deleted', mode: 'MOCKED' });
+  resetBeta();
+  const ola = await newTester('Oli', 'oli@example.test');
+  const trip = (await plan(ola.c)).location.split('?')[0];
+  await ola.c.req('POST', `${trip}/feedback`, { form: { rating: '4', message: 'trip-fb-marker' } });
+  await ola.c.req('POST', '/advisor/account/feedback', { form: { message: 'general-fb-marker' } });
+  store.update((d) => { d.feedback.push({ at: new Date().toISOString(), userId: null, tripId: null, rating: 2, message: 'visitor-fb-marker' }); });
+  await ola.c.req('POST', '/advisor/account/reset', { form: { confirm: 'yes' } });
+  await owner().req('POST', `/planning-desk/testers/${ola.userId}/reset`);
+  const page = (await owner().req('GET', '/planning-desk/testers')).text;
+  const got = {
+    stored: store.read((d) => d.feedback.map((f) => f.message).sort()),
+    tripsLeft: store.read((d) => Object.values(d.trips).filter((x) => x.ownerKey === `user:${ola.userId}`).length),
+    shown: ['trip-fb-marker', 'general-fb-marker', 'visitor-fb-marker'].every((m) => page.includes(m)),
+    who: /Oli \(tester\)/.test(page) && /Visitor \(not signed in\)/.test(page),
+    deletedNote: /trip since deleted/.test(page),
+  };
+  recordActual(t, got);
+  assert.deepEqual(got.stored, ['general-fb-marker', 'trip-fb-marker', 'visitor-fb-marker']);
+  assert.equal(got.tripsLeft, 0);
+  assert.ok(got.shown && got.who && got.deletedNote);
+});
+
+test('[REQ-22][TC-REQ22-021] public beta page: screenshots, helper wording, email-only sign-up shown to the owner', async (t) => {
+  recordCase(t, { input: 'A visitor opens /beta, leaves an email twice (once in capitals), a bad email, and a bot fills the hidden box; the owner opens Beta testers, invites the person from the list, then removes another entry', expected: '/beta is public, says it is a helper that never sells or books, shows 4 customer screenshots and asks only for an email; the email is stored once with a date; bad email refused; bot entry not stored; the owner sees the list and can invite or remove; no owner-only page appears in the screenshots list', mode: 'MOCKED' });
+  resetBeta();
+  const v = client();
+  const pageRes = await v.req('GET', '/beta');
+  const one = await v.req('POST', '/beta/notify', { form: { email: 'pat@example.test' } });
+  const two = await v.req('POST', '/beta/notify', { form: { email: 'PAT@example.test' } });
+  const bad = await v.req('POST', '/beta/notify', { form: { email: 'not-an-email' } });
+  await v.req('POST', '/beta/notify', { form: { email: 'bot@example.test', website: 'http://spam' } });
+  await client().req('POST', '/beta/notify', { form: { email: 'quin@example.test' } });
+  const list = store.read((d) => d.beta.waitlist.map((w) => ({ ...w })));
+  const desk = (await owner().req('GET', '/planning-desk/testers')).text;
+  const inviteFromList = await owner().req('POST', '/planning-desk/testers/invite', { form: { nickname: 'Pat', email: 'pat@example.test' } });
+  const quin = list.find((w) => w.email === 'quin@example.test');
+  await owner().req('POST', `/planning-desk/testers/waitlist/${quin.id}/remove`);
+  const imgs = [...pageRes.text.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]);
+  const imgStatus = await Promise.all(imgs.map(async (src) => (await fetch(`${base}${src}`)).status));
+  const got = {
+    status: pageRes.status, helper: /never sell trips, take bookings or take payments/.test(pageRes.text), emailOnly: (() => { const f = (pageRes.text.match(/<form method="post" action="\/beta\/notify"[\s\S]*?<\/form>/) || [''])[0]; return [...f.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).join(',') === 'email,website'; })(),
+    imgs: imgs.length, imgStatus, noOwnerPages: !/planning-desk|privacy\.jpg|account\.jpg|admin/.test(imgs.join(' ')),
+    one: one.location, two: two.location, bad: bad.status, botStored: list.some((w) => w.email === 'bot@example.test'),
+    stored: list.map((w) => w.email).sort(), keys: Object.keys(list[0]).sort(),
+    deskShows: desk.includes('pat@example.test') && /Sign-up list/.test(desk), invited: inviteFromList.status,
+    afterRemove: store.read((d) => d.beta.waitlist.map((w) => ({ email: w.email, invited: Boolean(w.invitedAt) }))),
+  };
+  recordActual(t, got);
+  assert.equal(got.status, 200);
+  assert.ok(got.helper && got.emailOnly);
+  assert.equal(got.imgs, 4);
+  assert.deepEqual(got.imgStatus, [200, 200, 200, 200]);
+  assert.ok(got.noOwnerPages);
+  assert.equal(got.one, '/beta?joined=1#signup');
+  assert.equal(got.two, '/beta?joined=again#signup');
+  assert.equal(got.bad, 400);
+  assert.equal(got.botStored, false);
+  assert.deepEqual(got.stored, ['pat@example.test', 'quin@example.test']);
+  assert.deepEqual(got.keys, ['at', 'email', 'id', 'invitedAt']);
+  assert.ok(got.deskShows);
+  assert.equal(got.invited, 200);
+  assert.deepEqual(got.afterRemove, [{ email: 'pat@example.test', invited: true }]);
 });

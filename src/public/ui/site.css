@@ -752,3 +752,30 @@ body.ui .beta-rating input { width: 20px; height: 20px; margin: 0; }
   .lgs-table td[data-label="Tester"]::before, .lgs-table td[data-label="Actions"]::before { content: none; }
   .lgs-tactions { min-width: 0; }
 }
+
+/* ---------- Beta testers: fold-away sections (2026-12-05) ---------- */
+details.lgs-fold { padding-top: 12px; padding-bottom: 12px; }
+details.lgs-fold > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; }
+details.lgs-fold > summary::-webkit-details-marker { display: none; }
+details.lgs-fold > summary .lgs-panel-h { margin: 0; }
+.lgs-fold-count { font-size: .8rem; font-weight: 700; color: var(--muted, #667); background: var(--sand-2, #F1EEE6); padding: 2px 9px; border-radius: 999px; }
+.lgs-fold-hint { margin-left: auto; width: 9px; height: 9px; border-right: 2px solid var(--ocean-2, #1F6F6A); border-bottom: 2px solid var(--ocean-2, #1F6F6A); transform: rotate(45deg); transition: transform .15s; }
+details.lgs-fold[open] > summary .lgs-fold-hint { transform: rotate(-135deg); }
+details.lgs-fold[open] > summary { margin-bottom: 10px; }
+.lgs-fold-tip { margin: 14px 0 6px; }
+.lgs-invites li .lgs-copy { flex: 1 1 100%; }
+.lgs-feedback li { padding: 8px 0; border-bottom: 1px solid #F0F3F0; display: block; }
+.lgs-fb-text { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lgs-waitlist li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 0; border-bottom: 1px solid #F0F3F0; }
+.lgs-waitlist li > span { flex: 1 1 220px; overflow-wrap: anywhere; }
+.lgs-wl-invite { display: inline-flex; gap: 6px; align-items: center; }
+.lgs-wl-invite input { width: 120px; min-height: 36px; padding: 0 8px; border: 1px solid #CFDCD5; border-radius: 8px; font: inherit; }
+
+/* ---------- Public beta page ---------- */
+.lgs-beta-points { margin: 0; padding-left: 1.1rem; display: grid; gap: 8px; }
+.lgs-beta-shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin: 16px 0; }
+.lgs-beta-shots figure { margin: 0; padding: 10px; }
+.lgs-beta-shots img { width: 100%; height: auto; display: block; border-radius: 10px; border: 1px solid #E6EAE6; }
+.lgs-beta-shots figcaption { display: grid; gap: 2px; padding: 10px 4px 2px; font-size: .92rem; }
+.lgs-beta-signup .lgs-addtask { margin-top: 10px; }
+.lgs-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
