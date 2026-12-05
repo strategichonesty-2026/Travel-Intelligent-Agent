@@ -186,12 +186,14 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
       ${saved.length && user ? `<p class="lgs-resume"><a href="/advisor/trips/${esc(saved[0].id)}">${shell.icon('arrowRight')} Continue where you left off: <b>${esc(saved[0].title || 'your trip')}</b></a></p>` : ''}
       <h1>Let's find a trip<br>that feels right.</h1>
       <p class="lgs-hero-lede">You don't need to know where you want to go. Tell me what you have in mind, and I'll help you explore the possibilities.</p>
-      ${gate ? `<p class="lgs-beta-thanks" id="beta-thanks">${gate.nickname ? `<b>Hi ${esc(gate.nickname)}, thank you for joining us!</b>` : '<b>Thank you for stopping by, and for choosing to be one of our very first beta testers!</b>'} Sign up with just your email, explore how Let's Go Somewhere looks and feels, and tell us what you think. It is free, and your ideas will shape what we build next.</p>
+      ${gate ? `<p class="lgs-beta-thanks" id="beta-thanks">${gate.nickname ? `<b>Hi ${esc(gate.nickname)}, thank you for joining us!</b>` : '<b>Thank you for stopping by, and for choosing to be one of our very first beta testers!</b>'} Sign up with your name and email, explore how Let's Go Somewhere looks and feels, and tell us what you think. It is free, and your ideas will shape what we build next.</p>
       <form class="ask lgs-composer lgs-signup-composer" method="post" action="${esc(gate.joinAction || '/beta/register')}" id="beta-signup">
         <label for="beta-signup-email" class="sr-only">Your email</label>
         ${gate.joinAction
     ? `<input id="beta-signup-email" type="email" value="${esc(gate.email || '')}" readonly aria-readonly="true">`
-    : `<input id="beta-signup-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="Your email address">
+    : `<span class="lgs-signup-names"><label for="beta-signup-first" class="sr-only">First name</label><input id="beta-signup-first" name="firstName" required maxlength="40" autocomplete="given-name" placeholder="First name">
+        <label for="beta-signup-last" class="sr-only">Last name</label><input id="beta-signup-last" name="lastName" maxlength="40" autocomplete="family-name" placeholder="Last name"></span>
+        <input id="beta-signup-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="Your email address">
         <span class="lgs-hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></span>`}
         <button type="submit" class="lgs-start">Sign me up ${shell.icon('arrowRight')}</button>
       </form>

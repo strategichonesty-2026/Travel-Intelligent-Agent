@@ -818,3 +818,12 @@ body.ui .lgs-fb-rate input { width: 20px; height: 20px; margin: 0; }
 .lgs-beta-thanks { margin-top: 14px !important; background: rgba(255, 255, 255, .92); color: var(--ink); border-radius: 14px; padding: 12px 16px; margin: 0 0 12px; max-width: 760px; }
 .lgs-signup-composer input[type=email] { box-sizing: border-box; width: 100%; flex: 1 1 auto; min-width: 0; min-height: 56px; border: 0; background: transparent; font: inherit; font-size: 1.1rem; padding: 0 14px; color: var(--ink); }
 .lgs-signup-composer input[readonly] { color: var(--ink-2); }
+.lgs-signup-composer:not(:has(input[readonly])) { flex-wrap: wrap; }
+.lgs-signup-names { display: flex; gap: 8px; flex: 1 1 100%; }
+.lgs-signup-names input, .lgs-signup-fields input { box-sizing: border-box; min-width: 0; min-height: 48px; border: 1px solid #DCE5E0; border-radius: 10px; font: inherit; padding: 0 12px; color: var(--ink); background: #fff; }
+.lgs-signup-names input { flex: 1 1 0; }
+.lgs-signup-composer #beta-signup-email { border: 1px solid #DCE5E0; border-radius: 10px; flex: 1 1 260px; min-height: 52px; }
+.lgs-signup-fields { flex-wrap: wrap; }
+.lgs-signup-fields #beta-first, .lgs-signup-fields #beta-last { flex: 1 1 160px; }
+.lgs-welcome-back { border: 2px solid var(--ocean-3); }
+@media (max-width: 760px) { .lgs-signup-names { flex-direction: column; } .lgs-signup-composer #beta-signup-email { width: 100%; margin: 8px 0; } }

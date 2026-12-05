@@ -181,7 +181,7 @@ router.get('/beta', identify, (req, res) => {
   return renderDiscover(req, res, { registerHref: '/beta/register' });
 });
 
-const REGISTER_STATES = ['joined', 'exists', 'full', 'daily', 'closed', 'bad', '1', 'again'];
+const REGISTER_STATES = ['joined', 'exists', 'owner', 'full', 'daily', 'closed', 'bad', '1', 'again'];
 
 // "Private beta" page: what the site does, screenshots, and the one-box email sign-up.
 router.get('/beta/register', identify, (req, res) => {
@@ -195,8 +195,8 @@ function registerHandler(req, res) {
   noStore(res);
   // A hidden "website" box: people never fill it, simple bots do. Pretend it worked.
   if (req.body?.website) return res.redirect(303, '/beta/register?joined=full#signup');
-  const r = beta.selfRegister(req.body?.email, { signedInUser: req.user || null });
-  if (r.state === 'bad') return res.status(400).send(views.betaPublicPage({ state: 'bad', email: String(req.body?.email || '').slice(0, 254) }));
+  const r = beta.selfRegister(req.body?.email, { signedInUser: req.user || null, firstName: req.body?.firstName, lastName: req.body?.lastName });
+  if (r.state === 'bad' || r.state === 'noname') return res.status(400).send(views.betaPublicPage({ state: r.state, email: String(req.body?.email || '').slice(0, 254), firstName: String(req.body?.firstName || '').slice(0, 40), lastName: String(req.body?.lastName || '').slice(0, 40) }));
   if (r.state !== 'joined') return res.redirect(303, `/beta/register?joined=${r.state}#signup`);
   if (!req.user || req.user.id !== r.user.id) startSession(req, res, r.user, { long: true });
   return res.redirect(303, '/beta/welcome');
