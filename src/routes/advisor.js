@@ -113,7 +113,51 @@ function titleFor(profile) {
  * Core flow shared by the page and the API: parse → (ask) → limits → de-duplicate → research → save.
  * Returns { status, trip?, questions?, error?, profile? }.
  */
-async function planTrip(req, text, { adjustProfile = null, allowMissingDates = false, unified = null } = {}) {
+const planningNow = new Map(); // ownerKey + request -> the plan already being built (double-tap guard)
+
+/**
+ * Same request from the same person while the first one is still being built (a double tap or a
+ * double click): wait for the first plan and return it, so only one trip is made and counted.
+ */
+async function planTrip(req, text, opts = {}) {
+  const request = String(text || '').trim();
+  if (req.isAcceptanceRun || request.length < 10 || !req.ownerKey) return planTripOnce(req, text, opts);
+  const key = `${req.ownerKey}|${request.toLowerCase().replace(/\s+/g, ' ')}`;
+  const running = planningNow.get(key);
+  if (running) {
+    const first = await running;
+    return first.trip ? { status: 200, trip: first.trip, duplicate: true } : first;
+  }
+  const work = planTripOnce(req, text, opts);
+  planningNow.set(key, work);
+  try {
+    return await work;
+  } finally {
+    planningNow.delete(key);
+  }
+}
+
+/** Words that are not places, so a capital letter after "to" or "in" does not trigger a question. */
+const NOT_PLACES = /^(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|the|a|an|my|our|summer|winter|spring|fall|autumn|christmas|thanksgiving|easter|new year|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
+
+/**
+ * A named place the advisor does not know (for example "Oregon"). Returns the place name only when
+ * the request names one and nothing else tells us what kind of trip it is, so the advisor can ask
+ * instead of guessing. Never used for acceptance test runs.
+ */
+function unknownPlace(profile, request, unified) {
+  const p = profile.preferences || {};
+  const known = (p.destinations || []).length || (p.vacationTypes || []).length || (p.stayTypes || []).length || (p.activities || []).length;
+  if (known || (unified?.categoryResults || []).length) return null;
+  const re = /\b(?:to|in|visit|visiting|near|around|at)\s+([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){0,2})/g;
+  for (const m of String(request).matchAll(re)) {
+    const place = m[1].replace(/[.'-]+$/, '');
+    if (!NOT_PLACES.test(place)) return place;
+  }
+  return null;
+}
+
+async function planTripOnce(req, text, { adjustProfile = null, allowMissingDates = false, unified = null } = {}) {
   const request = String(text || '').trim();
   if (request.length < 10) return { status: 400, error: 'Please describe your trip in a sentence or two.' };
   if (request.length > 2000) return { status: 400, error: 'Please keep the request under 2,000 characters.' };
@@ -135,6 +179,10 @@ async function planTrip(req, text, { adjustProfile = null, allowMissingDates = f
   if (parsed.errors.length) return { status: 400, error: `I could not use that request: ${parsed.errors.join('; ')}.` };
   const essentialMissing = parsed.questions.filter((q) => (q.field === 'origin' && !parsed.profile.origin) || (q.field === 'dates' && !allowMissingDates));
   if (essentialMissing.length) return { status: 200, questions: parsed.questions, profile: parsed.profile };
+  const place = testRun ? null : unknownPlace(parsed.profile, request, unified);
+  if (place) {
+    return { status: 200, profile: parsed.profile, questions: [{ field: 'destination', question: `I don't know ${place} well enough yet, and I don't want to guess. Where would you like to go? You can name a place (for example Mexico, Florida, Hawaii, the Caribbean or Colorado) or tell me the kind of trip you want (beach, mountains, cruise, a drive from home).` }] };
+  }
   if (!parsed.profile.travelers.adults) {
     parsed.profile.travelers.adults = 2;
     parsed.profile.assumptions.push('Number of travelers not given, so 2 adults were assumed — tell the advisor if that is wrong.');
