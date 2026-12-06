@@ -45,6 +45,7 @@ const DEFAULT_MAX_TESTERS = 15; // the one place the default capacity is set; th
 const ACTIVITY_KEEP = 500;
 const DEFAULT_SIGNUPS_PER_DAY = 10; // public sign-ups let in per 24 hours; more go to the waiting list
 const WAITLIST_KEEP = 2000;
+const MAX_TESTERS_LIMIT = 200; // highest Maximum testers / sign-ups per day the owner can set (raised from 50 for the Facebook beta, 2026-12-06)
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
 
 /** Default settings. Invite-only is on unless BETA_INVITE_ONLY=off (the automated tests use that). */
@@ -135,12 +136,12 @@ function updateSettings(input = {}) {
   if (input.publicSignup !== undefined) next.publicSignup = input.publicSignup === true || input.publicSignup === 'on' || input.publicSignup === 'true';
   if (input.signupsPerDay !== undefined) {
     const n = Number(input.signupsPerDay);
-    if (!Number.isInteger(n) || n < 0 || n > 100) return { ok: false, error: 'Sign-ups per day must be a whole number from 0 to 100.' };
+    if (!Number.isInteger(n) || n < 0 || n > MAX_TESTERS_LIMIT) return { ok: false, error: `Sign-ups per day must be a whole number from 0 to ${MAX_TESTERS_LIMIT}.` };
     next.signupsPerDay = n;
   }
   if (input.maxTesters !== undefined) {
     const n = Number(input.maxTesters);
-    if (!Number.isInteger(n) || n < 1 || n > 50) return { ok: false, error: 'Maximum testers must be a whole number from 1 to 50.' };
+    if (!Number.isInteger(n) || n < 1 || n > MAX_TESTERS_LIMIT) return { ok: false, error: `Maximum testers must be a whole number from 1 to ${MAX_TESTERS_LIMIT}.` };
     next.maxTesters = n;
   }
   return store.update((doc) => {

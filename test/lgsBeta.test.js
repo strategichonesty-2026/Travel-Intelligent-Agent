@@ -917,3 +917,30 @@ test('[REQ-22][TC-REQ22-026] sign-up asks for a name, shows it top right, and gr
   assert.equal(got.owner, '/beta/register?joined=owner#signup');
   assert.ok(got.ownerMsg);
 });
+
+test('[REQ-22][TC-REQ22-027] room for 150 Facebook testers in one day; the 151st waits', async (t) => {
+  recordCase(t, { input: 'Owner sets Maximum testers 150 and sign-ups per day 150, then 151 people sign up the same day; also tries 200 and 201', expected: '200 is accepted and 201 refused; 150 people join, the 151st goes on the waiting list as "full"', mode: 'MOCKED' });
+  resetBeta();
+  const okHigh = beta.updateSettings({ maxTesters: '200', signupsPerDay: '200' }).ok;
+  const tooHigh = beta.updateSettings({ maxTesters: '201' });
+  const tooHighDaily = beta.updateSettings({ signupsPerDay: '201' });
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: 1, maxTesters: 150, inviteOnly: 'on', publicSignup: 'on', signupsPerDay: 150 } });
+  const states = {};
+  for (let i = 1; i <= 151; i += 1) {
+    const r = beta.selfRegister(`fb.tester${i}@example.test`, { firstName: `Fb${i}` });
+    states[r.state] = (states[r.state] || 0) + 1;
+  }
+  const got = {
+    okHigh, tooHigh: tooHigh.ok, tooHighError: tooHigh.error, tooHighDaily: tooHighDaily.ok, states,
+    maxTesters: store.read((x) => x.beta.settings.maxTesters),
+    waiting: store.read((x) => x.beta.waitlist.map((w) => w.email)),
+  };
+  recordActual(t, got);
+  assert.equal(got.okHigh, true);
+  assert.equal(got.tooHigh, false);
+  assert.match(got.tooHighError, /1 to 200/);
+  assert.equal(got.tooHighDaily, false);
+  assert.equal(got.maxTesters, 150);
+  assert.deepEqual(got.states, { joined: 150, full: 1 });
+  assert.deepEqual(got.waiting, ['fb.tester151@example.test']);
+});

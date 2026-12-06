@@ -698,6 +698,10 @@ const TEST_CASES = [
     'Owner feedback 2026-12-05 after trying the sign-up.',
     'First name is required and shown top right after joining; a returning email gets a "Welcome back" message with Sign in and nobody is signed in; the owner\'s email gets a "site owner" message.',
     { automated: true }),
+  c('TC-REQ22-027', ['REQ-22'], 'Room for 150 or more Facebook testers in a day', 'integration',
+    'Owner request 2026-12-06: about 100-150 testers expected from a Facebook post; the setting stopped at 50.',
+    'Maximum testers and sign-ups per day accept up to 200 and refuse more; with both at 150, 150 people join in one day and the 151st goes on the waiting list.',
+    { automated: true }),
   // TQC-01 — section 19J, the Test Center's own acceptance checks
   ...[
     ['All acceptance requirements appear', 'The page lists REQ-01 to REQ-19 and REQ-40 to REQ-48, each once.', 'api'],
