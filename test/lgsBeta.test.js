@@ -970,6 +970,10 @@ test('[TC-BETA-UNKNOWN-PLACE] a place the advisor does not know gets a question,
   await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '3', maxTesters: '5', inviteOnly: 'on' } });
   const tester = await newTester('Rae', 'rae-oregon@example.test');
   const r = await plan(tester.c, 'Two of us from Minnesota plan to go to Oregon in Feb. 1st weekend. Coastal area.');
+  // Ravi used the homepage box (the unified route), so test that route with his exact words too.
+  const home = await tester.c.req('POST', '/plan', { form: { request: 'Two of us from Minnesota plan to go to Oregon in Feb.  1st weekend. Coastal area.' } });
+  assert.equal(home.status, 200, 'homepage: asks instead of planning');
+  assert.match(home.text, /Where would you like to go/);
   const known = await plan(tester.c);
   const got = { status: r.status, asks: /Oregon/.test(r.text) && /Where would you like to go/.test(r.text), usedAfterOregon: 0, usedAfterKnown: beta.testerRecord(tester.userId).tripsCreated, knownStatus: known.status };
   recordActual(t, got);

@@ -145,10 +145,10 @@ const NOT_PLACES = /^(january|february|march|april|may|june|july|august|septembe
  * the request names one and nothing else tells us what kind of trip it is, so the advisor can ask
  * instead of guessing. Never used for acceptance test runs.
  */
-function unknownPlace(profile, request, unified) {
+function unknownPlace(profile, request) {
   const p = profile.preferences || {};
   const known = (p.destinations || []).length || (p.vacationTypes || []).length || (p.stayTypes || []).length || (p.activities || []).length;
-  if (known || (unified?.categoryResults || []).length) return null;
+  if (known) return null;
   const re = /\b(?:to|in|visit|visiting|near|around|at)\s+([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){0,2})/g;
   for (const m of String(request).matchAll(re)) {
     const place = m[1].replace(/[.'-]+$/, '');
@@ -175,11 +175,12 @@ async function planTripOnce(req, text, { adjustProfile = null, allowMissingDates
   if (!testRun && usage.remaining <= 0) return { status: 429, error: `You have used all ${usage.plan.tripPlansPerMonth} trip plans for this month on the ${usage.plan.name} plan.` };
 
   const parsed = await parseTravelRequest(request, { today: req.app?.locals?.advisorToday, allowAi: !testRun && (Boolean(req.user) || process.env.ADVISOR_AI_FOR_GUESTS === 'true') });
+  // Check the place BEFORE the homepage adds trip types of its own, or it would hide an unknown place.
+  const place = testRun ? null : unknownPlace(parsed.profile, request);
   if (adjustProfile) adjustProfile(parsed.profile);
   if (parsed.errors.length) return { status: 400, error: `I could not use that request: ${parsed.errors.join('; ')}.` };
   const essentialMissing = parsed.questions.filter((q) => (q.field === 'origin' && !parsed.profile.origin) || (q.field === 'dates' && !allowMissingDates));
   if (essentialMissing.length) return { status: 200, questions: parsed.questions, profile: parsed.profile };
-  const place = testRun ? null : unknownPlace(parsed.profile, request, unified);
   if (place) {
     return { status: 200, profile: parsed.profile, questions: [{ field: 'destination', question: `I don't know ${place} well enough yet, and I don't want to guess. Where would you like to go? You can name a place (for example Mexico, Florida, Hawaii, the Caribbean or Colorado) or tell me the kind of trip you want (beach, mountains, cruise, a drive from home).` }] };
   }
