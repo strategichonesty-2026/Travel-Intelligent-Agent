@@ -899,7 +899,7 @@ function accountPage({ user, plan, usage, trips, history, plans, beta = null, da
   <p><a class="ui-btn ui-btn-primary" href="/advisor/feedback">Give feedback (about 2 minutes)</a></p>
   ${beta.personalLink ? `<h3>Your personal link</h3>
   <p class="small">Open this link on any phone or computer to get back to your trips. Keep it private: anyone with it can open your account.</p>
-  <div class="lgs-copy"><input readonly value="${esc(beta.personalLink)}" aria-label="Your personal link" data-copy-src><button type="button" class="ui-btn ui-btn-primary ui-btn-sm" data-copy>Copy link</button></div>` : ''}
+  <div class="lgs-copy"><input readonly value="${esc(beta.personalLink)}" aria-label="Your personal link" data-copy-src><button type="button" class="ui-btn ui-btn-primary ui-btn-sm" data-copy>Copy link</button> ${require('./experienceViews').emailMyLinkButton(user?.email, beta.personalLink)}</div>` : ''}
   ${beta.hasPassword ? '' : `<details class="beta-password"><summary>Add a password (optional)</summary>
   <form method="post" action="/advisor/account/password" class="stack">
     <p class="small">With a password you can also sign in with your email on any device, without your link.</p>
