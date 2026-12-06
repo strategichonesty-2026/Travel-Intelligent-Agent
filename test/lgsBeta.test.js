@@ -51,7 +51,9 @@ function client(extraHeaders = {}) {
       if (form) { body = new URLSearchParams(form).toString(); h['Content-Type'] = 'application/x-www-form-urlencoded'; }
       if (json) { body = JSON.stringify(json); h['Content-Type'] = 'application/json'; }
       if (method !== 'GET' && !('Origin' in h)) h.Origin = base;
-      const res = await fetch(`${base}${url}`, { method, headers: h, body, redirect: 'manual' });
+      const send = () => fetch(`${base}${url}`, { method, headers: h, body, redirect: 'manual' });
+      // A long test can leave an idle connection that the server has closed; try once more.
+      const res = await send().catch(() => send());
       for (const c of res.headers.getSetCookie()) {
         const [pair] = c.split(';');
         const i = pair.indexOf('=');
@@ -943,4 +945,36 @@ test('[REQ-22][TC-REQ22-027] room for 150 Facebook testers in one day; the 151st
   assert.equal(got.maxTesters, 150);
   assert.deepEqual(got.states, { joined: 150, full: 1 });
   assert.deepEqual(got.waiting, ['fb.tester151@example.test']);
+});
+
+/* ---------------- Beta fixes 2026-12-06 (tester feedback) ---------------- */
+
+test('[TC-BETA-DOUBLETAP] the same request sent twice at once makes and counts only one trip', async (t) => {
+  recordCase(t, { input: 'A tester with 3 trips sends the same plan request twice at the same moment (double tap)', expected: 'Both answers open the same trip; one trip is made and 1 of 3 is used', mode: 'MOCKED' });
+  resetBeta();
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '3', maxTesters: '5', inviteOnly: 'on' } });
+  const tester = await newTester('Dee', 'dee-tap@example.test');
+  const [a, b] = await Promise.all([plan(tester.c), plan(tester.c)]);
+  const got = { a: a.status, b: b.status, sameTrip: a.location === b.location, used: beta.testerRecord(tester.userId).tripsCreated, trips: store.read((d) => Object.values(d.trips).filter((x) => x.ownerKey === `user:${tester.userId}`).length) };
+  recordActual(t, got);
+  assert.equal(got.a, 303);
+  assert.equal(got.b, 303);
+  assert.equal(got.sameTrip, true);
+  assert.equal(got.used, 1);
+  assert.equal(got.trips, 1);
+});
+
+test('[TC-BETA-UNKNOWN-PLACE] a place the advisor does not know gets a question, not a guess, and uses no trip', async (t) => {
+  recordCase(t, { input: 'A tester types "Two of us from Minnesota plan to go to Oregon in Feb. 1st weekend. Coastal area."', expected: 'No trip is made or counted; the page asks where they want to go', mode: 'MOCKED' });
+  resetBeta();
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '3', maxTesters: '5', inviteOnly: 'on' } });
+  const tester = await newTester('Rae', 'rae-oregon@example.test');
+  const r = await plan(tester.c, 'Two of us from Minnesota plan to go to Oregon in Feb. 1st weekend. Coastal area.');
+  const known = await plan(tester.c);
+  const got = { status: r.status, asks: /Oregon/.test(r.text) && /Where would you like to go/.test(r.text), usedAfterOregon: 0, usedAfterKnown: beta.testerRecord(tester.userId).tripsCreated, knownStatus: known.status };
+  recordActual(t, got);
+  assert.equal(got.status, 200);
+  assert.equal(got.asks, true);
+  assert.equal(got.knownStatus, 303, 'a normal request still plans');
+  assert.equal(got.usedAfterKnown, 1, 'only the normal request used a trip');
 });

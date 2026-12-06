@@ -1,0 +1,25 @@
+# Future improvements (beta feedback backlog)
+
+Planned development is stopped. Ideas from beta testers are collected here. Only serious security, privacy, data or core problems are fixed now.
+
+## 1. Coach-style questions before planning (from tester Ravi, 2026-12-06)
+Tester typed: "Two of us from Minnesota plan to go to Oregon in Feb. 1st weekend. Coastal area." The advisor read the dates and people but not the place, and showed Mexico and cruise options.
+Owner decision (2026-12-06): if the first request does not answer all 8 items below, ask for the missing ones in a very friendly way, one at a time, so the research is as exact as possible. Then plan. The advisor should act as a guide, coach and mentor.
+Key information to ask for (skip any the person already gave):
+1. When: month or dates, and how flexible.
+2. Where from, and how many people (ages of children).
+3. Purpose or mood: relax, warm beach, adventure, romance, family, city, nature.
+4. Budget: total for the trip, and how firm.
+5. How to travel: fly, drive, cruise, or no preference. Maximum drive or flight time.
+6. Place: a named place, a region (such as the coast), or "surprise me".
+7. Stay and special needs: hotel, cabin, camping; mobility, pets, passport.
+8. How long: weekend, a week, longer.
+Also needed: understand US states and regions ("Oregon", "coastal"); turn on the AI parser (needs owner approval because of the $5/month cap).
+Test case: Ravi's sentence above.
+
+## 2. Show tester requests to the owner
+Stored for 90 days but not shown on Beta testers. Needs a privacy-text check first.
+
+## 3. Know US states and regions, such as the Oregon coast (from tester Ravi, 2026-12-06)
+The advisor does not know Oregon, so it now asks "Where would you like to go?" instead of guessing. Tested 2026-12-06: describing it as "a quiet beach getaway on the coast" still gives Mexico and Caribbean cruises, because no US West Coast places exist in the engine.
+Idea: add US states and regions (West Coast, Pacific Northwest, and others) as places the advisor understands, with the right trip types for each. This changes the frozen engine, so it needs owner approval.
