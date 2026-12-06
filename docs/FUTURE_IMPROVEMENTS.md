@@ -19,3 +19,7 @@ Test case: Ravi's sentence above.
 
 ## 2. Show tester requests to the owner
 Stored for 90 days but not shown on Beta testers. Needs a privacy-text check first.
+
+## 3. Know US states and regions, such as the Oregon coast (from tester Ravi, 2026-12-06)
+The advisor does not know Oregon, so it now asks "Where would you like to go?" instead of guessing. Tested 2026-12-06: describing it as "a quiet beach getaway on the coast" still gives Mexico and Caribbean cruises, because no US West Coast places exist in the engine.
+Idea: add US states and regions (West Coast, Pacific Northwest, and others) as places the advisor understands, with the right trip types for each. This changes the frozen engine, so it needs owner approval.
