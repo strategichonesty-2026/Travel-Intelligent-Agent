@@ -211,7 +211,7 @@ router.get('/beta/welcome', identify, (req, res) => {
   if (!req.user) return res.redirect(303, '/beta/register');
   const me = beta.myBeta(req.user.id);
   if (!me) return res.redirect(303, '/beta/register');
-  return res.send(views.betaWelcomePage({ me, link: me.personalToken ? beta.personalLinkFor(me.personalToken, originOf(req)) : null }));
+  return res.send(views.betaWelcomePage({ me, email: req.user.email, link: me.personalToken ? beta.personalLinkFor(me.personalToken, originOf(req)) : null }));
 });
 
 // A tester's personal link: signs them in on this device and takes them back to where they were.

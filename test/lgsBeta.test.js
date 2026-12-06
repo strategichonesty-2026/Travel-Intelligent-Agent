@@ -978,3 +978,25 @@ test('[TC-BETA-UNKNOWN-PLACE] a place the advisor does not know gets a question,
   assert.equal(got.knownStatus, 303, 'a normal request still plans');
   assert.equal(got.usedAfterKnown, 1, 'only the normal request used a trip');
 });
+
+test('[TC-BETA-SAVELINK] the welcome page offers Copy link and Email it to myself, and the returning-tester message says where the link is', async (t) => {
+  recordCase(t, { input: 'A visitor joins with first name, last name and email; the welcome page opens; the same email is typed again in a new browser', expected: 'Welcome page shows the personal link, a Copy link button, an "Email it to myself" mail button addressed to them and a "please save it now" note; the second browser is NOT signed in and sees the clear "open the link you saved" message', mode: 'MOCKED' });
+  resetBeta();
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '10', maxTesters: '50', inviteOnly: 'on', publicSignup: 'on', signupsPerDay: '100' } });
+  const c = client();
+  const join = await c.req('POST', '/beta/register', { form: { firstName: 'Sam', lastName: 'Lee', email: 'sam-save@example.test' } });
+  const welcome = await c.req('GET', '/beta/welcome');
+  const again = await client().req('POST', '/beta/register', { form: { firstName: 'Sam', lastName: 'Lee', email: 'sam-save@example.test' } });
+  const againPage = await client().req('GET', again.location || '/beta/register');
+  const got = {
+    join: join.status, welcome: welcome.status,
+    copy: /data-copy>Copy link/.test(welcome.text),
+    mailto: /href="mailto:sam-save@example.test\?subject=[^"]*&amp;body=[^"]*beta%2Fme%2F/.test(welcome.text) && /Email it to myself/.test(welcome.text),
+    saveNote: /Please save it now/.test(welcome.text),
+    againStatus: again.status, againMsg: /My Let&#39;s Go Somewhere link|My Let's Go Somewhere link/.test(againPage.text) && /Can&#39;t find your link|Can't find your link/.test(againPage.text),
+  };
+  recordActual(t, got);
+  assert.equal(got.welcome, 200);
+  assert.ok(got.copy && got.mailto && got.saveNote, 'welcome page buttons and note');
+  assert.ok(got.againMsg, 'returning message');
+});

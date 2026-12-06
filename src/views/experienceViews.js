@@ -408,7 +408,7 @@ function betaPublicPage({ state = null, email = '', firstName = '', lastName = '
   // An email that already has an account: a friendly "welcome back", never a sign-in (privacy).
   const back = state === 'exists' || state === 'owner' ? `<section class="lgs-panel lgs-welcome-back" role="status">
   <h2 class="lgs-panel-h">${state === 'owner' ? 'This is the site owner\'s email' : 'Welcome back! You are already a beta tester'}</h2>
-  <p>${state === 'owner' ? 'Please sign in with your password to use the site as the owner. To try the site as a tester, sign up with a different email (for example yourname+beta1@gmail.com).' : 'Good news: your tester account is already set up with this email. To keep your trips private, we never open an account from an email alone. Open your personal link (it is on your welcome page and account page) on this device, or sign in with your password if you added one. Lost your link? Ask the person who shared the beta with you and they will send it again.'}</p>
+  <p>${state === 'owner' ? 'Please sign in with your password to use the site as the owner. To try the site as a tester, sign up with a different email (for example yourname+beta1@gmail.com).' : 'Good news: your tester account is already set up with this email. To keep your trips private, we never open an account from an email alone. Please open your personal link. It is the link you saved when you joined, so look for an email to yourself called &quot;My Let&#39;s Go Somewhere link&quot;, or a note or message where you saved it. You can also sign in with your password if you added one. Can&#39;t find your link? Tell the person who shared the beta with you and they will send you a new one.'}</p>
   <p><a class="ui-btn ui-btn-primary" href="/advisor/signin">Sign in</a> <a class="ui-btn ui-btn-ghost" href="#signup">Use a different email</a></p>
 </section>` : '';
   const body = `${pageHead({ eyebrow: 'Private beta', title: 'A friendly helper for planning your vacation', sub: 'Let\'s Go Somewhere is free while we test it. Join with your name and email and start planning right away.' })}
@@ -444,12 +444,21 @@ ${BETA_SHOTS.map((s) => `<figure class="lgs-panel"><img src="${esc(s.src)}" alt=
 }
 
 /** After joining: the personal link to keep, then on to Discover. */
-function betaWelcomePage({ me, link }) {
+/** A button that opens the tester's own mail app with their link ready to send to themselves. No email service, nothing is sent by us. */
+function emailMyLinkButton(email, link) {
+  if (!link) return '';
+  const subject = encodeURIComponent("My Let's Go Somewhere link");
+  const body = encodeURIComponent(`Here is my personal link for Let's Go Somewhere. Open it on any phone or computer to get back to my trips. Keep it private.\n\n${link}`);
+  return `<a class="ui-btn ui-btn-ghost ui-btn-sm" href="mailto:${encodeURIComponent(email || '').replace(/%40/g, '@')}?subject=${subject}&amp;body=${body}">Email it to myself</a>`;
+}
+
+function betaWelcomePage({ me, link, email = '' }) {
   const body = `${pageHead({ eyebrow: 'Private beta', title: `Welcome, ${me.nickname}!`, sub: 'You are in. Here is the one thing to keep, then you can start planning.' })}
 <section class="lgs-panel lgs-welcome">
   <h2 class="lgs-panel-h">Your personal link</h2>
   <p>This phone or computer will remember you for 90 days. To come back on another device, or to carry on later, open this link. Copy it somewhere safe, for example a note or a message to yourself.</p>
-  ${link ? `<div class="lgs-copy"><input readonly value="${esc(link)}" aria-label="Your personal link" data-copy-src><button type="button" class="ui-btn ui-btn-primary ui-btn-sm" data-copy>Copy link</button></div>
+  ${link ? `<div class="lgs-copy"><input readonly value="${esc(link)}" aria-label="Your personal link" data-copy-src><button type="button" class="ui-btn ui-btn-primary ui-btn-sm" data-copy>Copy link</button> ${emailMyLinkButton(email, link)}</div>
+  <p class="ui-small"><b>Please save it now.</b> If you open the site in a new browser or on a new phone, typing your email will not sign you in (this keeps your trips private). Your link will.</p>
   <p class="ui-tiny ui-muted">Keep it private: anyone with this link can open your trips. You can find it again on your <a href="/advisor/account#beta">account page</a>.</p>` : '<p class="ui-small ui-muted">Your link will be on your <a href="/advisor/account#beta">account page</a>.</p>'}
   <p><a class="ui-btn ui-btn-primary" href="/">Start planning ${icon('arrowRight')}</a></p>
   <p class="ui-small">Free trips: ${esc(Math.max(0, me.tripLimit - me.tripsCreated))} of ${esc(me.tripLimit)}. When you have tried it, please <a href="/advisor/feedback">tell us what you think</a> (about 2 minutes).</p>
@@ -534,4 +543,4 @@ function deskDenied({ passwordSet }) {
   });
 }
 
-module.exports = { pageHead, page, helpPage, betaPublicPage, betaWelcomePage, betaLinkProblemPage, feedbackPage, tasksPage, companionPage, deskPage, deskDenied, betaJoinPage, profileChips, stageLabel, optionTotal, money, DESK_PAGES };
+module.exports = { pageHead, page, helpPage, betaPublicPage, emailMyLinkButton, betaWelcomePage, betaLinkProblemPage, feedbackPage, tasksPage, companionPage, deskPage, deskDenied, betaJoinPage, profileChips, stageLabel, optionTotal, money, DESK_PAGES };
