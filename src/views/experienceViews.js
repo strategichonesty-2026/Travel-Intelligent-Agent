@@ -373,10 +373,10 @@ ${fold('signups', 'Waiting list (public beta page)', wl.length, `${waitlist}<p c
 <section class="lgs-panel" id="settings" aria-labelledby="set-title"><h2 id="set-title" class="lgs-panel-h">Beta settings</h2>
 <form method="post" action="/planning-desk/testers/settings" class="stack">
   <label>Free trips per tester<input name="tripLimit" type="number" min="0" max="100" required value="${esc(st.tripLimit)}"></label>
-  <label>Maximum testers<input name="maxTesters" type="number" min="1" max="50" required value="${esc(st.maxTesters)}"></label>
+  <label>Maximum testers<input name="maxTesters" type="number" min="1" max="200" required value="${esc(st.maxTesters)}"></label>
   <label><input type="checkbox" name="inviteOnly" value="on"${st.inviteOnly ? ' checked' : ''}> Private beta: only testers can plan (recommended)</label>
   <label><input type="checkbox" name="publicSignup" value="on"${st.publicSignup !== false ? ' checked' : ''}> Public sign-up on: anyone with your beta link (/beta) can join with their email while there are places</label>
-  <label>New sign-ups per day (others go to the waiting list)<input name="signupsPerDay" type="number" min="0" max="100" required value="${esc(st.signupsPerDay ?? 10)}"></label>
+  <label>New sign-ups per day (others go to the waiting list)<input name="signupsPerDay" type="number" min="0" max="200" required value="${esc(st.signupsPerDay ?? 10)}"></label>
   <button class="ui-btn ui-btn-ocean" type="submit">Save settings</button>
 </form></section>
 ${dataNote('Counted from stored records only. Activity is limited to sign-up, trips, saves, feedback, resets and access changes: no page tracking, no keystrokes, no conversations, no passwords. Invitation links are stored encrypted and shown only to you. Your own owner account is never limited.')}`;
