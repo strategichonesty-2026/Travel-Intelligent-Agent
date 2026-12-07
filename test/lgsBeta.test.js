@@ -1106,3 +1106,29 @@ test('[TC-BETA-TYPOS] a misspelled place and a past month are fixed; a lowercase
   assert.ok(got.oregonAsks);
   assert.equal(got.used, 0);
 });
+
+test('[TC-BETA-INTAKE] unclear, undated or unknown requests get the friendly form; clear ones plan at once; the form always plans', async (t) => {
+  recordCase(t, { input: 'Gibberish; "a warm vacation with beaches" (no date); a full clear request; then the form is sent with only a date typed', expected: 'Gibberish and the undated request show the form and use no trip; the clear request plans; the form plans with the defaults for what was skipped (no loop)', mode: 'MOCKED' });
+  resetBeta();
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '10', maxTesters: '50', inviteOnly: 'on', publicSignup: 'on', signupsPerDay: '100' } });
+  const tester = await newTester('Ivy', 'ivy-intake@example.test');
+  const gibberish = await tester.c.req('POST', '/plan', { form: { request: 'asdf qwerty zxcv lorem ipsum' } });
+  const noDate = await tester.c.req('POST', '/plan', { form: { request: 'i want a warm vacation with beaches' } });
+  const clear = await tester.c.req('POST', '/plan', { form: { request: 'we want a warm beach vacation in January 2027 from Minneapolis' } });
+  const usedBeforeForm = beta.testerRecord(tester.userId).tripsCreated;
+  const sent = await tester.c.req('POST', '/plan/guided', { form: { place: '', original: 'i want a warm vacation with beaches', when: 'March 2027', adults: '2', from: 'Minneapolis', mood: 'relax', placeType: 'beach' } });
+  const got = {
+    gibberish: gibberish.status, gibberishForm: /Let me make sure I get this right/.test(gibberish.text) && (gibberish.text.match(/<label>\d+\. /g) || []).length === 10,
+    noDate: noDate.status, noDateForm: /Just a few quick details/.test(noDate.text),
+    clear: clear.status, usedBeforeForm, sent: sent.status, usedAfter: beta.testerRecord(tester.userId).tripsCreated,
+  };
+  recordActual(t, got);
+  assert.equal(got.gibberish, 200);
+  assert.ok(got.gibberishForm);
+  assert.equal(got.noDate, 200);
+  assert.ok(got.noDateForm);
+  assert.equal(got.clear, 303);
+  assert.equal(got.usedBeforeForm, 1, 'only the clear request used a trip');
+  assert.equal(got.sent, 303);
+  assert.equal(got.usedAfter, 2);
+});

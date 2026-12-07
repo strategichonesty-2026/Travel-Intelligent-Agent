@@ -170,7 +170,25 @@ function unknownPlace(profile, request) {
 
 const MONTH_WORDS = new Set(['jan', 'january', 'feb', 'february', 'mar', 'march', 'apr', 'april', 'may', 'jun', 'june', 'jul', 'july', 'aug', 'august', 'sep', 'sept', 'september', 'oct', 'october', 'nov', 'november', 'dec', 'december']);
 
-async function planTripOnce(req, text, { adjustProfile = null, allowMissingDates = false, unified = null, skipPlaceCheck = false } = {}) {
+/**
+ * The two things the advisor needs before it plans: WHERE (or what kind of trip) and WHEN.
+ * Anything else has a safe default. When one is missing, or the request is not understood at all,
+ * the friendly question form is shown instead of a guess (owner decision 2026-12-06).
+ * Returns { reason, place?, question } or null when the advisor can plan straight away.
+ */
+function intakeNeeded(profile, request) {
+  const place = unknownPlace(profile, request);
+  if (place) return { reason: 'place', place, question: `I don't know ${place} well enough yet, and I don't want to guess. Where would you like to go?` };
+  const d = profile.dates || {};
+  const p = profile.preferences || {};
+  const hasDates = Boolean(d.month || d.earliestDeparture);
+  const understood = hasDates || (p.destinations || []).length || (p.vacationTypes || []).length || (p.activities || []).length || (p.stayTypes || []).length || p.weather || profile.budget?.amount || profile.origin?.source === 'request' || (profile.travelers?.adults || 0) > 0;
+  if (!understood) return { reason: 'unclear', question: 'I did not catch what kind of trip you want. Could you tell me a little more?' };
+  if (!hasDates) return { reason: 'dates', question: 'When would you like to go?' };
+  return null;
+}
+
+async function planTripOnce(req, text, { adjustProfile = null, allowMissingDates = false, unified = null, skipIntake = false } = {}) {
   const cleaned = cleanRequest(text, req.app?.locals?.advisorToday || new Date());
   const request = cleaned.text.trim();
   if (request.length < 10) return { status: 400, error: 'Please describe your trip in a sentence or two.' };
@@ -191,13 +209,13 @@ async function planTripOnce(req, text, { adjustProfile = null, allowMissingDates
   const parsed = await parseTravelRequest(request, { today: req.app?.locals?.advisorToday, allowAi: !testRun && (Boolean(req.user) || process.env.ADVISOR_AI_FOR_GUESTS === 'true') });
   parsed.profile.assumptions.unshift(...cleaned.notes);
   // Check the place BEFORE the homepage adds trip types of its own, or it would hide an unknown place.
-  const place = testRun || skipPlaceCheck ? null : unknownPlace(parsed.profile, request);
+  const intake = testRun || skipIntake ? null : intakeNeeded(parsed.profile, request);
   if (adjustProfile) adjustProfile(parsed.profile);
   if (parsed.errors.length) return { status: 400, error: `I could not use that request: ${parsed.errors.join('; ')}.` };
   const essentialMissing = parsed.questions.filter((q) => (q.field === 'origin' && !parsed.profile.origin) || (q.field === 'dates' && !allowMissingDates));
   if (essentialMissing.length) return { status: 200, questions: parsed.questions, profile: parsed.profile };
-  if (place) {
-    return { status: 200, profile: parsed.profile, guide: { place, original: request }, questions: [{ field: 'destination', question: `I don't know ${place} well enough yet, and I don't want to guess. Where would you like to go? You can name a place (for example Mexico, Florida, Hawaii, the Caribbean or Colorado) or tell me the kind of trip you want (beach, mountains, cruise, a drive from home).` }] };
+  if (intake) {
+    return { status: 200, profile: parsed.profile, guide: { reason: intake.reason, place: intake.place || null, original: request }, questions: [{ field: 'intake', question: intake.question }] };
   }
   if (!parsed.profile.travelers.adults) {
     parsed.profile.travelers.adults = 2;

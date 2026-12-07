@@ -109,7 +109,7 @@ function composeGuided(b = {}) {
   return parts.join(' ');
 }
 
-async function planFromHome(req, res, next, rawText, { assumption = null, skipPlaceCheck = false } = {}) {
+async function planFromHome(req, res, next, rawText, { assumption = null, skipIntake = false } = {}) {
   try {
     const cleaned = cleanRequest(rawText, today(req));
     const text = cleaned.text;
@@ -122,7 +122,7 @@ async function planFromHome(req, res, next, rawText, { assumption = null, skipPl
     const understanding = engine.understand(text, { today: today(req), homeProfile: profileService.getProfile() });
     const { routing } = understanding;
     if (routing.mode === MODE.CLARIFY) {
-      return res.status(200).send(views.landingPage(homeData(req, { draft: text, questions: [{ field: 'trip', question: routing.question }] })));
+      return res.status(200).send(views.landingPage(homeData(req, { draft: text, questions: [{ field: 'trip', question: routing.question }], guide: { reason: 'unclear', place: null, original: text, profile: understanding.profile } })));
     }
     if (routing.mode === MODE.SINGLE) {
       return res.redirect(303, `${routing.target}&q=${encodeURIComponent(understanding.request)}`);
@@ -140,7 +140,7 @@ async function planFromHome(req, res, next, rawText, { assumption = null, skipPl
     }
     const result = await planTrip(req, text, {
       allowMissingDates: true,
-      skipPlaceCheck,
+      skipIntake,
       adjustProfile: (p) => { adjustFor(understanding)(p); p.assumptions.unshift(...cleaned.notes); if (assumption) p.assumptions.push(assumption); },
       unified: { mode: routing.mode, categories: routing.categories, explanation: routing.explanation, request: understanding.request, categoryResults, leftOut: routing.mode === 'DISCOVERY' ? engine.discoveryCategories(understanding.profile).excluded : [] },
     });
@@ -160,7 +160,7 @@ router.post('/plan/guided', identify, requireSameOrigin, (req, res, next) => {
   const place = String(req.body?.place || '').replace(/[<>"]/g, '').trim().slice(0, 60);
   const original = String(req.body?.original || '').replace(/[<>"]/g, '').trim().slice(0, 300);
   const note = place ? `You first asked for ${place}. I cannot plan ${place} yet, so these are the closest matches to the answers you gave. Your original words: "${original}".` : null;
-  return planFromHome(req, res, next, composeGuided(req.body), { assumption: note, skipPlaceCheck: true });
+  return planFromHome(req, res, next, composeGuided(req.body), { assumption: note, skipIntake: true });
 });
 
 /** JSON form of one engine run, without bulky photo data. */
