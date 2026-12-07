@@ -331,6 +331,22 @@ table { border-collapse: collapse; width: 100%; }
 .bt-estimate { background: #fff3d6; color: #7a5200; }
 .bt-missing { background: #fde6e6; color: #9b1c1c; }
 .bt-key { margin: 4px 0 0; }
+/* Tap-to-open help and live-price links on Estimate / Missing labels (2026-12-07). */
+button.bt-info { border: 0; cursor: pointer; font-family: inherit; line-height: 1.5; min-height: 28px; }
+button.bt-info:focus-visible { outline: 2px solid #1f5fbf; outline-offset: 2px; }
+.bt-i { display: inline-block; width: 1.15em; height: 1.15em; margin-left: 2px; border-radius: 50%; background: rgba(0,0,0,.12); font-size: .72rem; line-height: 1.15em; text-align: center; }
+.budget-table .bt-total .bt-tag { white-space: normal; text-align: left; }
+.budget-table .bt tr.bt-help-row td { background: #f7f5ef; border-bottom: 1px solid var(--line); padding: 6px 8px; white-space: normal; text-align: left; }
+.budget-table .bt tr.bt-help-row p { margin: 0; }
+.no-js .budget-table .bt tr.bt-help-row[hidden] { display: table-row; }
+.bt-link { font-weight: 600; white-space: nowrap; }
+.bt-quick { font-size: .82rem; }
+.bt-calc { margin: 6px 0 4px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; }
+.bt-calc label { display: block; margin-bottom: 4px; font-weight: 600; }
+.bt-calc-row { display: inline-flex; align-items: center; gap: 4px; }
+.bt-calc input { width: 9em; padding: 6px 8px; font-size: 1rem; border: 1px solid #b9b2a3; border-radius: 6px; }
+.bt-calc p { margin: 4px 0 0; }
+.no-js .bt-calc { display: none; }
 .hotel-limit { color: #17663a; }
 .dream-pill { display: inline-block; margin: 4px 0; }
 .other-beaches { margin: 16px 0 4px; padding: 12px 16px; border: 1px dashed var(--line); border-radius: 12px; }
@@ -338,3 +354,11 @@ table { border-collapse: collapse; width: 100%; }
 .ob-list { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
 .ob-list li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; justify-content: space-between; }
 .ob-links a { margin-left: 10px; }
+
+/* Phones: the budget table must fit the screen with the tap-to-open labels (2026-12-07). */
+@media (max-width: 560px) {
+  .budget-table .bt th, .budget-table .bt td { padding: 5px 3px; }
+  .budget-table .bt td.num { white-space: normal; }
+  .budget-table .bt .bt-tag { white-space: normal; padding: 1px 6px; font-size: .74rem; text-align: left; }
+  .bt-link { white-space: normal; }
+}

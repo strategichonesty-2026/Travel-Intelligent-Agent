@@ -38,6 +38,9 @@
     var media = img.closest('.ui-media, .page-hero-media');
     if (!media || media.classList.contains('broken')) return;
     media.classList.add('broken');
+    // Hide the failed image itself too (CSS already hides it), so no broken image stays in the page
+    // for screen readers or checks (root cause of the intermittent TC-REQ21-018 failure on My Trips).
+    img.hidden = true;
     if (media.classList.contains('page-hero-media')) {
       var hero = media.closest('.page-hero');
       if (hero) hero.classList.add('no-photo');

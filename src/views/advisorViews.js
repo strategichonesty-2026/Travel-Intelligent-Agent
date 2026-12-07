@@ -353,7 +353,7 @@ function optionCard(o, report, { featured = false } = {}) {
       ${c.budget != null && !c.coreMissing ? `<div class="budget-meter" aria-label="Budget used"><div class="bar"><span style="width:${budgetPct}%" class="${c.remaining < 0 ? 'over' : ''}"></span></div><span class="small">${c.remaining >= 0 ? `${c.remainingLabel === 'at most' ? 'at most ' : ''}${money(c.remaining, c.currency)} left of ${money(c.budget, c.currency)}` : `${money(-c.remaining, c.currency)} over budget`}</span></div>` : ''}
     </div>
     ${!c.complete ? `<p class="warn small">Still needs a price: ${esc(c.missing.map((m) => m.label).join(', '))}.</p>` : ''}
-    ${require('./reportClarity').budgetTableHtml(o, esc)}
+    ${require('./reportClarity').budgetTableHtml(o, esc, report)}
     <div class="two-col">
       <div><h4>Highlights</h4><ul>${o.highlights.map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>
       <div><h4>Included</h4><ul>${o.included.map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>
@@ -824,7 +824,7 @@ function simpleOptionCard(x, report, { dreams = [] } = {}) {
     <h3>${esc(x.name)}</h3>
     ${dream ? `<p class="pill dream-pill">On your dream list: ${esc(dream)}</p>` : ''}
     <p class="muted small">${esc(x.type)}${x.nights ? ` · ${esc(x.nights)} nights` : ''}</p>
-    ${clarity.budgetTableHtml(o, esc)}
+    ${clarity.budgetTableHtml(o, esc, report)}
     <p class="simple-total">${t.amount == null ? `<strong class="warn">${esc(t.text)}</strong>` : `<strong>${esc(t.text)}</strong>`}</p>
     ${t.note ? `<p class="small warn">${esc(t.note)}</p>` : ''}
     ${ifHotel ? `<p class="simple-fit hotel-limit">${esc(ifHotel)}</p>` : `<p class="simple-fit ${x.fit.state === 'within' ? 'pos' : x.fit.state === 'over' ? 'neg' : 'muted'}">${esc(x.fit.text)}</p>`}

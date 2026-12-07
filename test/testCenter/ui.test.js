@@ -45,7 +45,17 @@ async function openRequirements(page) {
 
 async function saveScreenshot(page, name) {
   const dir = process.env.TEST_CENTER_EVIDENCE_DIR;
-  if (dir) await page.screenshot({ path: path.join(dir, `${name}.png`), fullPage: false });
+  if (!dir) return;
+  // Evidence only (CI). Chromium sometimes answers "Unable to capture screenshot"; try once more,
+  // then go on without the picture rather than fail a test whose checks all passed.
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      await page.screenshot({ path: path.join(dir, `${name}.png`), fullPage: false });
+      return;
+    } catch (err) {
+      if (attempt === 2) console.warn(`[evidence] screenshot ${name} skipped: ${err.message.split('\n')[0]}`);
+    }
+  }
 }
 
 test('[TQC-01][TC-TQC-002] All rows are collapsed on initial page load (browser)', async (t) => {
