@@ -135,8 +135,10 @@ test('every link in the budget tables is https, opens in a new tab and names a f
 
 test('the page script opens help lines and adds the hotel price on the client only', () => {
   const js = fs.readFileSync(path.join(__dirname, '..', 'src', 'public', 'advisor', 'advisor.js'), 'utf8');
-  assert.match(js, /button\.bt-info\[aria-controls\]/);
-  assert.match(js, /row\.hidden = open/);
+  // The tap-for-help toggle moved to the shared site.js (2026-12-07) so the Colorado page has it too.
+  const site = fs.readFileSync(path.join(__dirname, '..', 'src', 'public', 'ui', 'site.js'), 'utf8');
+  assert.match(site, /button\.bt-info\[aria-controls\]/);
+  assert.match(site, /row\.hidden = open/);
   assert.match(js, /base \+ h \* \(1 \+ rate\)/);
   const block = js.slice(js.indexOf('[data-bt-calc]'));
   assert.doesNotMatch(block.slice(0, block.indexOf('});\n  });') + 10), /fetch\(|sameOriginPost/, 'nothing is sent');

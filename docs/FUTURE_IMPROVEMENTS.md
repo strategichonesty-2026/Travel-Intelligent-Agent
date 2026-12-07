@@ -26,3 +26,6 @@ Idea: add US states and regions (West Coast, Pacific Northwest, and others) as p
 
 ## 4. Warm-beach report follow-ups (2026-12-07)
 Live flight prices need a paid service (not added). Ask for real dates instead of pricing the first days of the month, and warn about holiday weekends (MLK weekend Jan 16-18, 2027). Researched options for Punta Cana, Jamaica, Puerto Vallarta and San Diego (today: search links only; frozen engine data). Hotel prices for Miami Beach and the second Cancún resort. Hand-picked destination photos (captions are the only check today).
+
+## 5. Colorado winter mountain trip follow-ups (2026-12-07)
+Done: real towns (Estes Park, Winter Park, Glenwood Springs, Breckenridge), budget tables, optional lift tickets, example midweek dates with a Presidents' Day warning, ski-or-scenery question. Still open: flight and hotel figures are rough advertised estimates (Dec 2026) and need re-checking each season; no rental car price source (link only); no other mountain regions (Utah, Montana, Tahoe); the ski-or-scenery answer and chosen town are not saved with the trip; food uses the frozen $25 per person per day figure; Google Hotels links have no dates.

@@ -148,16 +148,7 @@
     });
   }
 
-  /* Budget table: tap a Missing / Estimate label to open its help line (works on phones). */
-  document.querySelectorAll('button.bt-info[aria-controls]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var row = document.getElementById(btn.getAttribute('aria-controls'));
-      if (!row) return;
-      var open = btn.getAttribute('aria-expanded') === 'true';
-      btn.setAttribute('aria-expanded', open ? 'false' : 'true');
-      row.hidden = open;
-    });
-  });
+  /* Budget table: the tap-for-help labels are bound in /ui/site.js (shared with the Colorado page). */
 
   /* Budget table: "Found a hotel price?" adds it to the total on this screen only. Nothing is sent. */
   document.querySelectorAll('[data-bt-calc]').forEach(function (box) {

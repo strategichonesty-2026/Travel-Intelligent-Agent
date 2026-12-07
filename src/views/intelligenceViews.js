@@ -41,7 +41,7 @@ function priceBadge(label) {
 }
 
 /** Plain-English list of what the engine understood, one chip per fact. */
-function understoodFacts(profile) {
+function understoodFacts(profile, { categoryId = null, categoryLabel = null } = {}) {
   const f = [];
   if (profile.origin) f.push(['From', `${profile.origin.city || profile.origin.airport} (${profile.origin.airport})${profile.origin.source === 'profile' ? ', from your Profile' : ''}`]);
   if (profile.driveFrom) f.push(['Driving from', `home (${profile.driveFrom.zip})`]);
@@ -63,7 +63,11 @@ function understoodFacts(profile) {
   if (acts.length) f.push(['Activities', acts.join(', ')]);
   const regions = (profile.preferences?.regions || []).map((r) => getRegion(r)?.label || r);
   if (regions.length) f.push(['Where', regions.join(', ')]);
-  const dests = (profile.preferences?.destinations || []).map((d) => d.replace(/_/g, ' '));
+  // A place that only repeats the page the customer is on (e.g. "colorado" on the Colorado page) is
+  // left out; any other named place is shown with capitals (owner report 2026-12-07).
+  const same = (d) => [categoryId, categoryLabel].filter(Boolean).some((c) => String(c).toLowerCase().replace(/[^a-z]/g, '') === String(d).toLowerCase().replace(/[^a-z]/g, ''));
+  const dests = (profile.preferences?.destinations || []).filter((d) => !same(d))
+    .map((d) => d.replace(/_/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase()));
   if (dests.length) f.push(['Places named', dests.join(', ')]);
   return f;
 }
@@ -107,12 +111,31 @@ function providersLine(run) {
 /**
  * run: engine.run() result for this tab. saveAction: form action for "Save to My trips" (or null).
  */
-function requestPanel(run, { saveAction = null } = {}) {
+/**
+ * An outline where no day repeats: a day whose activity was already planned becomes a free day
+ * (owner report 2026-12-07: the same scenic drive on Day 2 and Day 4).
+ */
+function uniqueDays(itinerary) {
+  const seen = new Set();
+  return (itinerary || []).map((d) => {
+    const key = String(d.title || '').toLowerCase();
+    if (/^(travel|arrive|fly|drive)/.test(key)) return d;
+    if (seen.has(key)) return { ...d, title: 'Free day', detail: 'Rest, explore nearby, or do your favourite activity again.' };
+    seen.add(key);
+    return d;
+  });
+}
+
+function requestPanel(run, { saveAction = null, style = '' } = {}) {
   const u = run.understanding;
   const result = run.results[0];
-  const facts = understoodFacts(u.profile);
+  const facts = understoodFacts(u.profile, { categoryId: result?.categoryId, categoryLabel: result?.label });
+  const mountain = require('./mountainTrip');
+  const winter = mountain.isWinterMountain(run);
+  const itinerary = uniqueDays(result?.itinerary);
   const back = `/?q=${encodeURIComponent(u.request)}`;
-  const followUps = [...(result?.followUps || [])];
+  // On the winter towns page the towns answer "Do you have a mountain place in mind?".
+  const followUps = [...(result?.followUps || [])].filter((q) => !(winter && /mountain place in mind/.test(q)));
   return `
   <section class="req-panel" aria-labelledby="req-h">
     <div class="req-top">
@@ -124,15 +147,17 @@ function requestPanel(run, { saveAction = null } = {}) {
     ${u.assumptions.length ? `<p class="disclaimer">Assumed: ${u.assumptions.map(esc).join(' ')}</p>` : ''}
     <p class="sub">${esc(u.routing.explanation)}</p>
     ${followUps.length ? `<p class="req-follow"><b>To make this exact:</b> ${followUps.map(esc).join(' ')}</p>` : ''}
-    ${result ? `
+    ${result && winter ? mountain.winterMountainHtml(run, { style }, esc) : ''}
+    ${result && !winter ? `
     <h3 class="req-h3">What I found in ${esc(result.label)}</h3>
     <p>${esc(result.summary)}</p>
     ${result.groups ? groupedItems(result) : `<div class="grid">${result.items.slice(0, 9).map(itemCard).join('')}</div>
     ${result.items.length > 9 ? `<p class="sub">${result.items.length - 9} more are listed in the tab below.</p>` : ''}`}
     ${(result.costs || []).length && !result.items.some((i) => (i.costLines || []).length) ? '' : ''}
-    ${(result.itinerary || []).length ? `<h3 class="req-h3">Suggested day-by-day outline</h3><ol class="req-itin">${result.itinerary.map((d) => `<li><b>Day ${esc(d.day)}: ${esc(d.title)}</b> ${esc(d.detail)}</li>`).join('')}</ol><p class="disclaimer">${esc(result.itinerary[0].label)}</p>` : ''}
+    ${itinerary.length ? `<h3 class="req-h3">Suggested day-by-day outline</h3><ol class="req-itin">${itinerary.map((d) => `<li><b>Day ${esc(d.day)}: ${esc(d.title)}</b> ${esc(d.detail)}</li>`).join('')}</ol><p class="disclaimer">${esc(itinerary[0].label)}</p>` : ''}
     ${(result.otherPlaces || []).length ? `<h3 class="req-h3">Other places in ${esc(result.label)}</h3><div class="grid">${result.otherPlaces.slice(0, 4).map(itemCard).join('')}</div>` : ''}
-    ` : `<p class="flags">Research could not run: ${esc(run.warnings.join(' '))}</p>`}
+    ` : ''}
+    ${result ? '' : `<p class="flags">Research could not run: ${esc(run.warnings.join(' '))}</p>`}
     <details class="req-appendix"><summary>Appendix: research details</summary>${providersLine(run)}</details>
     <div class="req-actions">
       ${saveAction ? `<form method="post" action="${esc(saveAction)}"><input type="hidden" name="request" value="${esc(u.request)}"><input type="hidden" name="category" value="${esc(result?.categoryId || '')}"><button class="submit-btn" type="submit">Save to My trips</button></form>` : ''}
@@ -169,6 +194,53 @@ const PANEL_CSS = `
   .lbl-error { background: #a13f3f; color: #f9eeee; }
   .home-nav { display: flex; gap: 14px; flex-wrap: wrap; font-family: 'Space Mono', monospace; font-size: 11px; }
   .home-nav a { color: #b5583a; text-decoration: none; }
+  /* Winter mountain towns and budget table (2026-12-07); same look as the Advisor report table. */
+  .req-panel .small { font-size: 13px; }
+  .req-panel .muted { color: #6d6455; }
+  .co-winter .co-dates { background: #f7f3ea; border-radius: 6px; padding: 8px 12px; margin: 10px 0; font-size: 14px; }
+  .co-winter .co-dates p { margin: 4px 0; }
+  .co-warn { color: #8a3b12; }
+  .co-q { background: #fff; border: 1px solid #e3dac8; border-radius: 14px; padding: 12px 14px; margin: 12px 0; }
+  .co-q-bubble { margin: 0 0 8px; font-size: 15px; }
+  .co-q-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .co-q-btn { display: inline-block; padding: 10px 16px; min-height: 44px; box-sizing: border-box; border-radius: 999px; border: 1.5px solid #3f6e7a; color: #3f6e7a; background: #fff; text-decoration: none; font-weight: 600; }
+  .co-q-btn:hover, .co-q-btn:focus-visible { background: #3f6e7a; color: #fff; }
+  .co-q-done p { margin: 0; }
+  .co-grid { margin-top: 10px; }
+  .co-town h3 { margin: 0; }
+  .co-things { font-size: 13px; padding-left: 18px; margin: 4px 0 8px; }
+  .co-things li { margin: 3px 0; }
+  .co-town details { margin: 8px 0; }
+  .co-town summary { cursor: pointer; font-weight: 600; }
+  .co-alt { margin-top: 14px; max-width: 640px; }
+  .co-fits { margin: 6px 0; }
+  .co-fits.neg { color: #9b1c1c; }
+  .co-lift .bt-tag { font-size: 11px; }
+  .budget-table { margin: 8px 0 10px; }
+  .budget-table table.bt { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .budget-table .bt th, .budget-table .bt td { padding: 5px 6px; border-bottom: 1px solid #e3dac8; text-align: left; vertical-align: middle; }
+  .budget-table .bt td.num, .budget-table .bt th.num { text-align: right; white-space: nowrap; }
+  .budget-table .bt thead th { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: #5b6470; }
+  .budget-table .bt-total th, .budget-table .bt-total td { border-bottom: 0; border-top: 2px solid #e3dac8; }
+  .bt-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .bt-verified { background: #e3f5e8; color: #17663a; }
+  .bt-estimate { background: #fff3d6; color: #7a5200; }
+  .bt-missing { background: #fde6e6; color: #9b1c1c; }
+  button.bt-info { border: 0; cursor: pointer; font-family: inherit; line-height: 1.5; min-height: 28px; }
+  .bt-i { display: inline-block; width: 1.15em; height: 1.15em; margin-left: 2px; border-radius: 50%; background: rgba(0,0,0,.12); font-size: 11px; line-height: 1.15em; text-align: center; }
+  .budget-table .bt-total .bt-tag { white-space: normal; text-align: left; }
+  .budget-table .bt tr.bt-help-row td { background: #f7f5ef; padding: 6px 8px; white-space: normal; text-align: left; }
+  .budget-table .bt tr.bt-help-row p { margin: 0; }
+  .no-js .budget-table .bt tr.bt-help-row[hidden] { display: table-row; }
+  .bt-link { font-weight: 600; white-space: nowrap; }
+  .bt-quick { font-size: 12px; }
+  @media (max-width: 600px) {
+    .budget-table .bt th, .budget-table .bt td { padding: 5px 3px; }
+    .budget-table .bt td.num { white-space: normal; }
+    .budget-table .bt .bt-tag { white-space: normal; padding: 1px 6px; text-align: left; }
+    .bt-link { white-space: normal; }
+    .co-q-btn { flex: 1 1 100%; text-align: center; }
+  }
   @media (max-width: 600px) { main { padding: 0 16px !important; } .masthead { padding: 24px 16px 0 !important; } .grid { grid-template-columns: 1fr !important; } }
 `;
 

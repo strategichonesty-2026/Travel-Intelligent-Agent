@@ -148,7 +148,8 @@ router.get('/', async (req, res, next) => {
         dataMode: req.app?.locals?.advisorFetch ? 'MOCKED' : 'LIVE',
         categoryOverride: activeTab,
       });
-      requestSection = requestPanel(carried, { saveAction: '/advisor/trips/from-category' });
+      const style = ['ski', 'scenery', 'both'].includes(req.query.style) ? req.query.style : '';
+      requestSection = requestPanel(carried, { saveAction: '/advisor/trips/from-category', style });
     }
 
     function tabHref(tabId) {
