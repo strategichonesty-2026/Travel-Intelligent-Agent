@@ -12,7 +12,8 @@
     "test:report": "node scripts/run-test-report.js",
     "test-center:ingest": "node scripts/ingest-test-report.js",
     "data:backups": "node scripts/restore-advisor-data.js --list",
-    "data:restore": "node scripts/restore-advisor-data.js"
+    "data:restore": "node scripts/restore-advisor-data.js",
+    "data:cruise-check": "node scripts/check-cruise-data.js"
   },
   "keywords": [],
   "author": "",

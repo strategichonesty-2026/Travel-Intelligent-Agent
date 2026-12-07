@@ -603,6 +603,19 @@ function planCta(label) {
   </div>`;
 }
 
+/**
+ * With a request on the page, the old "Plan with the Advisor" button sent people to the home page
+ * with a generic sentence, which came straight back here (owner report 2026-12-07: it looked
+ * greyed out and did nothing useful). It now goes back to the matching sailings, or to the
+ * Advisor with the customer's own words to change them.
+ */
+function requestCta(request) {
+  return `<div class="ui-panel ui-cta">
+    <div><h2>Your cruise plan</h2><p class="ui-muted">Your matching sailings, budget tables and tips are at the top of this page. Change your words to try another month, length or budget.</p></div>
+    <div class="ui-links"><a class="ui-btn ui-btn-primary" href="#cr-trip">${icon('ship')} See my matching sailings</a><a class="ui-btn ui-btn-outline" href="/?q=${encodeURIComponent(request)}">Change the request</a></div>
+  </div>`;
+}
+
 function destinationPage({ tabId, label, items, startDate, selectedPrefs, advisorOptions, researchedAt, discoverHref }) {
   const prefTags = normalizePreferenceTags(selectedPrefs);
   const sorted = [...items].sort((a, b) => b.seasonalFitScore - a.seasonalFitScore);
@@ -626,7 +639,7 @@ function destinationPage({ tabId, label, items, startDate, selectedPrefs, adviso
   </div>`;
 }
 
-function cruisePage({ options, researchedAt }) {
+function cruisePage({ options, researchedAt, request = '' }) {
   const sections = [
     shell.section({
       id: 'cruise-prices', iconName: 'info', title: 'How to read cruise prices', summary: 'What "Advertised price", "Live price" and "Price not confirmed" mean; what fares usually leave out',
@@ -639,8 +652,8 @@ function cruisePage({ options, researchedAt }) {
   <div class="ui-page" id="cruise-sections">
     ${shell.sectionsBar('#cruise-sections', sections.length)}
     ${sections.join('\n')}
-    ${options.length ? '' : emptyState('No cruise line data has been researched yet', 'Nothing here fabricates itineraries or pricing without a real source.', 'ship')}
-    ${planCta('cruise')}
+    ${options.length || request ? '' : emptyState('No cruise line data has been researched yet', 'Nothing here fabricates itineraries or pricing without a real source.', 'ship')}
+    ${request ? requestCta(request) : planCta('cruise')}
   </div>`;
 }
 

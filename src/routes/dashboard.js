@@ -149,7 +149,9 @@ router.get('/', async (req, res, next) => {
         categoryOverride: activeTab,
       });
       const style = ['ski', 'scenery', 'both'].includes(req.query.style) ? req.query.style : '';
-      requestSection = requestPanel(carried, { saveAction: '/advisor/trips/from-category', style, today: req.app?.locals?.advisorToday || new Date() });
+      const cabin = ['inside', 'oceanview', 'balcony'].includes(req.query.cabin) ? req.query.cabin : '';
+      const port = ['galveston', 'miami', 'port-canaveral', 'any'].includes(req.query.port) ? req.query.port : '';
+      requestSection = requestPanel(carried, { saveAction: '/advisor/trips/from-category', style, cabin, port, today: req.app?.locals?.advisorToday || new Date() });
     }
 
     function tabHref(tabId) {
@@ -278,7 +280,9 @@ router.get('/', async (req, res, next) => {
 
       body = views.getawaysPage({ startDate, endDate, locationQuery, maxDriveHours, selectedStayTypes, hasSearched, candidates, comboStatus });
     } else if (activeTab === 'cruise') {
-      body = views.cruisePage({ options: advisorOptionsFor('cruise'), researchedAt: advisorCatalog.RESEARCHED_AT });
+      // With a request above, the older researched list (other months and lengths) is left out:
+      // the request panel shows only matching sailings (owner report 2026-12-07).
+      body = views.cruisePage({ options: carried ? [] : advisorOptionsFor('cruise'), researchedAt: advisorCatalog.RESEARCHED_AT, request: carried ? carried.understanding.request : '' });
     } else if (activeTab === 'profile') {
       // Phase 1A: editing needs the admin password. With none configured, the form isn't shown
       // at all (fail closed); otherwise the browser's sign-in box appears before the form.
