@@ -291,7 +291,8 @@ function deskTesters(d) {
     const [label, cls] = TESTER_STATUS[t.status] || [t.status, 'gray'];
     const base = `/planning-desk/testers/${encodeURIComponent(t.userId)}`;
     const actions = t.status === 'deleted' ? '' : `${t.status === 'active' ? post(`${base}/revoke`, 'Revoke access', 'ui-btn ui-btn-ghost ui-btn-sm lgs-danger', `End ${t.nickname}'s access now? They will be signed out.`) : post(`${base}/restore`, 'Give access back')}
-      ${post(`${base}/reset`, 'Reset trip data', 'ui-btn ui-btn-ghost ui-btn-sm', `Delete all of ${t.nickname}'s trips and tasks and give back their free trips? Their account stays.`)}`;
+      ${post(`${base}/reset`, 'Reset trip data', 'ui-btn ui-btn-ghost ui-btn-sm', `Delete all of ${t.nickname}'s trips and tasks and give back their free trips? Their account stays.`)}
+      ${post(`${base}/delete`, 'Delete tester', 'ui-btn ui-btn-ghost ui-btn-sm lgs-danger', `Permanently delete ${t.nickname}'s account, trips and tasks? This cannot be undone. Their feedback is kept. They can then sign up again with the same email.`)}`;
     const activity = `<details class="lgs-activity"><summary>Activity</summary>${t.activity.length ? `<ul>${t.activity.map((a) => `<li>${esc(EVENT_NAMES[a.type] || a.type)} <span class="ui-muted">${esc(when(a.at))}</span></li>`).join('')}</ul>` : '<p class="ui-small ui-muted">No activity recorded yet.</p>'}
       <p class="ui-tiny ui-muted">Trips used toward the limit: ${esc(t.tripsCreated)} of ${esc(st.tripLimit)}. Trips kept now: ${esc(t.tripsNow)}. Joined through ${t.source === 'public' ? 'the public beta page' : 'an invitation'}.</p>
       ${t.status === 'active' && plinks[t.userId] ? `<p class="ui-tiny">Personal link (send it if they lost theirs):</p>${copyBox(plinks[t.userId], t.nickname, 'Personal link')}` : ''}

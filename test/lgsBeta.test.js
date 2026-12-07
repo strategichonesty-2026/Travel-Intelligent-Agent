@@ -1055,3 +1055,32 @@ test('[TC-BETA-GUIDED] an unknown place shows the friendly question form; answer
   assert.ok(got.onPage, 'the trip page tells the person Oregon was not planned');
   assert.equal(got.budget, 2000);
 });
+
+test('[TC-BETA-OWNER-DELETE] the owner can delete a tester so the same email can sign up again; feedback is kept; the owner account is protected', async (t) => {
+  recordCase(t, { input: 'A tester joins with a password, plans a trip and sends feedback; the owner deletes the tester; the same email signs up again; the owner tries to delete the owner account', expected: 'Account, trips and sessions are gone; the feedback text is still on Beta testers marked as a deleted account; the same email can join again; the owner account is refused', mode: 'MOCKED' });
+  resetBeta();
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '10', maxTesters: '50', inviteOnly: 'on', publicSignup: 'on', signupsPerDay: '100' } });
+  const c = client();
+  await c.req('POST', '/beta/register', { form: { firstName: 'Ned', lastName: 'Fox', email: 'ned-del@example.test', password: 'ned-password-123' } });
+  const userId = store.read((d) => Object.values(d.users).find((u) => u.email === 'ned-del@example.test').id);
+  await plan(c);
+  beta.addFeedback({ userId, tripId: null, rating: 4, message: 'Loved the questions', likes: [], wishes: [], features: {} });
+  const del = await owner().req('POST', `/planning-desk/testers/${userId}/delete`, { form: {} });
+  const after = store.read((d) => ({ user: Boolean(d.users[userId]), trips: Object.values(d.trips).filter((x) => x.ownerKey === `user:${userId}`).length, sessions: Object.values(d.sessions).filter((x) => x.userId === userId).length, feedback: d.feedback.filter((f) => /Loved the questions/.test(f.message || '')).length, tester: Boolean(d.beta.testers[userId]) }));
+  const desk = await owner().req('GET', '/planning-desk/testers');
+  const again = await client().req('POST', '/beta/register', { form: { firstName: 'Ned', email: 'ned-del@example.test', password: 'ned-password-456' } });
+  const ownerAcct = require('../src/advisor/accounts').register({ email: 'owner@example.test', password: 'owner-password-123', name: 'Owner' });
+  const ownerTry = beta.ownerDeleteTester(ownerAcct.user.id);
+  const ownerUser = ownerAcct.user;
+  const got = { del: del.status, after, deskShowsKept: /Ned Fox \(account deleted\)/.test(desk.text), again: again.location, ownerRefused: ownerTry.ok === false, ownerStillThere: store.read((d) => Boolean(d.users[ownerUser.id])) };
+  recordActual(t, got);
+  assert.equal(got.after.user, false);
+  assert.equal(got.after.trips, 0);
+  assert.equal(got.after.sessions, 0);
+  assert.equal(got.after.tester, false);
+  assert.equal(got.after.feedback, 1, 'the feedback text is kept');
+  assert.ok(got.deskShowsKept, 'the desk shows the kept feedback as a deleted account');
+  assert.equal(got.again, '/beta/welcome', 'the same email can join again');
+  assert.equal(got.ownerRefused, true);
+  assert.equal(got.ownerStillThere, true);
+});
