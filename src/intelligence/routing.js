@@ -17,6 +17,39 @@ const MODE = Object.freeze({ SINGLE: 'SINGLE', MULTI: 'MULTI', DISCOVERY: 'DISCO
 
 const CLARIFY_QUESTION = 'What kind of trip are you picturing, and roughly when? For example: a warm beach week in January, a camping weekend in Minnesota, or a Colorado road trip.';
 
+// Beta test (2026-12-07): "a mountain getaway ... We prefer to fly. We prefer a resort or hotel.
+// ... $2,000" went to the drive-distance Getaways tab only because of the word "getaway".
+// These words show the traveler means a fly-to trip, not a cabin or RV near home.
+const FLY = /\b(?:fly|flying|flights?|airfare|airplane|plane tickets?|by air)\b(?![- ]?fish)/i;
+const MOUNTAIN = /\b(?:mountains?|ski|skiing|snowboard(?:ing)?|alpine)\b/i;
+const DRIVE = /\b(?:drive|drives|driving|drivable|driveable|road ?trip|rvs?|campers?|motorhomes?)\b/i;
+const HOTEL_STAYS = ['hotel', 'resort'];
+
+/**
+ * When the only reason for Getaways is the everyday word "getaway" (no cabin, lake house, farm stay,
+ * rental or drive limit), drop it if the traveler wants to fly, names another destination, or asks
+ * for a hotel, resort or the mountains without saying they will drive. A mountain trip then goes to
+ * Colorado, the app's mountain destination (flights and places to stay are researched there); other
+ * requests go to the Advisor. Changes `hits` in place.
+ */
+function replaceGenericGetaway(text, placeText, profile, hits) {
+  const i = hits.findIndex((h) => h.id === 'getaways');
+  if (i < 0) return;
+  if (profile?.constraints?.maxDriveMinutes) return;
+  const withoutWord = placeText.replace(/\bgetaways?\b/gi, ' ');
+  if (getCategory('getaways').signals.some((re) => re.test(withoutWord))) return; // cabin, lake house, ...
+  const fly = FLY.test(text);
+  const drive = DRIVE.test(text);
+  const mountain = MOUNTAIN.test(placeText);
+  const hotel = (profile?.preferences?.stayTypes || []).some((t) => HOTEL_STAYS.includes(t));
+  const otherPlace = hits.length > 1;
+  if (!(fly || otherPlace || (!drive && (mountain || hotel)))) return;
+  hits.splice(i, 1);
+  if (mountain && !hits.length) {
+    hits.push({ id: 'colorado', label: getCategory('colorado').label, reason: `The request asks for a mountain trip${fly ? ' by plane' : ''}, so it goes to Colorado, the Rocky Mountain trip with flights and places to stay.` });
+  }
+}
+
 function matchCategories(text, profile) {
   const placeText = withoutDeparturePhrases(text);
   const hits = [];
@@ -39,6 +72,7 @@ function matchCategories(text, profile) {
       if ((climate === 'near_home' || climate === 'cool') && generic.test(hits[i].reason)) hits.splice(i, 1);
     }
   }
+  replaceGenericGetaway(text, placeText, profile, hits);
   // "Desert" alone points to Arizona & Nevada, but not when another place is named
   // (for example a Mexico resort with a desert excursion).
   const others = hits.filter((h) => h.id !== 'southwest');
