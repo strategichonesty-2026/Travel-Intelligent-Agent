@@ -611,7 +611,7 @@ function cleanName(x) {
   return String(x || '').replace(/[<>"]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
 }
 
-function selfRegister(email, { signedInUser = null, firstName = '', lastName = '' } = {}, now = Date.now()) {
+function selfRegister(email, { signedInUser = null, firstName = '', lastName = '', password = null, requirePassword = false } = {}, now = Date.now()) {
   const e = signedInUser ? signedInUser.email : String(email || '').trim().toLowerCase();
   if (e.length > 254 || !EMAIL_RE.test(e)) return { ok: false, state: 'bad' };
   const first = cleanName(firstName);
@@ -643,7 +643,11 @@ function selfRegister(email, { signedInUser = null, firstName = '', lastName = '
   }
   let user = signedInUser;
   if (!user) {
-    const r = registerWithoutPassword({ email: e, name: [first, last].filter(Boolean).join(' ').slice(0, 80) });
+    // Since 2026-12-06 the sign-up form asks for a password (owner request), so testers can sign in again.
+    const pw = String(password || '');
+    if (requirePassword && (pw.length < 10 || pw.length > 200)) return { ok: false, state: 'nopass' };
+    const name = [first, last].filter(Boolean).join(' ').slice(0, 80);
+    const r = pw ? accounts.register({ email: e, password: pw, name }) : registerWithoutPassword({ email: e, name });
     if (!r.ok) return { ok: false, state: r.exists ? 'exists' : 'bad' };
     user = r.user;
   }

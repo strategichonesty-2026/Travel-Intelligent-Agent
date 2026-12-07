@@ -402,6 +402,7 @@ function betaPublicPage({ state = null, email = '', firstName = '', lastName = '
     closed: ['flash', 'Thank you! Sign-up is paused right now, so you are on the waiting list. We will let you in as soon as it opens.'],
     bad: ['error', 'Please enter a valid email address.'],
     noname: ['error', 'Please tell us your first name, so we know what to call you.'],
+    nopass: ['error', 'Please choose a password of at least 10 characters. You will use it with your email to sign in again.'],
     1: ['flash', 'Thank you! You are on the list.'],
     again: ['flash', 'You are already on the list.'],
   }[state];
@@ -415,7 +416,7 @@ function betaPublicPage({ state = null, email = '', firstName = '', lastName = '
 ${back}
 <section class="lgs-panel lgs-beta-signup" id="signup" aria-labelledby="signup-title">
   <h2 id="signup-title" class="lgs-panel-h">Join the beta</h2>
-  <p>Just your name and email. No password, and no email to check: you start straight away. We show your name at the top of the page and use your email only for your tester account. No newsletters, no selling, and you can delete your account at any time.</p>
+  <p>Your name, email and a password (at least 10 characters). No email to check: you start straight away. We show your name at the top of the page and use your email only for your tester account. No newsletters, no selling, and you can delete your account at any time.</p>
   ${msg ? `<p class="${msg[0]}" role="${msg[0] === 'error' ? 'alert' : 'status'}">${esc(msg[1])}</p>` : ''}
   <form method="post" action="/beta/register" class="lgs-addtask lgs-signup-fields">
     ${signedInEmail ? `<p class="ui-small">You are signed in as <b>${esc(signedInEmail)}</b>. Join with this account.</p><input type="hidden" name="email" value="${esc(signedInEmail)}">` : `<label for="beta-first" class="sr-only">First name</label>
@@ -423,11 +424,13 @@ ${back}
     <label for="beta-last" class="sr-only">Last name</label>
     <input id="beta-last" name="lastName" maxlength="40" autocomplete="family-name" placeholder="Last name" value="${esc(lastName)}">
     <label for="beta-email" class="sr-only">Your email</label>
-    <input id="beta-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" value="${esc(email)}">`}
+    <input id="beta-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" value="${esc(email)}">
+    <label for="beta-pass" class="sr-only">Choose a password</label>
+    <input id="beta-pass" name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" placeholder="Choose a password (10+ characters)">`}
     <div class="lgs-hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
     <button type="submit" class="ui-btn ui-btn-primary">Join and start planning</button>
   </form>
-  <p class="ui-tiny ui-muted">Already a tester? Open your personal link, or <a href="/advisor/signin">sign in</a> if you added a password. <a href="/privacy#beta-signup">How we use your email</a>.</p>
+  <p class="ui-tiny ui-muted">Already a tester? <a href="/advisor/signin">Sign in</a> with your email and password, or open your personal link. <a href="/privacy#beta-signup">How we use your email</a>.</p>
 </section>
 <section class="lgs-panel lgs-beta-promise">
   <ul class="lgs-beta-points">
