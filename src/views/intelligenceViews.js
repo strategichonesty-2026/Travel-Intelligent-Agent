@@ -69,7 +69,10 @@ function understoodFacts(profile, { categoryId = null, categoryLabel = null } = 
   // A state that the named region already says (e.g. "minnesota" with "North Shore of Lake
   // Superior, Minnesota") is not repeated as "Places named" (owner report 2026-12-07).
   const inRegion = (d) => regions.some((r) => String(r).toLowerCase().includes(String(d).toLowerCase().replace(/_/g, ' ')));
-  const dests = (profile.preferences?.destinations || []).filter((d) => !same(d) && !inRegion(d))
+  // On the Cruise page "caribbean" is the cruise region the page already names in its heading
+  // ("7-night Caribbean cruises in March 2027"), so it is not repeated (owner report 2026-12-07).
+  const pageRegion = (d) => categoryId === 'cruise' && /^(caribbean|bahamas)$/i.test(String(d));
+  const dests = (profile.preferences?.destinations || []).filter((d) => !same(d) && !inRegion(d) && !pageRegion(d))
     .map((d) => d.replace(/_/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase()));
   if (dests.length) f.push(['Places named', dests.join(', ')]);
   return f;
@@ -129,7 +132,7 @@ function uniqueDays(itinerary) {
   });
 }
 
-function requestPanel(run, { saveAction = null, style = '', today = null } = {}) {
+function requestPanel(run, { saveAction = null, style = '', today = null, cabin = '', port = '' } = {}) {
   const u = run.understanding;
   const camping = require('./campingTrip');
   const regionCamping = camping.isRegionCamping(run);
@@ -138,6 +141,10 @@ function requestPanel(run, { saveAction = null, style = '', today = null } = {})
   const facts = understoodFacts(u.profile, { categoryId: result?.categoryId, categoryLabel: result?.label });
   const mountain = require('./mountainTrip');
   const winter = mountain.isWinterMountain(run);
+  const cruise = require('./cruiseTrip');
+  // A cruise request: only sailings that match the month and nights, with a budget table each
+  // (src/views/cruiseTrip.js); replaces the engine's list, which showed other months and lengths.
+  const cruiseTrip = cruise.isCruiseRequest(run);
   const itinerary = uniqueDays(result?.itinerary);
   const back = `/?q=${encodeURIComponent(u.request)}`;
   // On the winter towns page the towns answer "Do you have a mountain place in mind?".
@@ -154,7 +161,8 @@ function requestPanel(run, { saveAction = null, style = '', today = null } = {})
     <p class="sub">${esc(u.routing.explanation)}</p>
     ${followUps.length ? `<p class="req-follow"><b>To make this exact:</b> ${followUps.map(esc).join(' ')}</p>` : ''}
     ${result && winter ? mountain.winterMountainHtml(run, { style }, esc) : ''}
-    ${result && !winter ? `
+    ${result && cruiseTrip ? cruise.cruiseTripHtml(run, { cabin, port, today: today || new Date() }, esc) : ''}
+    ${result && !winter && !cruiseTrip ? `
     <h3 class="req-h3">What I found in ${esc(result.label)}</h3>
     <p>${esc(result.summary)}</p>
     ${result.groups ? groupedItems(result) : `<div class="grid">${result.items.slice(0, 9).map(itemCard).join('')}</div>
@@ -249,6 +257,7 @@ const PANEL_CSS = `
     .co-q-btn { flex: 1 1 100%; text-align: center; }
   }
 ${require('./campingTrip').CSS}
+${require('./cruiseTrip').CSS}
   @media (max-width: 600px) { main { padding: 0 16px !important; } .masthead { padding: 24px 16px 0 !important; } .grid { grid-template-columns: 1fr !important; } }
 `;
 

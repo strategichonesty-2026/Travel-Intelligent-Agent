@@ -32,3 +32,18 @@ Done: real towns (Estes Park, Winter Park, Glenwood Springs, Breckenridge), budg
 
 ## 6. North Shore camping follow-ups (2026-12-07)
 Done: Gooseberry Falls, Tettegouche, Temperance River, Cascade River, Judge C. R. Magney and Split Rock re-checked on the Minnesota DNR park pages (sites, season, nightly rate, own ReserveMN booking link) and shown as best matches; "When to book" box (120 days ahead, 8 a.m. Central); trip cost table; July tips; tent trips no longer judged against the saved RV style; "Places named: minnesota" and the Shell Lake list removed when a region is named. Still open: Temperance River's exact season dates are not published (June-August counted open); cart-in and backpack site prices not stored; firewood price Missing; no live free-site check (ReserveMN has no public API); Burlington Bay and Grand Marais have no nightly rate; other camping regions (Black Hills, Boundary Waters, Wisconsin) have no "when to book" rules; the year-round vs daily permit choice is not saved with the trip.
+
+## 7. Cruise sailings: what to refresh and how (2026-12-07)
+Done: the Cruise page shows only sailings that match the month and number of nights asked (owner query: 10 checked 7-night Caribbean sailings in March 2027 from Galveston, Miami and Port Canaveral), a budget table per sailing (fare Advertised; taxes and port fees Missing; flights, transfers, hotel the night before, gratuities, light extras Estimate; "fits your budget if ..."), traps and timing tips, and one question at a time (cabin, then port).
+
+What lasts with no change (src/views/cruiseTrip.js): month and nights matching for any year; past sailings hidden; Easter, spring break season, Monday holidays, Thanksgiving and Christmas worked out from the calendar; "fly in the day before" and the usual final-payment date from the sailing date; a fare older than 14 days shown as "Fare may have changed: check live price" and left out of the total; when nothing matches, a plain message and official search links.
+
+What goes out of date (one file, src/data/cruiseSailings.js):
+- Sailings and fares: refresh about every 6 weeks, and always before the months people ask about (we only have March 2027 now). About 10 minutes:
+  1. Run `npm run data:cruise-check`. It lists past sailings, fares older than 14 days (with their source links) and whether the file is due.
+  2. Open each source link, copy the lowest inside, ocean view and balcony fare per person, and set `checked` to today. Remove past sailings. Add new ones by copying a row (Gangwaze sailing pages list ports and fares by cabin).
+  3. Set DATA_CHECKED to today and run `npm test`. The test "data freshness" prints a WARNING when the file is older than 45 days or no future sailings are left; it never blocks a deploy.
+- Flight figures (FLIGHT_ESTIMATES, Kayak route pages): once or twice a year. Only MSP routes are stored; other home airports show "Missing" with a Google Flights link.
+- Gratuity rates and the drink package range: once a year, or when a line announces a change.
+
+Still open: taxes and port fees are always Missing (the fare listing does not show them); only Caribbean sailings from three ports; no Norwegian or Disney sailings yet; no automatic fare refresh (it would need a paid data service).
