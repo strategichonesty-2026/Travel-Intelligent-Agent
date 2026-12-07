@@ -34,6 +34,8 @@ function money(n) {
   return n == null ? null : `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
 }
 
+const { getRegion } = require('../intelligence/regions');
+
 function priceBadge(label) {
   return `<span class="lbl ${PRICE_STYLE[label] || 'lbl-unverified'}">${esc(require('../advisor/evidence').plainLabel(label || 'UNVERIFIED'))}</span>`;
 }
@@ -42,6 +44,7 @@ function priceBadge(label) {
 function understoodFacts(profile) {
   const f = [];
   if (profile.origin) f.push(['From', `${profile.origin.city || profile.origin.airport} (${profile.origin.airport})${profile.origin.source === 'profile' ? ', from your Profile' : ''}`]);
+  if (profile.driveFrom) f.push(['Driving from', `home (${profile.driveFrom.zip})`]);
   if (profile.travelers?.adults) f.push(['Travelers', `${profile.travelers.adults} ${profile.travelers.adults === 1 ? 'person' : 'people'}${profile.travelers.children ? ` + ${profile.travelers.children} children` : ''}`]);
   if (profile.dates?.label) f.push(['When', profile.dates.label]);
   if (profile.dates?.nightsRange) f.push(['Length', `${profile.dates.nightsRange.min} to ${profile.dates.nightsRange.max} nights`]);
@@ -58,6 +61,8 @@ function understoodFacts(profile) {
   if (feats.length) f.push(['Wants', feats.join(', ')]);
   const acts = (profile.preferences?.activities || []).map((a) => a.replace(/_/g, ' '));
   if (acts.length) f.push(['Activities', acts.join(', ')]);
+  const regions = (profile.preferences?.regions || []).map((r) => getRegion(r)?.label || r);
+  if (regions.length) f.push(['Where', regions.join(', ')]);
   const dests = (profile.preferences?.destinations || []).map((d) => d.replace(/_/g, ' '));
   if (dests.length) f.push(['Places named', dests.join(', ')]);
   return f;
@@ -77,6 +82,18 @@ function itemCard(it) {
     <div class="req-links">${(it.links || []).map((l) => (safeUrl(l.url) ? `<a class="btn-sm-outline" href="${safeUrl(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>` : '')).join('')}</div>
     ${it.checkedAt ? `<p class="mini">Checked ${esc(String(it.checkedAt).slice(0, 10))}</p>` : ''}
   </article>`;
+}
+
+/** Results split into Best matches, Possible alternatives and Not a match (names only). */
+function groupedItems(result) {
+  const best = result.items.filter((i) => i.group === 'best');
+  const alt = result.items.filter((i) => i.group === 'alternative');
+  const notMatch = result.notMatches || [];
+  return `
+    <h3 class="req-h3">Best matches (${best.length})</h3>
+    ${best.length ? `<div class="grid">${best.map(itemCard).join('')}</div>` : '<p class="sub">None confirmed yet. See the possible alternatives below.</p>'}
+    ${alt.length ? `<h3 class="req-h3">Possible alternatives (${alt.length})</h3><p class="sub">Nothing rules these out, but something you asked is not confirmed. Each card says what.</p><div class="grid">${alt.slice(0, 9).map(itemCard).join('')}</div>` : ''}
+    ${notMatch.length ? `<details class="req-notmatch"><summary>Not a match (${notMatch.length})</summary><ul>${notMatch.map((n) => `<li><b>${esc(n.name)}</b>: ${esc(n.reason)}</li>`).join('')}</ul></details>` : ''}`;
 }
 
 function providersLine(run) {
@@ -110,8 +127,8 @@ function requestPanel(run, { saveAction = null } = {}) {
     ${result ? `
     <h3 class="req-h3">What I found in ${esc(result.label)}</h3>
     <p>${esc(result.summary)}</p>
-    <div class="grid">${result.items.slice(0, 9).map(itemCard).join('')}</div>
-    ${result.items.length > 9 ? `<p class="sub">${result.items.length - 9} more are listed in the tab below.</p>` : ''}
+    ${result.groups ? groupedItems(result) : `<div class="grid">${result.items.slice(0, 9).map(itemCard).join('')}</div>
+    ${result.items.length > 9 ? `<p class="sub">${result.items.length - 9} more are listed in the tab below.</p>` : ''}`}
     ${(result.costs || []).length && !result.items.some((i) => (i.costLines || []).length) ? '' : ''}
     ${(result.itinerary || []).length ? `<h3 class="req-h3">Suggested day-by-day outline</h3><ol class="req-itin">${result.itinerary.map((d) => `<li><b>Day ${esc(d.day)}: ${esc(d.title)}</b> ${esc(d.detail)}</li>`).join('')}</ol><p class="disclaimer">${esc(result.itinerary[0].label)}</p>` : ''}
     ${(result.otherPlaces || []).length ? `<h3 class="req-h3">Other places in ${esc(result.label)}</h3><div class="grid">${result.otherPlaces.slice(0, 4).map(itemCard).join('')}</div>` : ''}
@@ -139,6 +156,7 @@ const PANEL_CSS = `
   .req-costs .num { font-family: 'Space Mono', monospace; text-align: right; white-space: nowrap; }
   .req-itin { font-size: 13px; padding-left: 20px; }
   .req-follow { background: rgba(63,110,122,.1); padding: 8px 12px; border-radius: 4px; font-size: 13px; }
+  .req-notmatch ul { font-size: 12px; padding-left: 18px; }
   .req-providers ul { list-style: none; padding: 0; }
   .req-providers li { margin: 4px 0; font-size: 12px; }
   .req-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; align-items: center; }

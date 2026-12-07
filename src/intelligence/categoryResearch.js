@@ -30,6 +30,7 @@ const flightsAdapter = require('../adapters/flights/flightsAdapter');
 const ridbAdapter = require('../adapters/recreationGov/ridbAdapter');
 const { HIGHLIGHTS } = require('../data/destinationHighlights');
 const { getCategory } = require('./categories');
+const { getRegion, placeInRegion } = require('./regions');
 
 const PRICE_LABEL = { VERIFIED_LIVE: 'VERIFIED', ADVERTISED: 'ADVERTISED', ESTIMATED: 'ESTIMATED', UNVERIFIED: 'UNVERIFIED', UNAVAILABLE: 'UNVERIFIED' };
 
@@ -66,16 +67,54 @@ function noteService(trace, entry) {
 
 /* ---------------- camping ---------------- */
 
+// The traveler's saved camping style (Profile campingPreferences, checked by
+// campingQualification.js). Shown as saved preferences, never as a hidden filter (beta test
+// 2026-12-07: the report called these "requirements you gave" although the request named none).
+const STANDARD_WORDS = {
+  waterfrontStatus: 'a waterfront or lake-view site',
+  waterfrontAccessOnly: 'a waterfront or lake-view site (lake access only)',
+  'individual site water hookup': 'a water hookup',
+  'individual site electric hookup': 'an electric hookup',
+  'bathhouse flush toilets': 'flush toilets',
+  'bathhouse hot/cold water': 'hot and cold running water',
+  'bathhouse hot showers': 'hot showers',
+  drivingHoursFrom55449: 'a known drive time',
+};
+const SAVED_STYLE = 'waterfront or lake-view site, water and electric hookups, flush toilets, hot showers';
+
+function standardWords(list) {
+  return [...new Set(list.map((k) => (k.startsWith('waterfrontStatus is') ? STANDARD_WORDS.waterfrontAccessOnly : STANDARD_WORDS[k] || k)))];
+}
+
+/** One plain sentence on how a campground compares with the saved camping style. */
+function savedStyleLine(q) {
+  if (!q) return null;
+  if (q.verdict === 'QUALIFIED') return 'Meets your saved camping style (Profile), with evidence.';
+  const missing = standardWords(q.failedRequirements || []);
+  const unknown = standardWords(q.unresolvedRequirements || []);
+  const parts = [];
+  if (missing.length) parts.push(`does not have ${missing.join(', ')}`);
+  if (unknown.length) parts.push(`not confirmed: ${unknown.join(', ')}`);
+  return `Your saved camping style (Profile): ${parts.join('; ')}.`;
+}
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
 function campingResearch(profile, { trace }) {
   const favorites = campgroundService.listFavorites();
   const discoveries = campgroundService.listSimilarDiscoveries();
-  const all = [...favorites, ...discoveries];
-  const nights = profile.dates?.nights || 2;
+  const regional = campgroundService.listRegionCampgrounds();
+  const region = getRegion((profile.preferences?.regions || [])[0]);
+  const all = [...favorites, ...discoveries, ...(region ? regional.filter((c) => c.region === region.id) : [])];
+  // Nights: only what the traveler said. No silent 2-night default (beta test 2026-12-07).
+  const nights = profile.dates?.nights || null;
   const { start, end } = windowOf(profile);
+  const monthName = start ? MONTH_NAMES[Number(start.slice(5, 7)) - 1] : null;
   const wantsLake = (profile.preferences?.features || []).some((f) => f === 'near_lake' || f === 'waterfront');
   const nightly = profile.nightlyBudget?.amount ?? null;
   const stateWanted = (profile.preferences?.destinations || []).find((d) => ['minnesota', 'wisconsin'].includes(d));
   const stateCode = stateWanted === 'minnesota' ? /\b(MN|Minnesota)\b/ : stateWanted === 'wisconsin' ? /\b(WI|Wisconsin)\b/ : null;
+  const stateName = stateWanted === 'minnesota' ? 'Minnesota' : 'Wisconsin';
   const vehicle = { mpg: 22, fuelPricePerGallon: 3.5 };
 
   const items = all.map((c) => {
@@ -83,57 +122,91 @@ function campingResearch(profile, { trace }) {
     const season = start ? campgroundSeasonForTrip(c.id, start, end || start) : { status: SEASON_STATUS.UNKNOWN, reason: 'No travel month given.' };
     const rate = c.nightlyRate?.amount ?? null;
     const inState = stateCode ? stateCode.test(c.location || '') : null;
-    const total = campingTotalCost(c, nights, vehicle);
+    const where = region ? placeInRegion(region, { name: c.resolvedName, location: c.location }) : null;
+    const total = nights ? campingTotalCost(c, nights, vehicle) : { amount: null };
     const limitations = [];
-    if (stateCode && !inState) limitations.push(`Not in ${stateWanted === 'minnesota' ? 'Minnesota' : 'Wisconsin'} (${c.location}).`);
-    if (rate == null) limitations.push('No researched nightly rate, so the budget cannot be checked.');
+    if (region && where === 'out') limitations.push(`Not on ${region.shortLabel} (${c.location}).`);
+    else if (region && where === 'nearby') limitations.push(`Near ${region.shortLabel}, but not on it (${c.location}).`);
+    else if (stateCode && !inState) limitations.push(`Not in ${stateName} (${c.location}).`);
+    if (rate == null) limitations.push('No researched nightly rate yet, so the cost cannot be checked.');
     else if (nightly != null && rate > nightly) limitations.push(`$${rate} per night is over your $${nightly} per night limit.`);
     if (wantsLake && !lakeEvidence) limitations.push('No evidence this campground is near a lake.');
     if (wantsLake && lakeEvidence && !['DIRECT_WATERFRONT', 'LAKE_VIEW'].includes(c.waterfrontStatus)) limitations.push('Near water, but a waterfront site is not confirmed at the individual-site level.');
     if (season.status === SEASON_STATUS.CLOSED) limitations.push('Closed for the season on these dates.');
     else if (season.status === SEASON_STATUS.UNKNOWN) limitations.push(season.reason || 'Season of operation not confirmed for these dates.');
     const matches = {
+      region: region ? where === 'in' : null,
       state: inState,
       nightlyBudget: rate == null || nightly == null ? null : rate <= nightly,
       lake: wantsLake ? lakeEvidence : null,
       open: season.status === SEASON_STATUS.OPEN ? true : season.status === SEASON_STATUS.CLOSED ? false : null,
     };
-    const score = [matches.state, matches.nightlyBudget, matches.lake, matches.open].reduce((s, v) => s + (v === true ? 2 : v === null ? 1 : 0), 0);
+    // Best match: everything the traveler asked is confirmed. Alternative: nothing they asked is
+    // ruled out, but something is not confirmed (or it is just outside the named region).
+    // Not a match: something they asked is ruled out.
+    const ruledOut = Object.entries(matches).some(([k, v]) => v === false && !(k === 'region' && where === 'nearby'));
+    // A missing rate only matters when the traveler set a nightly budget.
+    const blocking = limitations.filter((l) => nightly != null || !/^No researched nightly rate/.test(l));
+    const group = ruledOut ? 'not_match' : (Object.values(matches).every((v) => v === true || v === null) && blocking.length === 0 ? 'best' : 'alternative');
+    const score = [matches.region, matches.state, matches.nightlyBudget, matches.lake, matches.open].reduce((sum, v) => sum + (v === true ? 2 : v === null ? 1 : 0), 0);
+    const openLine = season.status === SEASON_STATUS.OPEN
+      ? `Open in ${monthName || 'your month'} per its published season. That does not mean a site is free: check availability on the booking page.`
+      : null;
     return {
       id: c.id,
       name: c.resolvedName,
       kind: 'campground',
       location: c.location,
+      group,
       why: [
-        typeof c.drivingHoursFrom55449 === 'number' ? `About ${c.drivingHoursFrom55449} hours' drive from home (55449).` : 'Drive time not recorded.',
-        `Qualification: ${c.qualification?.verdict || 'not checked'}.`,
-        season.status === SEASON_STATUS.OPEN ? 'Open for the whole trip per its recorded season.' : null,
+        typeof c.drivingHoursFrom55449 === 'number' ? `About ${c.drivingHoursFrom55449} hours' drive from your home (55449), estimated.` : 'Drive time not recorded.',
+        openLine,
+        savedStyleLine(c.qualification),
       ].filter(Boolean),
       price: rate == null
-        ? { amount: null, basis: 'per night', label: 'UNVERIFIED', note: 'No researched nightly rate.' }
-        : { amount: rate, basis: `per ${c.nightlyRate.unit || 'night'}`, label: 'ADVERTISED', note: 'Researched published rate; confirm on the booking page.' },
-      tripCost: total.amount == null ? null : { amount: total.amount, label: total.label, note: `${nights} nights plus estimated fuel for the round trip.` },
-      links: [c.officialReservationUrl && { label: 'Reservations (official)', url: c.officialReservationUrl }, c.officialWebsiteUrl && { label: 'Official website', url: c.officialWebsiteUrl }].filter(Boolean),
+        ? { amount: null, basis: 'per night', label: 'UNVERIFIED', note: 'No researched nightly rate yet.' }
+        : { amount: rate, basis: `per ${c.nightlyRate.unit || 'night'}`, label: 'ADVERTISED', note: 'Published rate, not live availability. Confirm the price and a free site on the booking page.' },
+      tripCost: total.amount == null ? null : { amount: total.amount, label: total.label, note: `${nights} nights plus estimated fuel for the round trip from home.` },
+      links: [c.officialReservationUrl && { label: 'Reservations (official)', url: c.officialReservationUrl }, c.officialWebsiteUrl && c.officialWebsiteUrl !== c.officialReservationUrl && { label: 'Official website', url: c.officialWebsiteUrl }].filter(Boolean),
       checkedAt: c.verification?.verifiedAt || null,
-      sources: (c.verification?.sources || []).filter((s) => /^https?:/i.test(s)),
+      sources: (c.verification?.sources || []).filter((src) => /^https?:/i.test(src)),
       limitations,
       matches,
+      savedStyle: c.qualification?.verdict || null,
       score,
     };
-  }).sort((a, b) => b.score - a.score || (a.price.amount ?? 1e9) - (b.price.amount ?? 1e9));
+  });
+  const GROUP_ORDER = { best: 0, alternative: 1, not_match: 2 };
+  items.sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || b.score - a.score || (a.price.amount ?? 1e9) - (b.price.amount ?? 1e9));
 
-  noteService(trace, { name: 'campgroundService', kind: 'existing service', mode: 'STORED_RESEARCH', detail: `${favorites.length} researched favorites and ${discoveries.length} similar discoveries (researched data stored in the app).` });
+  noteService(trace, { name: 'campgroundService', kind: 'existing service', mode: 'STORED_RESEARCH', detail: `${favorites.length} researched favorites and ${discoveries.length} similar discoveries${region ? `, plus ${regional.filter((c) => c.region === region.id).length} researched ${region.label} campgrounds` : ''} (researched data stored in the app).` });
   noteService(trace, { name: 'campgroundSeason', kind: 'existing service', mode: 'STORED_RESEARCH', detail: start ? `Season checked for ${start} to ${end || start}.` : 'No dates, so seasons could not be checked.' });
 
-  const fullMatches = items.filter((i) => Object.values(i.matches).every((v) => v !== false) && i.limitations.length === 0);
+  const best = items.filter((i) => i.group === 'best');
+  const alternatives = items.filter((i) => i.group === 'alternative');
+  const notMatches = items.filter((i) => i.group === 'not_match');
+  const styleCount = [...best, ...alternatives].filter((i) => i.savedStyle === 'QUALIFIED').length;
+  const asked = [region ? `on ${region.shortLabel}` : stateCode ? `in ${stateName}` : null, monthName ? `open in ${monthName}` : null, nightly != null ? `under $${nightly} a night` : null, wantsLake ? 'near a lake' : null].filter(Boolean);
+  const askedText = asked.length ? ` (${asked.join(', ')})` : '';
+  const summary = [
+    best.length
+      ? `${best.length} researched campground${best.length === 1 ? '' : 's'} match${best.length === 1 ? 'es' : ''} everything you asked${askedText}.`
+      : `No researched campground is confirmed to match everything you asked${askedText}.`,
+    alternatives.length ? `${alternatives.length} more ${alternatives.length === 1 ? 'is a possible alternative' : 'are possible alternatives'}: nothing rules ${alternatives.length === 1 ? 'it' : 'them'} out, but something is not confirmed.` : null,
+    notMatches.length ? `${notMatches.length} other researched campground${notMatches.length === 1 ? ' is' : 's are'} not a match${region ? ` (not on ${region.shortLabel})` : ''}.` : null,
+    `${styleCount} of the matches and alternatives also meet your saved camping style (${SAVED_STYLE}); that is shown on each card and does not remove any result.`,
+    'Open season and published rates are not live availability: no campground here is checked for a free site.',
+  ].filter(Boolean).join(' ');
+
   const followUps = [];
   if (profile.dates?.weekend && !profile.dates?.earliestDeparture) followUps.push('Which weekend would you like?');
   else if (profile.dates?.weekend && profile.dates?.flexible) followUps.push(`Which weekend in ${profile.dates.month} would you like? Campsites book by exact date.`);
+  if (!nights) followUps.push('How many nights would you like to camp? Then I can show a trip total.');
   return {
-    items,
-    summary: fullMatches.length
-      ? `${fullMatches.length} researched campground(s) meet every requirement you gave.`
-      : 'No researched campground is confirmed to meet every requirement you gave. The closest ones are listed first, each with what is not confirmed.',
+    items: [...best, ...alternatives],
+    groups: { best: best.length, alternative: alternatives.length, notMatch: notMatches.length, savedStyle: styleCount },
+    notMatches: notMatches.map((i) => ({ id: i.id, name: i.name, location: i.location, reason: i.limitations[0] || 'Does not match the request.' })),
+    summary,
     followUps,
     costs: [],
   };
@@ -194,11 +267,21 @@ async function getawaysResearch(profile, { trace, homeProfile }) {
 
 /* ---------------- curated destination categories ---------------- */
 
+const WINTER_MONTHS = [11, 12, 1, 2, 3, 4];
+
+/** Highlights open in the travel month: a place that "closes ... in winter" is left out of winter trips. */
+function seasonalHighlights(destId, profile) {
+  const all = HIGHLIGHTS[destId] || [];
+  const m = profile.dates?.earliestDeparture ? Number(profile.dates.earliestDeparture.slice(5, 7)) : null;
+  if (!m || !WINTER_MONTHS.includes(m)) return all;
+  return all.filter((h) => !/clos(es|ed)[^.]*winter/i.test(h.note || ''));
+}
+
 function outlineItinerary(dest, profile) {
   const days = tripDays(profile);
   if (!days) return [];
   const acts = (profile.preferences?.activities || []).filter((a) => ACTIVITY_LABEL[a]);
-  const highlights = HIGHLIGHTS[dest.id] || [];
+  const highlights = seasonalHighlights(dest.id, profile);
   const out = [{ day: 1, title: `Travel to ${dest.name}`, detail: 'Arrive, check in and settle.' }];
   for (let d = 2; d < days; d += 1) {
     const act = acts.length ? ACTIVITY_LABEL[acts[(d - 2) % acts.length]] : 'exploring';
@@ -207,6 +290,25 @@ function outlineItinerary(dest, profile) {
   }
   if (days > 1) out.push({ day: days, title: 'Travel home', detail: 'Check out and head home.' });
   return out.map((x) => ({ ...x, label: 'Suggested outline (not booked; opening times not checked)' }));
+}
+
+const MONTH_WORDS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** Plain words for the seasonal fit score (was an internal code such as WARM_ESCAPE). */
+function seasonWords(score, date) {
+  const month = MONTH_WORDS[Number(String(date).slice(5, 7)) - 1];
+  if (score >= 70) return `${month} is a good season here (season score ${score} of 100).`;
+  if (score >= 40) return `${month} is a fair season here (season score ${score} of 100).`;
+  return `Season score for ${month}: ${score} of 100. The app's season model favours warm places in the Minnesota winter, so check winter conditions and what is open.`;
+}
+
+/** The traveler's budget against what is known so far. Never fills in a missing price. */
+function budgetSentence(budget, scope, item) {
+  const known = item.tripCost?.amount || 0;
+  const missing = (item.costLines || []).filter((l) => l.amount == null).map((l) => (/^Flights/.test(l.item) ? 'flights' : /^Places to stay: (.*?)(\s*\(.*\))?$/.test(l.item) ? l.item.replace(/^Places to stay: (.*?)(\s*\(.*\))?$/, '$1') : l.item.replace(/\s*\(.*\)$/, '').toLowerCase()));
+  const whose = scope === 'per_person' ? ' per person' : ' total';
+  if (!missing.length) return ` Your budget: ${money(budget)}${whose}. Estimated trip: ${money(known)}.`;
+  return ` Your budget: ${money(budget)}${whose}. Known so far: ${money(known)} (estimated). Not priced yet: ${missing.join(' and ')}. That leaves about ${money(Math.max(0, budget - known))} for them, once real prices are found.`;
 }
 
 async function destinationResearch(categoryId, profile, { trace, today }) {
@@ -224,7 +326,7 @@ async function destinationResearch(categoryId, profile, { trace, today }) {
   const items = [];
   for (const d of dests) {
     const named = [...wanted].some((w) => d.name.toLowerCase().includes(w.replace(/_/g, ' ')) || (w === 'niagara' && d.id.includes('niagara')) || (w === 'colorado' && d.category === 'colorado') || (w === 'arizona' && /arizona/i.test(d.name)) || (w === 'florida' && d.category === 'florida') || (w === 'san_diego' && /san diego/i.test(d.name)));
-    const highlights = HIGHLIGHTS[d.id] || [];
+    const highlights = seasonalHighlights(d.id, profile);
     const lines = [];
     let flight = null;
     if (d.airportCode && profile.origin?.airport && exact && flightsOn) {
@@ -234,7 +336,9 @@ async function destinationResearch(categoryId, profile, { trace, today }) {
     lines.push(flight?.observation
       ? { item: `Flights ${profile.origin.airport} ⇄ ${d.airportCode} for ${n}`, amount: flight.observation.amount, label: 'VERIFIED', note: flight.observation.note, source: flight.observation.provider }
       : { item: d.airportCode ? `Flights ${profile.origin?.airport || 'home'} ⇄ ${d.airportCode} for ${n}` : 'Getting there', amount: null, label: 'UNVERIFIED', note: !d.airportCode ? 'No single airport for this region; no travel cost found.' : !flightsOn ? 'Live flight search is not connected, so there is no flight price.' : !exact ? 'Exact dates are needed for a live flight price.' : 'No live flight price found.' });
-    lines.push({ item: `Places to stay${nights ? ` (${nights} nights)` : ''}`, amount: null, label: 'UNVERIFIED', note: 'No hotel or rental price source is connected for this region. Use the search links.' });
+    const range = profile.dates?.nightsRange;
+    const stayWord = (profile.preferences?.stayTypes || []).some((t) => ['hotel', 'resort'].includes(t)) ? 'Places to stay: hotel or resort' : 'Places to stay';
+    lines.push({ item: `${stayWord}${range ? ` (${range.min} to ${range.max} nights)` : nights ? ` (${nights} nights)` : ''}`, amount: null, label: 'UNVERIFIED', note: 'No hotel or rental price source is connected for this region. Use the search links.' });
     if (days) {
       const a = PLANNING_ALLOWANCES.spending_per_person_per_day.amount;
       lines.push({ item: `Food and spending money (${n} × ${days} days × $${a})`, amount: a * n * days, label: 'ESTIMATED', note: PLANNING_ALLOWANCES.spending_per_person_per_day.note });
@@ -247,7 +351,7 @@ async function destinationResearch(categoryId, profile, { trace, today }) {
       name: d.name,
       kind: 'destination',
       location: d.region,
-      why: [named ? 'You named this place.' : null, matchedTags.length ? `Matches what you like: ${matchedTags.join(', ')}.` : null, hasDate ? `Season for ${date}: ${d.seasonalFitReason}` : 'No travel month given, so the season was not judged.'].filter(Boolean),
+      why: [named ? 'You named this place.' : null, matchedTags.length ? `Matches what you like: ${matchedTags.join(', ')}.` : null, hasDate ? seasonWords(d.seasonalFitScore, date) : 'No travel month given, so the season was not judged.', (HIGHLIGHTS[d.id] || []).length > highlights.length ? 'Places that close in winter are left out of the outline.' : null].filter(Boolean),
       seasonalFitScore: d.seasonalFitScore,
       price: { amount: null, basis: 'trip', label: 'UNVERIFIED', note: missing.length ? `No full price: ${missing.join(' and ')} have no trustworthy price.` : 'All parts priced.' },
       tripCost: { amount: known || null, label: missing.length ? 'ESTIMATED' : 'ESTIMATED', totalLabel: missing.length ? 'at least' : 'about', note: missing.length ? `Known parts only. Missing: ${missing.join(', ')}.` : 'Estimated.' },
@@ -268,12 +372,17 @@ async function destinationResearch(categoryId, profile, { trace, today }) {
   }
   items.sort((a, b) => b.score - a.score);
   const followUps = [];
+  // Beta test 2026-12-07: a "mountain getaway" with no place named is a discovery question.
+  if (profile.preferences?.mountainDiscovery) followUps.push(`Do you have a mountain place in mind, or would you like me to suggest some? ${getCategory(categoryId).label} is shown as a starting point.`);
   if (!profile.dates?.month && !profile.dates?.earliestDeparture) followUps.push('When would you like to go? Prices and seasons depend on the dates.');
+  else if (profile.dates?.flexible !== false && profile.dates?.month) followUps.push(`Which dates in ${profile.dates.month} work for you? Live flight and hotel prices are only quoted for exact dates.`);
   if (!days) followUps.push('How many days would you like?');
   const top = items[0];
+  const budget = profile.budget?.amount;
+  const budgetLine = top && budget != null ? budgetSentence(budget, profile.budget.scope, top) : '';
   return {
     items,
-    summary: top ? `${top.name} is the closest match to what you asked for${top.highlights.length ? `, with ${top.highlights.length} researched place(s) to see` : ''}. Lodging and flight prices are not available from a live source, so the cost below lists only what can be estimated.` : 'No curated destinations in this category yet.',
+    summary: top ? `${top.name} is the closest match to what you asked for${top.highlights.length ? `, with ${top.highlights.length} researched place(s) to see` : ''}. Lodging and flight prices are not available from a live source, so the cost below lists only what can be estimated.${budgetLine}` : 'No curated destinations in this category yet.',
     itinerary: top ? top.itinerary : [],
     highlights: top ? top.highlights : [],
     costs: top ? top.costLines : [],
@@ -395,6 +504,8 @@ async function researchCategory(categoryId, profile, ctx = {}) {
     warnings: out.warnings || [],
     sources,
     queryUsed: out.queryUsed || null,
+    groups: out.groups || null,
+    notMatches: out.notMatches || [],
     advisorReport: out.advisorReport || null,
     researchedAt: new Date().toISOString(),
   };

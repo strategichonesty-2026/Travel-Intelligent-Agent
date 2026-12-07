@@ -46,7 +46,7 @@ function replaceGenericGetaway(text, placeText, profile, hits) {
   if (!(fly || otherPlace || (!drive && (mountain || hotel)))) return;
   hits.splice(i, 1);
   if (mountain && !hits.length) {
-    hits.push({ id: 'colorado', label: getCategory('colorado').label, reason: `The request asks for a mountain trip${fly ? ' by plane' : ''}, so it goes to Colorado, the Rocky Mountain trip with flights and places to stay.` });
+    hits.push({ id: 'colorado', label: getCategory('colorado').label, inferred: 'mountain', reason: `The request asks for a mountain trip${fly ? ' by plane' : ''}, so it goes to Colorado, the Rocky Mountain trip with flights and places to stay.` });
   }
 }
 

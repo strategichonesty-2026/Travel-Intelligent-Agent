@@ -1,4 +1,5 @@
 const { FAVORITE_CAMPGROUNDS, SIMILAR_CAMPGROUND_DISCOVERY } = require('../data/favoriteCampgrounds');
+const { NORTH_SHORE_CAMPGROUNDS } = require('../data/northShoreCampgrounds');
 const { evaluateCampsiteQualification, QUALIFICATION_VERDICT, calculateCampingTotalCost } = require('../domain/campingQualification');
 const { DEFAULT_CAMPING_WEIGHTS, computeWeightedScore } = require('../domain/scoringEngine');
 const { validateBookingLink, determineBookingStatus, determineButtonLabel, LINK_TYPE } = require('../domain/bookingStatus');
@@ -25,7 +26,7 @@ function getQualifiedFavorites() {
 }
 
 function findFavoriteById(id) {
-  const found = FAVORITE_CAMPGROUNDS.find((c) => c.id === id) || SIMILAR_CAMPGROUND_DISCOVERY.find((c) => c.id === id);
+  const found = FAVORITE_CAMPGROUNDS.find((c) => c.id === id) || SIMILAR_CAMPGROUND_DISCOVERY.find((c) => c.id === id) || NORTH_SHORE_CAMPGROUNDS.find((c) => c.id === id);
   if (!found) return null;
   return { ...found, qualification: evaluateCampsiteQualification(toQualificationInput(found)) };
 }
@@ -36,6 +37,17 @@ function findFavoriteById(id) {
  */
 function listSimilarDiscoveries() {
   return SIMILAR_CAMPGROUND_DISCOVERY.map((c) => ({
+    ...c,
+    qualification: evaluateCampsiteQualification(toQualificationInput(c)),
+  }));
+}
+
+/**
+ * Researched campgrounds for named regions (North Shore of Lake Superior, 2026-12-07). Not the
+ * traveler's favorites; used when a request names that region. Same strict evaluation applies.
+ */
+function listRegionCampgrounds() {
+  return NORTH_SHORE_CAMPGROUNDS.map((c) => ({
     ...c,
     qualification: evaluateCampsiteQualification(toQualificationInput(c)),
   }));
@@ -144,6 +156,7 @@ module.exports = {
   getQualifiedFavorites,
   findFavoriteById,
   listSimilarDiscoveries,
+  listRegionCampgrounds,
   buildBookingInfo,
   rankFavoritesByValue,
   calculateCampingTotalCost,

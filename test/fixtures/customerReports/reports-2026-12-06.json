@@ -1,0 +1,24 @@
+{
+ "note": "The two beta customer reports of 2026-12-06 (live site, before the fix), reduced to the request and the wrong results. Personal details removed.",
+ "camping": {
+  "request": "i want to go camping in north shore, minnesota in July, 2027",
+  "before": {
+   "placesNamed": ["minnesota"],
+   "assumptions": ["No year given, so July 2027 was assumed.", "No departure city given, so your home airport from your Profile (MSP) is used."],
+   "summary": "5 researched campground(s) meet every requirement you gave.",
+   "strictQualificationPass": 1,
+   "nightsAssumed": 2,
+   "firstResults": ["Floodwood, MN", "Centerville / Lino Lakes, MN", "Maple Plain, MN", "Lake Elmo, MN", "Ortonville, MN"],
+   "resultsShown": 32
+  }
+ },
+ "mountain": {
+  "request": "Two of us from Minneapolis–St. Paul, travelling in February 2027. We want 3 to 4 nights. We want adventure and outdoor activities. We would like a mountain getaway. We prefer to fly. We prefer a resort or hotel. Our maximum total budget is $2,000.",
+  "before": {
+   "routedTo": "getaways",
+   "results": "12 search links (RVshare, Outdoorsy, RVezy, Harvest Hosts, Hipcamp, Campspot, KOA, Airbnb, Vrbo, ...) near Minneapolis–St. Paul",
+   "budgetUsed": false,
+   "destinationQuestion": false
+  }
+ }
+}

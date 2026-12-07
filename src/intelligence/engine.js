@@ -125,7 +125,15 @@ function understand(text, { today = new Date(), homeProfile = null } = {}) {
   const request = String(text || '').trim().slice(0, 2000);
   const profile = parseWithRules(request, { today });
   const routing = routeRequest(request, profile);
-  if (routing.mode !== MODE.CLARIFY) {
+  // A mountain trip with no place named: the destination step asks which mountains (2026-12-07).
+  if (routing.categories.some((c) => c.inferred === 'mountain')) profile.preferences.mountainDiscovery = true;
+  // Camping and drive-to getaways start from home, not an airport (beta test 2026-12-07: a camping
+  // report said "From: MSP" although drive times are from the home ZIP).
+  const driveTrip = routing.mode === MODE.SINGLE && ['camping', 'getaways'].includes(routing.categories[0]?.id);
+  if (driveTrip && !profile.origin) {
+    profile.driveFrom = { zip: homeProfile?.homeZip || '55449', source: 'profile' };
+    profile.assumptions.push(`Drive times are from your home (${profile.driveFrom.zip}).`);
+  } else if (routing.mode !== MODE.CLARIFY) {
     const airport = homeAirport(homeProfile);
     if (!profile.origin && airport) {
       profile.origin = { airport, city: null, source: 'profile' };
