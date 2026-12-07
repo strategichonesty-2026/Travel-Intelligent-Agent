@@ -216,7 +216,23 @@ function guidedForm(guide) {
   </section>`;
 }
 
-function landingPage({ user, heroImage, recent = [], saved = [], questions = [], guide = null, draft = '', error = null, usage = null, categories = null, action = '/plan', notice = null, gate = null }) {
+/** The friendly conversation step: what was understood (tap to change), one question, quick answers, free typing. */
+function intakeStep(intake) {
+  const { stateJson, step, summary, state } = intake;
+  const hidden = `<input type="hidden" name="state" value="${esc(stateJson)}">`;
+  const sum = summary.map((c) => (['where', 'when', 'who'].includes(c.key)
+    ? `<button type="submit" name="edit" value="${esc(c.key)}" class="lgs-chip lgs-chip-edit${c.assumed ? ' is-assumed' : ''}" title="Tap to change">${esc(c.label)} <span aria-hidden="true">✎</span></button>`
+    : `<span class="lgs-chip lgs-chip-static">${esc(c.label)}</span>`)).join('');
+  const quick = (step.chips || []).map((c) => `<button type="submit" name="answer" value="${esc(c.value)}" class="lgs-chip">${esc(c.label)}</button>`).join('');
+  return `<section class="lgs-intake" id="intake" aria-live="polite" aria-label="Trip conversation">
+    <form method="post" action="/plan/step" class="lgs-intake-sum">${hidden}<span class="ui-small"><b>What I understood so far</b> (tap to change):</span> ${sum}</form>
+    <div class="lgs-agent">${state.note ? `<p class="ui-small ui-muted">${esc(state.note)}</p>` : ''}<p class="lgs-agent-say">${esc(step.text)}</p></div>
+    ${step.kind === 'noted' ? '' : `<form method="post" action="/plan/step" class="lgs-quick">${hidden}${quick}<button type="submit" name="answer" value="skip" class="lgs-chip lgs-chip-skip">Not sure / skip</button></form>
+    <form method="post" action="/plan/step" class="lgs-intake-type">${hidden}<label class="sr-only" for="intake-text">Or type your answer</label><input id="intake-text" name="answer_text" maxlength="300" autocomplete="off" placeholder="Or type your answer in your own words"><button type="submit" class="ui-btn ui-btn-primary">Send</button></form>`}
+  </section>`;
+}
+
+function landingPage({ user, heroImage, recent = [], saved = [], questions = [], guide = null, intake = null, draft = '', error = null, usage = null, categories = null, action = '/plan', notice = null, gate = null }) {
   const shell = require('./shell');
   const pagePhotos = require('./pagePhotos');
   const heroPhoto = heroImage && heroImage.url
@@ -261,8 +277,9 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
       ${error && !gate ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
       ${gate ? '' : `<div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
       <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>`}
-      ${questions.length && (!guide || guide.reason === 'unclear') ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul>${guide ? '' : '<p>Add it to your request above and press the button again.</p>'}</div>` : ''}
-      ${guide ? guidedForm(guide) : ''}
+      ${questions.length && !intake && (!guide || guide.reason === 'unclear') ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul>${guide ? '' : '<p>Add it to your request above and press the button again.</p>'}</div>` : ''}
+      ${intake ? intakeStep(intake) : ''}
+      ${guide && intake ? `<details class="lgs-guided-more"><summary>Prefer to fill in everything at once?</summary>${guidedForm(guide)}</details>` : guide ? guidedForm(guide) : ''}
     </div>
     ${heroImage && heroImage.url ? `<p class="lgs-hero-credit">Photo: ${shell.creditLine(heroImage)}</p>` : ''}
   </section>

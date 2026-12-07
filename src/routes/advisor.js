@@ -886,4 +886,4 @@ api.post('/images/broken', requireSameOrigin, (req, res) => {
   return res.json({ ok: true });
 });
 
-module.exports = { pages, api, planTrip, parseCookies, identify, landingHero, usageLine, providerFetch, loadTripFor, betaAccess, startSession, cookieAttrs };
+module.exports = { unknownPlace, pages, api, planTrip, parseCookies, identify, landingHero, usageLine, providerFetch, loadTripFor, betaAccess, startSession, cookieAttrs };
