@@ -169,6 +169,18 @@ const CHIPS = [
  * It says what was understood, fills those answers in, and asks only for the rest.
  */
 function guidedForm(guide) {
+  if (guide.reason === 'pastdate' && guide.past) {
+    const d = guide.past;
+    return `<section class="lgs-guided" id="guided" aria-labelledby="guided-h">
+    <h2 id="guided-h">${esc(d.month)} ${esc(d.year)} has already passed</h2>
+    <p>Did you mean <b>${esc(d.month)} ${esc(d.fixedYear)}</b>? I won't change your date unless you say so.</p>
+    <form method="post" action="/plan" class="lgs-guided-form">
+      <input type="hidden" name="request" value="${esc(d.suggestion)}">
+      <button type="submit" class="ui-btn ui-btn-primary">Yes, use ${esc(d.month)} ${esc(d.fixedYear)}</button>
+    </form>
+    <p class="ui-small">No? Change the date in the box above and press the button again.</p>
+  </section>`;
+  }
   const pr = guide.profile || {};
   const when = pr.dates?.label ? String(pr.dates.label).replace(/, weeks? \d+$/, '') : '';
   const from = pr.origin?.city || pr.origin?.airport || '';

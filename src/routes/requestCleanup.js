@@ -42,7 +42,7 @@ const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 
 const MONTH_RE = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?,?\s+(20\d\d)\b/gi;
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Returns { text, notes }: the request with typos and a past month/year fixed, and what was changed. */
+/** Returns { text, notes, pastDate }: typos fixed (with notes); a past month/year is reported in pastDate, never applied. */
 function cleanRequest(input, now = new Date()) {
   const notes = [];
   let text = String(input || '');
@@ -53,18 +53,21 @@ function cleanRequest(input, now = new Date()) {
     notes.push(`I read "${word}" as ${cap(fix)}.`);
     return word[0] === word[0].toUpperCase() ? cap(fix) : fix;
   });
-  // 2. A month and year that have already passed ("feb 2026" in December 2026): use the next one.
+  // 2. A month and year that have already passed ("feb 2026" in December 2026). Never changed silently:
+  // the caller must ask the person "Did you mean ... 2027?" and plan only after they confirm.
   const thisYear = now.getFullYear();
   const thisMonth = now.getMonth();
-  text = text.replace(MONTH_RE, (all, mon, yr) => {
+  let pastDate = null;
+  const fixedText = text.replace(MONTH_RE, (all, mon, yr) => {
     const idx = MONTHS.findIndex((m) => m.startsWith(mon.toLowerCase().slice(0, 3)));
     const year = Number(yr);
     if (idx < 0 || year > thisYear || (year === thisYear && idx >= thisMonth)) return all;
     const fixedYear = idx >= thisMonth ? thisYear : thisYear + 1;
-    notes.push(`${cap(MONTHS[idx])} ${year} has already passed, so I used ${cap(MONTHS[idx])} ${fixedYear}. Tell me if you meant a different date.`);
+    if (!pastDate) pastDate = { month: cap(MONTHS[idx]), year, fixedYear };
     return `${mon} ${fixedYear}`;
   });
-  return { text, notes };
+  if (pastDate) pastDate.suggestion = fixedText;
+  return { text, notes, pastDate };
 }
 
 module.exports = { cleanRequest, closestPlace };

@@ -191,6 +191,10 @@ function intakeNeeded(profile, request) {
 async function planTripOnce(req, text, { adjustProfile = null, allowMissingDates = false, unified = null, skipIntake = false } = {}) {
   const cleaned = cleanRequest(text, req.app?.locals?.advisorToday || new Date());
   const request = cleaned.text.trim();
+  if (cleaned.pastDate && !req.isAcceptanceRun) {
+    const d = cleaned.pastDate;
+    return { status: 200, guide: { reason: 'pastdate', place: null, original: request, past: d }, questions: [{ field: 'dates', question: `${d.month} ${d.year} has already passed. Did you mean ${d.month} ${d.fixedYear}?` }] };
+  }
   if (request.length < 10) return { status: 400, error: 'Please describe your trip in a sentence or two.' };
   if (request.length > 2000) return { status: 400, error: 'Please keep the request under 2,000 characters.' };
   // Acceptance test runs (Quality & Test Center) are not a customer: no usage limit, no

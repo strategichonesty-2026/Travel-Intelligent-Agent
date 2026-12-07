@@ -113,6 +113,10 @@ async function planFromHome(req, res, next, rawText, { assumption = null, skipIn
   try {
     const cleaned = cleanRequest(rawText, today(req));
     const text = cleaned.text;
+    if (cleaned.pastDate && !req.isAcceptanceRun) {
+      const d = cleaned.pastDate;
+      return res.status(200).send(views.landingPage(homeData(req, { draft: text, questions: [{ field: 'dates', question: `${d.month} ${d.year} has already passed. Did you mean ${d.month} ${d.fixedYear}?` }], guide: { reason: 'pastdate', place: null, original: text, past: d } })));
+    }
     if (text.length < 10) {
       return res.status(400).send(views.landingPage(homeData(req, { draft: text, error: 'Please describe your trip in a sentence or two.' })));
     }
