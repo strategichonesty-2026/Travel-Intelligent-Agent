@@ -236,7 +236,7 @@ function intakeStep(intake) {
   </section>`;
 }
 
-function landingPage({ user, heroImage, recent = [], saved = [], questions = [], guide = null, intake = null, draft = '', error = null, usage = null, categories = null, action = '/plan', notice = null, gate = null }) {
+function landingPage({ user, heroImage, recent = [], saved = [], questions = [], guide = null, intake = null, draft = '', error = null, usage = null, categories = null, action = '/plan', notice = null, gate = null, dreams = [] }) {
   const shell = require('./shell');
   const pagePhotos = require('./pagePhotos');
   const heroPhoto = heroImage && heroImage.url
@@ -280,6 +280,8 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
       ${notice && !gate ? `<p class="clarify" role="status">${esc(notice)} <a href="/beta/register">See what it does and join the beta</a>.</p>` : ''}
       ${error && !gate ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
       ${gate ? '' : `<div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
+      ${user && dreams.length ? `<div class="lgs-chips lgs-dreams" aria-label="Your dream vacations"><span class="ui-small ui-muted">Your dream vacations:</span>${dreams.map((d) => `<button type="button" class="lgs-chip" data-example="${esc(`I dream of this: ${d}.`)}">${shell.icon('heart')}${esc(d)}</button>`).join('')} <a class="ui-small" href="/advisor/account#travel-profile">Edit</a></div>` : ''}
+      ${user && !dreams.length ? '<p class="lgs-hero-note"><a href="/advisor/account#travel-profile">Add your travel profile</a> (optional): your home airport and up to 3 dream vacations, so we ask fewer questions.</p>' : ''}
       <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>`}
       ${questions.length && !intake && (!guide || guide.reason === 'unclear') ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul>${guide ? '' : '<p>Add it to your request above and press the button again.</p>'}</div>` : ''}
       ${intake ? intakeStep(intake) : ''}
@@ -351,6 +353,7 @@ function optionCard(o, report, { featured = false } = {}) {
       ${c.budget != null && !c.coreMissing ? `<div class="budget-meter" aria-label="Budget used"><div class="bar"><span style="width:${budgetPct}%" class="${c.remaining < 0 ? 'over' : ''}"></span></div><span class="small">${c.remaining >= 0 ? `${c.remainingLabel === 'at most' ? 'at most ' : ''}${money(c.remaining, c.currency)} left of ${money(c.budget, c.currency)}` : `${money(-c.remaining, c.currency)} over budget`}</span></div>` : ''}
     </div>
     ${!c.complete ? `<p class="warn small">Still needs a price: ${esc(c.missing.map((m) => m.label).join(', '))}.</p>` : ''}
+    ${require('./reportClarity').budgetTableHtml(o, esc)}
     <div class="two-col">
       <div><h4>Highlights</h4><ul>${o.highlights.map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>
       <div><h4>Included</h4><ul>${o.included.map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>
@@ -731,7 +734,7 @@ function understoodBox(report) {
   if ((p.preferences?.cruiseLines || []).length && c.brands?.length) rows.push(['Cruise lines asked about', c.brands.map((b) => b.name.replace(/ (Cruise Line|Cruises|International)$/, '')).join(', ')]);
   if ((p.preferences?.accommodation || []).length) rows.push(['Room or cabin', p.preferences.accommodation.map((a) => a.replace(/_/g, ' ')).join(', ')]);
   return `<section class="understood" id="understood"><h2 class="section-title">What I understood</h2><dl class="understood-list">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-  ${c.summary ? `<p class="budget-summary${c.nothingFits ? ' neg' : ''}"><strong>${esc(c.summary)}</strong></p>` : ''}
+  ${c.summary ? `<p class="budget-summary${c.nothingFits ? ' neg' : ''}"><strong>${esc(require('./reportClarity').plainBudgetLine(report, c.summary) || c.summary)}</strong></p>` : ''}
   <p class="small muted">Not right? Answer below, use "Ask your advisor", or change anything in My Trip. Your earlier answers are kept.</p></section>`;
 }
 
@@ -804,21 +807,27 @@ function notIncludedList(o) {
   <p class="small"><b>Not in the total unless you add them:</b> ${esc(optional.join('; ') || 'nothing')}.</p>`;
 }
 
-function simpleOptionCard(x, report) {
+function simpleOptionCard(x, report, { dreams = [] } = {}) {
+  const clarity = require('./reportClarity');
   const o = report.options.find((y) => y.id === x.id);
   const t = x.total;
+  const dream = clarity.dreamMatch(o, dreams);
+  const ifHotel = clarity.hotelLimitText(o, report);
   // Owner review 2026-12-07: each of the three best options shows its photo (labeled, attributed)
   // and its booking links on the card itself, so the short report needs no other tab.
-  const photo = o.images?.images?.[0];
+  // 2026-12-07: a beach option shows a beach photo, or none rather than a wrong one.
+  const photo = clarity.cardPhoto(o);
   const links = (o.bookingLinks || []).filter((b) => safeHref(b.url)).slice(0, 2);
   return `<article class="simple-option fit-${esc(x.fit.state)}" id="simple-${esc(o.id)}">
     ${photo ? `<div class="simple-photo">${imageFigure(photo)}</div>` : ''}
     ${x.label ? `<p class="simple-label">${esc(x.label)}</p>` : ''}
     <h3>${esc(x.name)}</h3>
+    ${dream ? `<p class="pill dream-pill">On your dream list: ${esc(dream)}</p>` : ''}
     <p class="muted small">${esc(x.type)}${x.nights ? ` · ${esc(x.nights)} nights` : ''}</p>
+    ${clarity.budgetTableHtml(o, esc)}
     <p class="simple-total">${t.amount == null ? `<strong class="warn">${esc(t.text)}</strong>` : `<strong>${esc(t.text)}</strong>`}</p>
     ${t.note ? `<p class="small warn">${esc(t.note)}</p>` : ''}
-    <p class="simple-fit ${x.fit.state === 'within' ? 'pos' : x.fit.state === 'over' ? 'neg' : 'muted'}">${esc(x.fit.text)}</p>
+    ${ifHotel ? `<p class="simple-fit hotel-limit">${esc(ifHotel)}</p>` : `<p class="simple-fit ${x.fit.state === 'within' ? 'pos' : x.fit.state === 'over' ? 'neg' : 'muted'}">${esc(x.fit.text)}</p>`}
     ${x.reasons.length ? `<ul class="simple-reasons">${x.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
     ${links.length ? `<p class="simple-links">${links.map((b) => `<a class="btn-outline" href="${safeHref(b.url)}" target="_blank" rel="noopener">${esc(b.label)} ↗</a>`).join(' ')}</p>` : ''}
     <details class="simple-more"><summary>View price details</summary>${priceDetails(o)}</details>
@@ -851,17 +860,22 @@ function nextStepHtml(trip, fs, readOnly) {
 }
 
 /** The first screen: understood in under a minute, every detail one click away. */
-function simpleFirstScreen(trip, report, { readOnly = false } = {}) {
+function simpleFirstScreen(trip, report, { readOnly = false, dreams = [] } = {}) {
   const { buildFirstScreen } = require('../advisor/firstScreen');
   const { nextQuestion } = require('../advisor/nextQuestion');
+  const clarity = require('./reportClarity');
   const question = readOnly ? null : nextQuestion(trip.profile || report.profile || {}, report);
-  const fs = buildFirstScreen(report, { question });
+  // 2026-12-07: an open warm-beach request shows one option per destination (ranking unchanged), and
+  // "Good news: within budget" is only said when the main prices are confirmed.
+  const fs = buildFirstScreen(clarity.diverseReport(report), { question });
+  fs.headline = clarity.plainBudgetLine(report, fs.headline) || fs.headline;
   return `<section class="first-screen" id="first-screen" aria-labelledby="fs-title">
   <h2 id="fs-title" class="section-title">Your trip</h2>
   <p class="fs-request">${esc(fs.request)}</p>
   <p class="fs-budget"><strong>${esc(fs.budgetText)}</strong></p>
   <p class="fs-headline${fs.nothingFits ? ' fs-nofit' : ''}">${esc(fs.headline)}</p>
-  <div class="simple-options">${fs.options.map((x) => simpleOptionCard(x, report)).join('')}</div>
+  <div class="simple-options">${fs.options.map((x) => simpleOptionCard(x, report, { dreams })).join('')}</div>
+  ${clarity.otherBeachPlacesHtml(report, esc)}
   ${nextStepHtml(trip, fs, readOnly)}
   </section>`;
 }
@@ -883,12 +897,12 @@ function chatPanel(trip, { readOnly }) {
 </aside>`;
 }
 
-function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUrl = null, flash = null, askFeedback = false, proposalView = null, picks = [], history = null, lastDiff = null, canManage = false }) {
+function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUrl = null, flash = null, askFeedback = false, proposalView = null, picks = [], history = null, lastDiff = null, canManage = false, dreams = [] }) {
   const ws = require('./tripWorkspaceViews');
   const report = trip.report;
   const rec = report.options.find((o) => o.id === report.recommendation?.optionId) || report.options[0];
   const others = report.options.filter((o) => o !== rec);
-  const heroImg = rec?.images?.images?.[0];
+  const heroImg = rec ? require('./reportClarity').cardPhoto(rec) : null;
   const hasOptions = report.options.length > 0;
   const cats = categoryResultsOf(report);
   // Owner review 2026-12-07: detail tabs show the three best options; the rest stay one click away in
@@ -897,7 +911,7 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
   const moreNote = report.options.length > 3 ? `<p class="small muted">Showing the top 3 of ${report.options.length} options. The others are in the full report on the Overview tab.</p>` : '';
   const panels = {
     // Test 5.1 (2026-12-03): a short first screen; the full report is one click away, never removed.
-    overview: `${hasOptions ? simpleFirstScreen(trip, report, { readOnly }) : ''}
+    overview: `${hasOptions ? simpleFirstScreen(trip, report, { readOnly, dreams: readOnly ? [] : dreams }) : ''}
       ${hasOptions ? `<details class="more-options full-report"><summary>See all ${report.options.length} options and the full report</summary>
       ${understoodBox(report)}
       ${choicesAtGlance(report)}
@@ -977,7 +991,25 @@ function authPage({ mode, error = null, user = null, email = '', notice = null }
   return layout({ title: signup ? 'Create account' : 'Sign in', body, user });
 }
 
-function accountPage({ user, plan, usage, trips, history, plans, beta = null, dataFlash = null, retentionDays = 90 }) {
+function travelProfileSection(shell, tp) {
+  const p = tp || { homeAirport: null, homeZip: null, dreams: [] };
+  const filled = [p.homeAirport, p.homeZip].filter(Boolean).length + (p.dreams || []).length;
+  const dream = (i) => `<label>Dream vacation ${i + 1}<input name="dream${i + 1}" maxlength="80" value="${esc(p.dreams?.[i] || '')}" placeholder="${esc(['For example: a beach week in Cancún', 'For example: see the Northern Lights', 'For example: Italy with family'][i])}"></label>`;
+  return shell.section({
+    id: 'travel-profile', iconName: 'sparkle', title: 'Your travel profile', open: true,
+    summary: filled ? `${[p.homeAirport ? `From ${p.homeAirport}` : '', p.homeZip ? `ZIP ${p.homeZip}` : '', p.dreams.length ? `${p.dreams.length} dream vacation${p.dreams.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}` : 'Optional · not filled in',
+    body: `<p class="small"><strong>How we use this:</strong> your home airport is used when a request does not say where you leave from, so we do not have to ask. Your ZIP is used for drive times on camping and getaway trips. Your dream vacations show up as one-tap ideas on Discover, and a matching option is marked "On your dream list". It never changes prices or which option comes first. Only you can see it. It is included in "Download my data" and removed when you delete it or your account.</p>
+  <form method="post" action="/advisor/account/profile" class="stack travel-profile-form">
+    <label>Home airport (3-letter code)<input name="homeAirport" maxlength="3" value="${esc(p.homeAirport || '')}" placeholder="For example: MSP" autocomplete="off" style="text-transform:uppercase"></label>
+    <label>Home ZIP code<input name="homeZip" inputmode="numeric" maxlength="5" value="${esc(p.homeZip || '')}" placeholder="For example: 55449" autocomplete="postal-code"></label>
+    ${[0, 1, 2].map(dream).join('')}
+    <button class="ui-btn ui-btn-primary" type="submit">Save my travel profile</button>
+  </form>
+  ${filled ? `<form method="post" action="/advisor/account/profile/delete" class="stack"><button class="btn-outline" type="submit">Delete my travel profile</button></form>` : ''}`,
+  });
+}
+
+function accountPage({ user, plan, usage, trips, history, plans, beta = null, dataFlash = null, retentionDays = 90, travelProfile = null }) {
   const shell = require('./shell');
   const betaLeft = beta ? Math.max(0, beta.tripLimit - beta.tripsCreated) : 0;
   const sections = [
@@ -997,6 +1029,7 @@ function accountPage({ user, plan, usage, trips, history, plans, beta = null, da
     <button class="ui-btn ui-btn-ghost" type="submit">Save password</button>
   </form></details>`}`,
     })] : []),
+    travelProfileSection(shell, travelProfile),
     // Testers see the beta section instead of plans (no sales features in the beta).
     ...(beta ? [] : [shell.section({
       id: 'plan', iconName: 'shield', title: `Plan: ${plan.name}`, summary: `${esc(usage.used)} of ${esc(plan.tripPlansPerMonth)} trip plans used this month · up to ${esc(plan.savedTrips)} saved trips`,
@@ -1014,7 +1047,7 @@ function accountPage({ user, plan, usage, trips, history, plans, beta = null, da
     shell.section({
       id: 'your-data', iconName: 'shield', title: 'Your data', summary: 'Download everything we store about you, or delete your account',
       body: `<p><a class="ui-btn" href="/advisor/account/data" download>Download my data (JSON)</a></p>
-  <p class="muted small">Includes your account details, trips, search history, share links and feedback. Your password is never included. Search history is kept ${esc(retentionDays)} days. <a href="/privacy">Privacy and your data</a>.</p>
+  <p class="muted small">Includes your account details, travel profile, trips, search history, share links and feedback. Your password is never included. Search history is kept ${esc(retentionDays)} days. <a href="/privacy">Privacy and your data</a>.</p>
   <details><summary>Reset my test data</summary>
   <form method="post" action="/advisor/account/reset" class="stack">
     <p class="small">This deletes your trips, their tasks and your search history, so you can start fresh. Your account, your invitation and your feedback stay.${beta ? ' Your free trip count does not change.' : ''}</p>
@@ -1130,6 +1163,7 @@ function privacyPage({ user, analyticsOn, gpc, flash = null, searchDays, guestDa
   <h2 id="pb-title">Private beta: the short version</h2>
   <ul>
     <li><strong>What we collect from testers</strong>: your nickname or first name, your email, a password if you choose one (stored only as a secure one-way hash), the trip requests you type, the trips and tasks you make, and feedback you send.</li>
+    <li><strong>Your travel profile (optional)</strong>: your home airport, home ZIP and up to 3 dream vacations, only if you fill them in on <a href="/advisor/account#travel-profile">My account</a>. We use them to fill in where you leave from and to show your dream trips as ideas. They never change prices or the order of options. You can change or delete them any time, and they are in "Download my data".</li>
     <li><strong>Why we need your email</strong>: it is your sign-in name and how the site owner knows who was invited. We do not send marketing email, and we never share it.</li>
     <li><strong>What activity we record</strong>: when you joined, when you last used the site, when you create or save a trip, which kinds of trips you explored (for example camping or cruises), when you send feedback, and when your data is reset or your access changes. The site owner sees these dates and counts, not what you typed. We do not record keystrokes, screens or each page you visit, and we use no outside analytics.</li>
     <li><strong>How long test data is kept</strong>: until you reset it or delete your account, or until the private beta ends.</li>
