@@ -391,6 +391,31 @@ function resetTripData(userId, { resetCounter = false } = {}) {
   return { ok: true, trips: ids.length };
 }
 
+/**
+ * Owner action (2026-12-06): delete a tester's account and data so the same email can sign up again.
+ * Their feedback text is kept (unlinked from the person), because it is the point of the beta.
+ * The owner's own account can never be deleted this way.
+ */
+function ownerDeleteTester(userId) {
+  const user = store.read((doc) => doc.users?.[userId] || null);
+  if (!user) return { ok: false, error: 'Tester not found.' };
+  if (user.role === 'admin' || isAdminEmail(user.email)) return { ok: false, error: 'The owner account cannot be deleted here.' };
+  store.update((doc) => {
+    for (const f of doc.feedback || []) {
+      if (f.userId === userId) {
+        f.tripTitle = f.tripTitle || doc.trips?.[f.tripId]?.title || null;
+        f.testerName = f.testerName || user.name || null;
+        f.userId = null;
+        f.tripId = null;
+        f.tripDeleted = true;
+      }
+    }
+  });
+  dataRights.deleteAccount(userId);
+  forgetTester(userId);
+  return { ok: true };
+}
+
 /** After the account is deleted: forget the tester and the email on their invite. */
 function forgetTester(userId) {
   return store.update((doc) => {
@@ -705,6 +730,7 @@ function removeFromWaitlist(id) {
 
 /** Who sent a piece of feedback, in words the owner understands. */
 function feedbackAuthor(doc, f, v) {
+  if (!f.userId && f.testerName) return { who: `${f.testerName} (account deleted)`, kind: 'deleted' };
   if (!f.userId) return { who: 'Visitor (not signed in)', kind: 'visitor' };
   const u = doc.users?.[f.userId];
   const t = v.testers[f.userId];
@@ -799,7 +825,7 @@ function overview(now = Date.now()) {
 
 module.exports = {
   INVITE_TTL_MS, DEFAULT_MAX_TESTERS, defaultSettings, recordEvent, replaceInvite, settings, updateSettings, isAdminEmail, createInvite, linkFor, sendInvite, checkInvite, acceptInvite,
-  testerRecord, isRevoked, revokeTester, restoreTester, cancelInvite, resetTripData, forgetTester, planningAccess, recordTripCreated,
+  testerRecord, ownerDeleteTester, isRevoked, revokeTester, restoreTester, cancelInvite, resetTripData, forgetTester, planningAccess, recordTripCreated,
   touch, myBeta, overview, hashToken, pendingLinks, joinWaitlist, removeFromWaitlist,
   DEFAULT_SIGNUPS_PER_DAY, LONG_SESSION_TTL_MS, registerWithoutPassword, hasPassword, setPassword, extendSession, addFeedback, selfRegister, markFeedbackNudged, checkPersonalLink, replacePersonalLink, personalLinks, personalLinkFor,
 };

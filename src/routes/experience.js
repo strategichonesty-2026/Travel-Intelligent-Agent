@@ -151,6 +151,10 @@ router.post('/planning-desk/testers/:userId/:action', requireOwner, requireSameO
   if (action === 'revoke') return testersBack(res, beta.revokeTester(userId).ok ? 'Access revoked. They have been signed out.' : 'Could not revoke.');
   if (action === 'restore') return testersBack(res, beta.restoreTester(userId).ok ? 'Access given back.' : 'Could not give access back (the account may be deleted).');
   if (action === 'newlink') return testersBack(res, beta.replacePersonalLink(userId).ok ? 'New personal link made. The old one no longer works. Copy it from the tester\'s row.' : 'Could not make a new link.');
+  if (action === 'delete') {
+    const r = beta.ownerDeleteTester(userId);
+    return testersBack(res, r.ok ? 'Tester deleted. They can sign up again with the same email. Their feedback was kept.' : r.error);
+  }
   if (action === 'reset') {
     const r = beta.resetTripData(userId, { resetCounter: true });
     return testersBack(res, `Trip data reset: ${r.trips} trip${r.trips === 1 ? '' : 's'} deleted, free trips given back.`);
