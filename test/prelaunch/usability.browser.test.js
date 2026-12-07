@@ -11,7 +11,6 @@ process.env.GUEST_PLANS_PER_MONTH = '1000';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { startApp, visitor } = require('./helpers');
-const { CLARIFY_QUESTION } = require('../../src/intelligence/routing');
 const { recordActual, recordCase, blocked } = require('../helpers/testCenter');
 
 let srv;
@@ -99,7 +98,7 @@ test('[REQ-46][TC-USE-003] The question asked is readable', async (t) => {
     await p.goto(`${srv.base}/`);
     await p.fill('form[action="/plan"] [name="request"]', 'help me plan something');
     await Promise.all([p.waitForURL(/\/plan$/), p.click('form[action="/plan"] [type="submit"]')]);
-    const visible = await p.getByText(CLARIFY_QUESTION.slice(0, 40)).first().isVisible().catch(() => false);
+    const visible = await p.getByText(/place or kind of trip in mind/).first().isVisible().catch(() => false);
     recordActual(t, { visible });
     assert.ok(visible, 'question visible');
   } finally {
