@@ -1084,3 +1084,59 @@ test('[TC-BETA-OWNER-DELETE] the owner can delete a tester so the same email can
   assert.equal(got.ownerRefused, true);
   assert.equal(got.ownerStillThere, true);
 });
+
+test('[TC-BETA-TYPOS] a misspelled place and a past month are fixed; a lowercase unknown place gets the question form', async (t) => {
+  recordCase(t, { input: '"i want to go to colarado road trip on feb 2026" (test date is 1 Dec 2026), "go to oregon" in lowercase, and "road trip to Colorado" spelled correctly', expected: 'Colarado is read as Colorado (with a note); Feb 2026 is NOT changed silently: the app asks "Did you mean February 2027?" and plans nothing; Yes plans Colorado, not Cancun; lowercase oregon gets the question form; correct spelling still works', mode: 'MOCKED' });
+  const { cleanRequest } = require('../src/routes/requestCleanup');
+  const fixed = cleanRequest('i want to go to colarado road trip on feb 2026', new Date('2026-12-06T12:00:00Z'));
+  const untouched = cleanRequest('road trip to Colorado in January 2027 and a Mexican cruise', new Date('2026-12-06T12:00:00Z'));
+  resetBeta();
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '10', maxTesters: '50', inviteOnly: 'on', publicSignup: 'on', signupsPerDay: '100' } });
+  const tester = await newTester('Tia', 'tia-typo@example.test');
+  const past = await tester.c.req('POST', '/plan', { form: { request: 'Plan a trip for two people to Colorado in February 2026.' } });
+  const sugg = (past.text.match(/name="request" value="([^"]+)"/) || [])[1] || '';
+  const yes = await tester.c.req('POST', '/plan', { form: { request: sugg.replace(/&amp;/g, '&') } });
+  const colorado = await tester.c.req('POST', '/plan', { form: { request: 'i want to go to colarado road trip on feb 2027' } });
+  const oregon = await tester.c.req('POST', '/plan', { form: { request: 'i want to go to oregon road trip in feb 2027' } });
+  const got = { fixedText: fixed.text, fixedNotes: fixed.notes.length, pastFixed: fixed.pastDate?.fixedYear, pastAsk: /February 2026 has already passed/.test(past.text) && /Did you mean[\s\S]{0,40}February 2027/.test(past.text) && !/Here are the options that match/.test(past.text), pastStatus: past.status, pastUsed: beta.testerRecord(tester.userId).tripsCreated, yesTo: yes.location, untouched: untouched.text === 'road trip to Colorado in January 2027 and a Mexican cruise' && untouched.notes.length === 0, colorado: colorado.status, coloradoTo: colorado.location, oregon: oregon.status, oregonAsks: /Oregon sounds lovely/.test(oregon.text), used: beta.testerRecord(tester.userId).tripsCreated };
+  recordActual(t, got);
+  assert.equal(got.fixedText, 'i want to go to colorado road trip on feb 2026', 'the date is never changed silently');
+  assert.equal(got.fixedNotes, 1);
+  assert.equal(got.pastFixed, 2027);
+  assert.equal(got.pastAsk, true);
+  assert.equal(got.pastStatus, 200);
+  assert.equal(got.pastUsed, 0);
+  assert.match(got.yesTo, /colorado/);
+  assert.ok(got.untouched, 'correct spelling and real words are left alone');
+  assert.equal(got.colorado, 303);
+  assert.match(got.coloradoTo, /colorado/);
+  assert.equal(got.oregon, 200);
+  assert.ok(got.oregonAsks);
+  assert.equal(got.used, 0);
+});
+
+test('[TC-BETA-INTAKE] unclear, undated or unknown requests get the friendly form; clear ones plan at once; the form always plans', async (t) => {
+  recordCase(t, { input: 'Gibberish; "a warm vacation with beaches" (no date); a full clear request; then the form is sent with only a date typed', expected: 'Gibberish and the undated request show the form and use no trip; the clear request plans; the form plans with the defaults for what was skipped (no loop)', mode: 'MOCKED' });
+  resetBeta();
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '10', maxTesters: '50', inviteOnly: 'on', publicSignup: 'on', signupsPerDay: '100' } });
+  const tester = await newTester('Ivy', 'ivy-intake@example.test');
+  const gibberish = await tester.c.req('POST', '/plan', { form: { request: 'asdf qwerty zxcv lorem ipsum' } });
+  const noDate = await tester.c.req('POST', '/plan', { form: { request: 'i want a warm vacation with beaches' } });
+  const clear = await tester.c.req('POST', '/plan', { form: { request: 'we want a warm beach vacation in January 2027 from Minneapolis' } });
+  const usedBeforeForm = beta.testerRecord(tester.userId).tripsCreated;
+  const sent = await tester.c.req('POST', '/plan/guided', { form: { place: '', original: 'i want a warm vacation with beaches', when: 'March 2027', adults: '2', from: 'Minneapolis', mood: 'relax', placeType: 'beach' } });
+  const got = {
+    gibberish: gibberish.status, gibberishForm: /Let me make sure I get this right/.test(gibberish.text) && (gibberish.text.match(/<label>\d+\. /g) || []).length === 10,
+    noDate: noDate.status, noDateForm: /Just a few quick details/.test(noDate.text),
+    clear: clear.status, usedBeforeForm, sent: sent.status, usedAfter: beta.testerRecord(tester.userId).tripsCreated,
+  };
+  recordActual(t, got);
+  assert.equal(got.gibberish, 200);
+  assert.ok(got.gibberishForm);
+  assert.equal(got.noDate, 200);
+  assert.ok(got.noDateForm);
+  assert.equal(got.clear, 303);
+  assert.equal(got.usedBeforeForm, 1, 'only the clear request used a trip');
+  assert.equal(got.sent, 303);
+  assert.equal(got.usedAfter, 2);
+});
