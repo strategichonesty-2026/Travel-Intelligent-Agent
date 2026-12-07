@@ -3,21 +3,25 @@
  * for "camping in North Shore, Minnesota in July 2027" and the app had none to offer.
  *
  * Same record shape as favoriteCampgrounds.js. These are NOT the traveler's favorites; they are
- * researched regional options. Every fact below comes from the sources listed on the record
- * (fetched 2026-12-07). Anything a source does not state is UNKNOWN, and UNKNOWN never counts as
- * a pass. Drive hours from 55449 are planning estimates from highway geography (as in
- * favoriteCampgrounds.js), not a routing API.
+ * researched regional options. Every fact below comes from the sources listed on the record.
+ * Anything a source does not state is UNKNOWN, and UNKNOWN never counts as a pass. Drive hours
+ * from 55449 are planning estimates from highway geography (as in favoriteCampgrounds.js), not a
+ * routing API.
  *
- * Minnesota state park fees (DNR drive-in camping page): base $20-$35 per site per night by park
- * (Split Rock Lighthouse is the $35 park), +$10 per night for electric, taxes extra. Only Split Rock
- * has a park-specific base rate on that page, so the other parks carry no nightly rate.
+ * 2026-12-07 (second pass): the six state parks were re-checked on the official Minnesota DNR park
+ * pages (camping, seasonal update and reservations sections, read in a browser because they load
+ * with JavaScript) and the DNR drive-in fee page, replacing the earlier Explore Minnesota figures.
+ * The earlier figures were wrong in places (Gooseberry Falls has no electric sites; Shipwreck Creek
+ * has 46 sites). Booking links are each park's own ReserveMN page as linked by the DNR.
+ *
+ * Minnesota state park fees (DNR drive-in camping page): base $20-$35 per site per night by park,
+ * +$10 per night for electric, taxes extra.
  */
 
 const { WATERFRONT_STATUS, HOOKUP, AMPERAGE, EVIDENCE_CONFIDENCE } = require('../domain/campingQualification');
 
 const VERIFIED_AT = '2026-12-07T00:00:00.000Z';
 const DNR_FEES = 'https://dnr.state.mn.us/state_parks/standard_camping.html';
-const EXPLORE_LIST = 'https://www.exploreminnesota.com/list/best-north-shore-camping-state-parks';
 const MN_RESERVE = 'https://reservemn.usedirect.com/MinnesotaWeb/';
 
 function id(name) {
@@ -60,64 +64,99 @@ function record({
   };
 }
 
+// Minnesota DNR park pages, read 2026-12-07 ("Camping and lodging", "Seasonal update" and
+// "Reservations" sections) and the DNR drive-in fee page. Booking links are the park's own
+// ReserveMN pages, as linked from the DNR "Reservations" section.
+const DNR_PARK = (id) => `https://www.dnr.state.mn.us/state-parks/park.html?id=${id}`;
+const RESERVE = (park, facility) => `https://reservemn.usedirect.com/MinnesotaWeb/#!park/${park}${facility ? `/${facility}` : ''}`;
+const rate = (amount, notes) => ({ amount, currency: 'USD', unit: 'night', notes });
+
 const NORTH_SHORE_CAMPGROUNDS = [
   record({
     resolvedName: 'Gooseberry Falls State Park',
     location: 'Two Harbors, MN (Lake County), North Shore of Lake Superior',
     drivingHoursFrom55449: 3,
-    siteTypes: ['69 drive-in sites', 'three tent-only group camps'],
-    sources: [EXPLORE_LIST, 'https://www.exploreminnesota.com/profile/gooseberry-falls-state-park/8224', DNR_FEES],
-    notes: 'Explore Minnesota lists 69 drive-in sites. Electric sites, showers and the camping season are not stated in the sources used, so they stay unknown.',
+    officialWebsiteUrl: DNR_PARK('spk00172'),
+    officialReservationUrl: RESERVE(118, 990),
+    seasonOfOperation: 'Campground open all year (DNR); after snowfall only 3 sites are drive-in. Showers close in late October.',
+    siteTypes: ['69 non-electric drive-in sites, many wooded (no electric sites in the park)', '3 tent-only group camps', '1 kayak site'],
+    electricHookup: HOOKUP.NO,
+    bathhouse: { flushToilets: HOOKUP.YES, hotColdWater: HOOKUP.UNKNOWN, hotShowers: HOOKUP.YES },
+    nightlyRate: rate(25, 'DNR drive-in fee page: $25 base for Gooseberry Falls; taxes extra.'),
+    sources: [DNR_PARK('spk00172'), DNR_FEES],
+    notes: 'DNR: 69 non-electric drive-in sites, no electric sites. Showers and flush toilets seasonal in the campground (DNR alert: the lower shower building is closed for repairs; the upper one stays open).',
   }),
   record({
     resolvedName: 'Split Rock Lighthouse State Park (Shipwreck Creek Campground)',
     location: 'Near Two Harbors / Beaver Bay, MN (Lake County), North Shore of Lake Superior',
     drivingHoursFrom55449: 3.25,
-    seasonOfOperation: 'Shipwreck Creek Campground: mid-May to mid-October',
-    siteTypes: ['Shipwreck Creek: 45 drive-in electric sites', '20 cart-in sites', '4 backpack sites (2 reached directly from Lake Superior)'],
+    officialWebsiteUrl: DNR_PARK('spk00266'),
+    officialReservationUrl: RESERVE(70, 1065),
+    seasonOfOperation: 'Shipwreck Creek: most sites open May to October (DNR); a few electric sites all year. Cart-in sites open all year.',
+    siteTypes: ['Shipwreck Creek: 46 drive-in sites, all electric', '20 cart-in sites about 2,000 feet from parking (carts provided)', '4 backpack sites, some above Lake Superior'],
     waterfrontStatus: WATERFRONT_STATUS.LAKE_ACCESS,
     electricHookup: HOOKUP.YES,
-    nightlyRate: { amount: 45, currency: 'USD', unit: 'night', notes: 'DNR: $35 base for Split Rock Lighthouse + $10 electric; taxes extra.' },
-    sources: [EXPLORE_LIST, 'https://www.exploreminnesota.com/profile/split-rock-lighthouse-state-park/8337', DNR_FEES],
-    notes: 'Shipwreck Creek has 45 drive-in electric sites, open mid-May to mid-October (Explore Minnesota). Water hookups and showers not stated. Lake Superior is reached from two backpack sites, not the drive-in sites.',
+    bathhouse: { flushToilets: HOOKUP.YES, hotColdWater: HOOKUP.UNKNOWN, hotShowers: HOOKUP.YES },
+    nightlyRate: rate(45, 'DNR: $35 base for Split Rock Lighthouse + $10 electric (every Shipwreck Creek drive-in site is electric); taxes extra.'),
+    sources: [DNR_PARK('spk00266'), DNR_FEES],
+    notes: 'Shipwreck Creek is the drive-in campground, not cart-in: 46 electric drive-in sites. The separate cart-in campground has 20 sites about 2,000 feet from the parking lot. Showers and flush toilets seasonal (May to early October).',
   }),
   record({
     resolvedName: 'Tettegouche State Park',
     location: 'Near Silver Bay, MN (Lake County), North Shore of Lake Superior',
     drivingHoursFrom55449: 3.5,
-    siteTypes: ['28 drive-in sites (all but 6 with electricity)', '13 cart-in sites', '5 backpack sites on the Superior Hiking Trail'],
+    officialWebsiteUrl: DNR_PARK('spk00269'),
+    officialReservationUrl: RESERVE(104, 760),
+    seasonOfOperation: 'Baptism River Campground open all year (DNR: 8 electric drive-in sites in winter); showers all year.',
+    siteTypes: ['Baptism River Campground: 28 drive-in sites (22 electric), 1.5 miles from Lake Superior', '6 walk-in sites', '14 cart-in sites near the Lake Superior shore', '5 backpack sites (first come, first served)'],
     electricHookup: HOOKUP.YES,
-    sources: [EXPLORE_LIST, 'https://www.exploreminnesota.com/profile/tettegouche-state-park/8222', DNR_FEES],
-    notes: '22 of 28 drive-in sites have electricity (Explore Minnesota). Water hookups, showers and season not stated.',
+    bathhouse: { flushToilets: HOOKUP.YES, hotColdWater: HOOKUP.UNKNOWN, hotShowers: HOOKUP.YES },
+    nightlyRate: rate(25, 'DNR: $25 base for Tettegouche (+$10 for an electric site); taxes extra.'),
+    sources: [DNR_PARK('spk00269'), DNR_FEES],
+    notes: 'DNR: 28 drive-in sites (22 electric) on the Baptism River, 1.5 miles from the lake; 14 cart-in sites near the shore. Showers and flush toilets all year.',
   }),
   record({
     resolvedName: 'Temperance River State Park',
     location: 'Schroeder, MN (Cook County), North Shore of Lake Superior',
     drivingHoursFrom55449: 4,
-    siteTypes: ['Upper drive-in campground (electric)', 'Lower drive-in campground (some lake views)', '6 cart-in sites'],
+    officialWebsiteUrl: DNR_PARK('spk00268'),
+    officialReservationUrl: RESERVE(103),
+    seasonOfOperation: 'Seasonal campground (DNR: closed for the season in December); summer naturalist programs. Exact open and close dates are not on the DNR page.',
+    siteTypes: ['52 drive-in sites in an upper and a lower campground (18 electric, all upper)', 'some lower-campground sites have a lake view', '6 cart-in sites'],
     waterfrontStatus: WATERFRONT_STATUS.LAKE_ACCESS,
     electricHookup: HOOKUP.YES,
-    sources: [EXPLORE_LIST, 'https://www.exploreminnesota.com/profile/temperance-river-state-park/8296', DNR_FEES],
-    notes: 'Electric is at the upper campground; some lower-campground sites have lake views (not confirmed site by site). Showers and season not stated.',
+    bathhouse: { flushToilets: HOOKUP.YES, hotColdWater: HOOKUP.UNKNOWN, hotShowers: HOOKUP.YES },
+    nightlyRate: rate(24, 'DNR: $24 base for Temperance River (+$10 for an electric site); taxes extra.'),
+    sources: [DNR_PARK('spk00268'), DNR_FEES],
+    notes: 'DNR: 52 drive-in sites, 18 electric in the upper campground; some lower sites have an excellent lake view. Showers and flush toilets seasonal in the upper campground.',
   }),
   record({
     resolvedName: 'Cascade River State Park',
     location: 'Near Lutsen / Grand Marais, MN (Cook County), North Shore of Lake Superior',
     drivingHoursFrom55449: 4.5,
-    siteTypes: ['40 drive-in sites (electric and non-electric)', '5 backpack sites', '2 group sites'],
+    officialWebsiteUrl: DNR_PARK('spk00133'),
+    officialReservationUrl: RESERVE(68, 875),
+    seasonOfOperation: 'Camping all year (DNR); all but 7 plowed drive-in sites close mid-October. Showers until mid-October.',
+    siteTypes: ['40 drive-in sites (21 electric, 19 rustic)', '5 backpack sites', '2 tent-only group camps'],
     electricHookup: HOOKUP.YES,
-    bathhouse: { flushToilets: HOOKUP.UNKNOWN, hotColdWater: HOOKUP.UNKNOWN, hotShowers: HOOKUP.YES },
-    sources: [EXPLORE_LIST, 'https://www.exploreminnesota.com/profile/cascade-river-state-park/8305', DNR_FEES],
-    notes: 'Electric and non-electric sites; showers in summer (Explore Minnesota). Campground season not stated.',
+    bathhouse: { flushToilets: HOOKUP.YES, hotColdWater: HOOKUP.UNKNOWN, hotShowers: HOOKUP.YES },
+    nightlyRate: rate(24, 'DNR: $24 base for Cascade River (+$10 for an electric site); taxes extra.'),
+    sources: [DNR_PARK('spk00133'), DNR_FEES],
+    notes: 'DNR: 21 electric and 19 rustic drive-in sites; no water or sewer hookups. Showers and flush toilets seasonal.',
   }),
   record({
     resolvedName: 'Judge C. R. Magney State Park',
     location: 'Near Grand Marais, MN (Cook County), North Shore of Lake Superior',
     drivingHoursFrom55449: 4.75,
-    siteTypes: ['27 wooded drive-in sites'],
-    bathhouse: { flushToilets: HOOKUP.UNKNOWN, hotColdWater: HOOKUP.UNKNOWN, hotShowers: HOOKUP.YES },
-    sources: [EXPLORE_LIST, 'https://www.exploreminnesota.com/profile/judge-c-r-magney-state-park/1837', DNR_FEES],
-    notes: 'Registered campers can shower (Explore Minnesota). Electric and season not stated.',
+    officialWebsiteUrl: DNR_PARK('spk00193'),
+    officialReservationUrl: RESERVE(122, 840),
+    seasonOfOperation: 'Seasonal campground, no winter camping (DNR). 2026: water on by late May, campground closed October 18.',
+    siteTypes: ['27 rustic drive-in sites (no electric)'],
+    electricHookup: HOOKUP.NO,
+    bathhouse: { flushToilets: HOOKUP.YES, hotColdWater: HOOKUP.UNKNOWN, hotShowers: HOOKUP.YES },
+    nightlyRate: rate(20, 'DNR: $20 base for Judge C.R. Magney; taxes extra.'),
+    sources: [DNR_PARK('spk00193'), DNR_FEES],
+    notes: 'DNR: 27 rustic drive-in sites, no electric, no winter camping. Showers and flush toilets for registered campers, seasonal.',
   }),
   record({
     resolvedName: 'Burlington Bay Campground (City of Two Harbors)',

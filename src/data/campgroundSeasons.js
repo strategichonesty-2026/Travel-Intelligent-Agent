@@ -30,9 +30,25 @@ function season(openMonths, closedMonths) {
 }
 
 const CAMPGROUND_SEASONS = Object.freeze({
-  // North Shore records (northShoreCampgrounds.js, 2026-12-07). "Mid-May to mid-October": May and
-  // October are partial, so only June-September are open.
-  'split-rock-lighthouse-state-park-shipwreck-creek-campground': season(range(6, 9), []),
+  // North Shore records (northShoreCampgrounds.js). State parks re-checked on the Minnesota DNR
+  // park pages 2026-12-07.
+  // Split Rock: DNR "most of Shipwreck Creek Campground is open seasonally May-October".
+  'split-rock-lighthouse-state-park-shipwreck-creek-campground': season(range(5, 10), []),
+  // Gooseberry Falls, Tettegouche: camping all year, but only some sites in winter, so winter
+  // stays UNKNOWN for the campground as a whole (same rule as Jay Cooke). Showers close in late
+  // October at Gooseberry, so only April-October are counted open.
+  'gooseberry-falls-state-park': season(range(4, 10), []),
+  'tettegouche-state-park': season(range(4, 10), []),
+  // Cascade River: camping all year; all but 7 plowed sites close mid-October. May-September open.
+  'cascade-river-state-park': season(range(5, 9), []),
+  // Judge C. R. Magney: "no winter camping"; 2026 water on by May 22, campground closed Oct 18.
+  // June-September open; December-March closed.
+  'judge-c-r-magney-state-park': season(range(6, 9), range(12, 3)),
+  // Temperance River: seasonal campground, "CLOSED for the season" on the DNR page in December,
+  // with summer naturalist programs. Exact dates are not published, so only the core summer
+  // months (June-August) are counted open; December is closed.
+  'temperance-river-state-park': season(range(6, 8), [12]),
+  // "Mid-May to mid-October" (city page): May and October are partial, so only June-September.
   'burlington-bay-campground-city-of-two-harbors': season(range(6, 9), []),
   // "Open year round" (Explore Minnesota).
   'grand-marais-recreation-area-city-campground': season(range(1, 12), []),

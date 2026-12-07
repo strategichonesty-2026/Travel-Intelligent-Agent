@@ -149,7 +149,7 @@ router.get('/', async (req, res, next) => {
         categoryOverride: activeTab,
       });
       const style = ['ski', 'scenery', 'both'].includes(req.query.style) ? req.query.style : '';
-      requestSection = requestPanel(carried, { saveAction: '/advisor/trips/from-category', style });
+      requestSection = requestPanel(carried, { saveAction: '/advisor/trips/from-category', style, today: req.app?.locals?.advisorToday || new Date() });
     }
 
     function tabHref(tabId) {
@@ -210,7 +210,12 @@ router.get('/', async (req, res, next) => {
 
     let body = '';
 
-    if (activeTab === 'camping') {
+    if (activeTab === 'camping' && (carried?.understanding.profile.preferences?.regions || []).length) {
+      // A camping request for a named region (e.g. the North Shore): the saved "Waterfront camping
+      // near home" list is about other places, so it is not shown under the answer (owner report
+      // 2026-12-07). One link keeps it reachable.
+      body = '<div class="ui-page"><p class="sub ui-muted">Looking for your saved favourite campgrounds near home? <a href="/?tab=camping">Open the Camping page</a>.</p></div>';
+    } else if (activeTab === 'camping') {
       const favorites = campgroundService.listFavorites();
       const discoveries = campgroundService.listSimilarDiscoveries();
       const qualified = campgroundService.getQualifiedFavorites();
