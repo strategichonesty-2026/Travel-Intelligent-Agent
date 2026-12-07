@@ -12,6 +12,9 @@ const HIGHLIGHTS = {
   'co-rockies': [
     { name: 'Trail Ridge Road (Rocky Mountain National Park)', note: 'High mountain scenic drive across the park. It closes to through travel in winter and needs a timed-entry reservation for part of the day in season.', url: 'https://www.nps.gov/romo/planyourvisit/trail_ridge_road.htm', researchedAt: R },
     { name: 'Rocky Mountain National Park scenic drives', note: 'The park service list of scenic drives in the park.', url: 'https://www.nps.gov/romo/planyourvisit/scenic-drives.htm', researchedAt: R },
+    // Added 2026-12-07 (beta reports): winter and spring trips had no outdoor activity left once
+    // Trail Ridge Road (closed in winter) was taken out. Only shown for November to April.
+    { name: 'Snowshoeing and sledding in Rocky Mountain National Park', note: 'The park service lists snowshoeing, cross-country skiing and sledding at Hidden Valley (the only sledding area in the park); ranger-led snowshoe programs run mid-January to mid-March as conditions allow. Winter only.', url: 'https://www.nps.gov/romo/planyourvisit/winter-recreation.htm', researchedAt: '2026-12-07', season: 'winter' },
   ],
   'ny-niagara-falls': [
     { name: 'Niagara Falls State Park', note: 'The New York state park around the American and Bridal Veil Falls.', url: 'https://niagarafallsstatepark.com/', researchedAt: R },

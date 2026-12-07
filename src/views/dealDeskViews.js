@@ -40,9 +40,9 @@ function lbl(text, cls = 'neutral', title = '') {
 }
 
 const VERDICT = {
-  QUALIFIED: { text: 'QUALIFIED', cls: 'ok-solid', title: 'Meets every one of your mandatory camping requirements, with evidence.' },
-  CONDITIONAL_FAILED: { text: 'FAILED REQUIREMENT', cls: 'bad-solid', title: 'At least one mandatory requirement is known to be missing.' },
-  INSUFFICIENT_EVIDENCE: { text: 'INSUFFICIENT EVIDENCE', cls: 'neutral', title: 'Not enough evidence yet to confirm every mandatory requirement.' },
+  QUALIFIED: { text: 'MEETS YOUR STYLE', cls: 'ok-solid', title: 'Meets every item of your saved camping style (Profile), with evidence.' },
+  CONDITIONAL_FAILED: { text: 'MISSING SOMETHING', cls: 'bad-solid', title: 'At least one item of your saved camping style is known to be missing.' },
+  INSUFFICIENT_EVIDENCE: { text: 'NOT CONFIRMED YET', cls: 'neutral', title: 'Not enough evidence yet to confirm every item of your saved camping style.' },
 };
 
 const BOOKING = {
@@ -368,12 +368,12 @@ function campGroup(id, title, sub, cards, emptyText, { iconName = 'tent', pillCl
 function campingPage({ favorites, discoveries, qualified, ranked, rest, bookingById }) {
   const card = (c) => campCard(c, bookingById[c.id]);
   return `
-  ${hero('camping', { eyebrow: 'Camping', title: 'Waterfront camping near home', lede: 'Campgrounds checked site by site against your must-haves: waterfront, water, electric and hot showers. Nothing is called qualified without evidence.', size: 'compact' })}
+  ${hero('camping', { eyebrow: 'Camping', title: 'Waterfront camping near home', lede: 'Campgrounds checked site by site against your saved camping style (from your Profile): waterfront, water, electric and hot showers. Nothing is called a match without evidence.', size: 'compact' })}
   <div class="ui-page" id="camp-list">
-    <p class="sub ui-muted">${favorites.length} researched favorites &middot; ${discoveries.length} similar discoveries &middot; ${qualified.length} pass strict qualification</p>
+    <p class="sub ui-muted">${favorites.length} researched favorites &middot; ${discoveries.length} similar discoveries &middot; ${qualified.length} meet your saved camping style</p>
     <div class="ui-tiles">
       <div class="ui-tile"><span class="v">${favorites.length}</span><span class="k">Researched favorites</span></div>
-      <div class="ui-tile ok"><span class="v">${qualified.length}</span><span class="k">Pass strict qualification</span></div>
+      <div class="ui-tile ok"><span class="v">${qualified.length}</span><span class="k">Meet your saved camping style</span></div>
       <div class="ui-tile"><span class="v">${discoveries.length}</span><span class="k">Similar discoveries</span></div>
     </div>
     ${shell.sectionsBar('#camp-list', 4)}
@@ -523,7 +523,7 @@ function destinationCard(d, prefTags, categoryId) {
       <p class="ui-card-sub">${icon('pin')} ${esc(d.region)}</p>
       <div class="ui-meter" aria-label="Seasonal fit ${d.seasonalFitScore} of 100"><span style="width:${Math.max(0, Math.min(100, Number(d.seasonalFitScore) || 0))}%"></span></div>
       <div class="ui-badges">${lbl(fit.text, fit.cls, 'Seasonal priority for your dates')}${prefTags.length ? (matched.length ? lbl(`Matches ${matched.length} of your preferences`, 'ok', matched.join(', ')) : lbl('No preference match', 'neutral', 'None of the preferences chosen on Discover match this place')) : ''}</div>
-      <p>${esc(d.seasonalFitReason)}</p>
+      <p>${esc(d.seasonalFitScore >= 70 ? 'A good season for your dates.' : d.seasonalFitScore >= 40 ? 'A fair season for your dates.' : 'Not a strong season for your dates: check the weather and what is open.')}</p>
       <div class="ui-chips ui-tags">${d.tags.map((t) => `<span class="ui-lbl ${matched.includes(t) ? 'ok' : 'neutral'}">${esc(t)}</span>`).join('')}</div>
       ${d.hurricaneRiskNote ? `<p class="ui-notice warn">${icon('alert')}<span>${esc(d.hurricaneRiskNote)}</span></p>` : ''}
       <details class="ui-more"><summary>About this idea</summary><div class="ui-more-body"><p class="disclaimer">Curated candidate, not independently researched like the campground list &mdash; no live flights/hotels adapter configured, so this is discovery-only, not bookable.</p>${d.airportCode ? `<p>Nearest major airport: <b>${esc(d.airportCode)}</b></p>` : ''}</div></details>

@@ -117,7 +117,7 @@ test('[REQ-15][TC-REQ15-003] every control, field name and address of the old pa
     quickActions: ['Find Me the Best Deal', 'Find Camping', 'Find a Warm Getaway', 'Find a Road Trip', 'View Saved Trips'].filter((l) => discover.text.includes(l)).length,
     tableKept: discoverAll.text.includes('class="deal-table"'),
     paginationKept: /class="[^"]*\bpagination\b[^"]*"/.test(discoverAll.text) && /Showing \d+–\d+ of \d+/.test(discoverAll.text),
-    campingCounts: /\d+ researched favorites &middot; \d+ similar discoveries &middot; \d+ pass strict qualification/.test(camping.text),
+    campingCounts: /\d+ researched favorites &middot; \d+ similar discoveries &middot; \d+ meet your saved camping style/.test(camping.text),
     missingCampgrounds,
     getawayFields: ['startDate', 'endDate', 'locationQuery', 'maxDriveHours', 'stayTypes'].filter((n) => getaways.text.includes(`name="${n}"`)),
     getawayPrefilled: getaways.text.includes('value="Minnesota"') && /value="VACATION_RENTAL"\s+checked/.test(getaways.text),

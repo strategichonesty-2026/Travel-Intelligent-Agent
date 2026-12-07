@@ -39,7 +39,8 @@ const ORIGINS = [
 ];
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-const MONTH_RE = new RegExp(`\\b(${MONTHS.join('|')}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\\.?\\b(?:\\s+(\\d{4}))?`, 'i');
+const { regionsInText } = require('../intelligence/regions');
+const MONTH_RE = new RegExp(`\\b(${MONTHS.join('|')}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\\.?\\b(?:,?\\s+(\\d{4}))?`, 'i'); // "July, 2027" keeps its year (beta test 2026-12-07)
 
 const DESTINATIONS = [
   ['cancun', /\bcanc[uú]n\b/i], ['riviera_maya', /\briviera maya|playa del carmen|tulum\b/i], ['mexico', /\bmexic(o|an)\b/i],
@@ -165,7 +166,10 @@ function parseOrigin(text, profile) {
     // being visited, not where the traveler leaves from, so only cities and airports count there.
     const hit = ORIGINS.find((o) => {
       const m = o.re.exec(chunk);
-      return m && !(isWholeText && /^minnesota$/i.test(m[1]));
+      // In the whole sentence, "to Seattle" / "visit Denver" is where they are going, not where they
+      // leave from (2026-12-07: "fly to Seattle" set Seattle as the departure city).
+      const goingThere = isWholeText && m && /\b(?:to|into|visit(?:ing)?|towards?|in|at|around|near)\s+(?:the\s+)?$/i.test(chunk.slice(0, m.index));
+      return m && !goingThere && !(isWholeText && /^minnesota$/i.test(m[1]));
     });
     if (hit) {
       profile.origin = { airport: hit.airport, city: hit.city, source: 'request' };
@@ -299,7 +303,9 @@ function parseDates(text, profile, today) {
   } else if (/\b(late|end of)\b/.test(t)) {
     startDay = 15;
   }
-  const range = /\b(\d{1,2})\s*(?:-|–|to|through)\s*(\d{1,2})\b/.exec(text.slice(m.index, m.index + m[0].length + 12)) ||
+  // A day range right after the month ("February 3-4"), but not a length ("February 2027 for 3-4
+  // nights", beta test 2026-12-07).
+  const range = /\b(\d{1,2})\s*(?:-|–|to|through)\s*(\d{1,2})\b(?!\s*(?:-\s*)?(?:n(?:i(?:g(?:h(?:ts?)?)?)?)?\b|nights?|days?|weeks?))/.exec(text.slice(m.index, m.index + m[0].length + 12)) ||
     new RegExp(`\\b(\\d{1,2})\\s*(?:-|–|to)\\s*(\\d{1,2})\\s+${m[1]}`, 'i').exec(text);
   let flexible = true;
   if (range && Number(range[1]) >= 1 && Number(range[2]) <= 31 && Number(range[2]) > Number(range[1])) {
@@ -370,6 +376,8 @@ function parsePreferences(text, profile) {
   p.accommodation = [...acc].filter((a) => ACCOMMODATION_PREFS.includes(a));
   const placeText = withoutDeparturePhrases(text);
   p.destinations = DESTINATIONS.filter(([, re]) => re.test(placeText)).map(([id]) => id);
+  // A region smaller than a state ("North Shore, Minnesota"), so the state is not the whole destination.
+  p.regions = regionsInText(placeText);
   p.stayTypes = STAY_TYPES.filter(([, re]) => re.test(text)).map(([id]) => id);
   p.features = FEATURES.filter(([, re]) => re.test(text)).map(([id]) => id);
   const departure = [...String(text).matchAll(DEPARTURE_PHRASE)].map((x) => x[1]).join(' ');
@@ -462,7 +470,7 @@ function mergeProfiles(primary, fallback) {
   out.dates = { ...(fallback.dates || {}), ...Object.fromEntries(Object.entries(out.dates || {}).filter(([, v]) => v != null && v !== '')) };
   if (out.budget && fallback.budget && (!out.budget.flex || out.budget.flex === 'unknown') && fallback.budget.flex) out.budget.flex = fallback.budget.flex;
   if (!out.preferences.wantsRatings && fallback.preferences?.wantsRatings) out.preferences.wantsRatings = true;
-  for (const k of ['vacationTypes', 'destinations', 'accommodation', 'food', 'activities', 'cruiseLines']) {
+  for (const k of ['vacationTypes', 'destinations', 'regions', 'accommodation', 'food', 'activities', 'cruiseLines']) {
     out.preferences[k] = [...new Set([...(out.preferences[k] || []), ...(fallback.preferences?.[k] || [])])];
   }
   if (!out.preferences.weather) out.preferences.weather = fallback.preferences.weather;

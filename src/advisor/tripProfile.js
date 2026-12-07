@@ -24,6 +24,7 @@ function emptyProfile() {
       accommodation: [],
       food: [],
       activities: [],
+      regions: [], // named regions smaller than a state, e.g. north_shore (src/intelligence/regions.js)
       stayTypes: [], // cabin, campground, rv, vacation_rental, farm_stay, hotel, resort
       cruiseLines: [], // brands the customer named, e.g. ['carnival', 'norwegian']
       wantsRatings: false, // asked for best-rated options

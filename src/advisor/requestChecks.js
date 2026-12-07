@@ -50,7 +50,7 @@ function checkRequest(profile, text, { today = new Date() } = {}) {
   const tr = profile.travelers || {};
 
   // --- travelers ---
-  if (new RegExp(`-\\s?${WORD_NUM}\\s+(adults?|people|persons|travell?ers|kids?|children|nights?|days?)\\b`, 'i').test(t)) {
+  if (new RegExp(`(?<!\\w\\s?)-\\s?${WORD_NUM}\\s+(adults?|people|persons|travell?ers|kids?|children|nights?|days?)\\b`, 'i').test(t)) { // "3-4 nights" is a range, not a negative number
     add(found, 'NEGATIVE_NUMBER', 'travelers', 'blocking', 'The request has a negative number. Please say how many people are going and for how long.');
     if (/-\s?\S+\s+(adults?|people|persons|travell?ers)/i.test(t)) tr.adults = null;
   }

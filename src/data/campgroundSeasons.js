@@ -30,6 +30,12 @@ function season(openMonths, closedMonths) {
 }
 
 const CAMPGROUND_SEASONS = Object.freeze({
+  // North Shore records (northShoreCampgrounds.js, 2026-12-07). "Mid-May to mid-October": May and
+  // October are partial, so only June-September are open.
+  'split-rock-lighthouse-state-park-shipwreck-creek-campground': season(range(6, 9), []),
+  'burlington-bay-campground-city-of-two-harbors': season(range(6, 9), []),
+  // "Open year round" (Explore Minnesota).
+  'grand-marais-recreation-area-city-campground': season(range(1, 12), []),
   // "April–October" (whole months)
   'champions-riverside-resort': season(range(4, 10), range(11, 3)),
   // "April–November (third-party, not independently confirmed)" — no confirmed open month

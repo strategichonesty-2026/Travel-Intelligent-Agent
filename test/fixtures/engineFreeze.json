@@ -1,6 +1,6 @@
 {
  "baseline": "4fcee34",
- "note": "Engine frozen 2026-12-03. sha256 of each file at the baseline commit. src/advisor/dataRights.js (privacy export, not recommendation or pricing) is left out on purpose: the UI build adds the task fields to the customer export. src/intelligence/routing.js re-baselined 2026-12-07 (beta test defect: the word \"getaway\" sent fly-to, hotel and mountain trips to the drive-distance Getaways tab). Routing only; recommendation, pricing, ranking and budget files are unchanged.",
+ "note": "Engine frozen 2026-12-03. sha256 of each file at the baseline commit. src/advisor/dataRights.js (privacy export, not recommendation or pricing) is left out on purpose: the UI build adds the task fields to the customer export. src/intelligence/routing.js re-baselined 2026-12-07 (beta test defect: the word \"getaway\" sent fly-to, hotel and mountain trips to the drive-distance Getaways tab). Routing only; recommendation, pricing, ranking and budget files are unchanged. Re-baselined 2026-12-07 for the two beta customer reports (Gopu approved fixing them): intentParser.js (year after a comma, North Shore region, '3-4 nights' is a length), requestChecks.js ('3-4 nights' is not a negative number), categoryResearch.js (camping region match, best/alternative/not-a-match groups, no 2-night default, saved camping style shown not imposed; mountain trip budget, nights range, winter-closed places, destination question), engine.js (drive trips start from home; mountain discovery flag), routing.js, tripProfile.js (empty regions list). Same day, Gopu's quality pass (items 1-9): intentParser.js also stops reading 'to Seattle' as the departure city; routing.js reads typo-corrected words and asks where to drive for a road trip with no place; categoryResearch.js leaves winter-only highlights out of summer trips. Pricing, ranking and budget model files are unchanged.",
  "files": {
   "src/adapters/duffel/duffelClient.js": "419273c5393a441f94a3b1da52ffb7e0482e48248c2f972101573f05e5db2279",
   "src/adapters/flights/flightsAdapter.js": "f75b85e5c0f75124af1151993c24c14e389727474a25f5ee724464ba06b5cd5c",
@@ -30,7 +30,7 @@
   "src/advisor/evidence.js": "b973e21849376504705f71a97ddb202654704df1fcf647ba4a83376188fd666d",
   "src/advisor/firstScreen.js": "d5e3ce22c42231a9c6fe72bc294d83707c0e20a49f775b3383cdd6aaddb6afdf",
   "src/advisor/imageService.js": "0421af8f1d7d82a57fc6fbd684246b21c8023a61b2a82fcf9e6bc03b3d31b798",
-  "src/advisor/intentParser.js": "1f66be1083a4bb7a62210fd9ae62bdd87ba0321982337f43d278770229e44397",
+  "src/advisor/intentParser.js": "526f42921b0f291ba0b6b97b6e44a3fe9a77642ca7a1abbddb51349d86de5ac3",
   "src/advisor/itinerary.js": "da11f4d1c30eb702f663d67e4bfc69abc3bbdb0d15365e0fd27dfd012ee810c8",
   "src/advisor/nextQuestion.js": "0a94cd2eea4cef9906f8d14d9505a421162f7077c04e621e06b0fa9d1db33719",
   "src/advisor/planService.js": "820146faa96e4af6cb487f550c236f0866a6040bf0471ae12f0b862a11b2350a",
@@ -38,10 +38,10 @@
   "src/advisor/quoteText.js": "f64a944ededda4bf0d9f6dff3ac58f0c7438ebc0d92a7eb4341a7e5d83a6954f",
   "src/advisor/quotes.js": "4583f2866fdd7862cad08037921cf74dad61a0677bb20285273aaab6285b7bdc",
   "src/advisor/ranking.js": "065e9b145cc272dbfb097776bddb936be327cde45e845fc0809014bbfec68261",
-  "src/advisor/requestChecks.js": "310a4e9701c21fc8d21669a398f68afa33ed5da09e8993a8074ba9aa1d5540ae",
+  "src/advisor/requestChecks.js": "64c4faf28b395c232a36dabcb0ea96c856d90e8cb5a1452896fef1d6942ba858",
   "src/advisor/researchPlanner.js": "b8ce0809e18554ff0e6d4dd5ec5976cb5fc7b9d50f431bec27d3cadab5998a0c",
   "src/advisor/store.js": "3cf1e45e918e387e4b7b99ddb3a56734c6916c3c2e939e58b6d974b01b03ef8c",
-  "src/advisor/tripProfile.js": "43af89a43e0e5538c075306fb0dedac42f76471176eb94b3c120ee6b455aed19",
+  "src/advisor/tripProfile.js": "e129b8a5827a352e8db03da03017975e45824e94399a7838bda22fce9032dcff",
   "src/advisor/tripWorkspace.js": "23ff03619df367c0eb6a8071b4f5c2b1a9a3c76a2d5b1595b73e389899aec4b5",
   "src/advisor/usageMeter.js": "2a269cff34fb169c9dc9a7587794a576c886b053f561ac50a51baf04e88b441e",
   "src/domain/bookingOrder.js": "f20cc6c40ff018d74fdb8ef40dcc87bd8b83fbf355edb0c1852c8577ac90f2e6",
@@ -61,8 +61,8 @@
   "src/domain/tripDates.js": "430447c0f2474fba1d8bdc7a18dcefbe66390f5663286a6d3082c4166f53abb3",
   "src/domain/tripLengthModel.js": "b7824717d44e1fae8f7ca6f94f795411f7ed036903a3422fbb24b736bbc9f44a",
   "src/intelligence/categories.js": "e690fe5f4b0ad9631868d19d59b0a3dc5e89fd9599a01bbec8612772221a5167",
-  "src/intelligence/categoryResearch.js": "8c1f97ec4b1cb2ec65f2b0f963371cee87ba561cc56637b1d276b84354373679",
-  "src/intelligence/engine.js": "ee3a5ed84544ec1f7445b4e5ddbf8230718bfe8c7d9a28755728303b085f2f42",
-  "src/intelligence/routing.js": "4dd1fc58b89ec1bf74ff1ea8b6b456fb80d595399b45b2fcf96334306565e31b"
+  "src/intelligence/categoryResearch.js": "43715f7b4755d095157f165f793115db8a47c7dc711ed2e7e0c0115558fdb0ab",
+  "src/intelligence/engine.js": "25081b4ecc459642b8d0b52e0bbe6858a5f8ad726e8f7b32a3adff90ebfe4cc9",
+  "src/intelligence/routing.js": "3d21f04358a8332ec8f34dc1e76ba50a96dc7d5137dda274d9dee24d42a26f67"
  }
 }

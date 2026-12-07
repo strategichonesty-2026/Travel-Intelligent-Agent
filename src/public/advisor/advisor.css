@@ -156,7 +156,7 @@ main details summary { cursor: pointer; color: var(--ink-soft); font-weight: 600
 .panel-block { background: var(--paper); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; margin-bottom: 18px; }
 .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 table { border-collapse: collapse; width: 100%; }
-.simple th, .simple td, .compare th, .compare td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: .92rem; }
+.simple th, .simple td, .compare th, .compare td, .score-appendix th, .score-appendix td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: .92rem; }
 .simple tr.rec { background: #fff8ef; }
 .num { text-align: right !important; white-space: nowrap; }
 .compare { min-width: 640px; background: var(--paper); border-radius: var(--radius); }
@@ -228,10 +228,16 @@ table { border-collapse: collapse; width: 100%; }
   .card-grid { grid-template-columns: 1fr 1fr; }
   .card-grid .gallery .photo { width: 80%; }
 }
+.simple-photo { margin: -4px -4px 10px; }
+.simple-photo .photo { width: 100%; height: 150px; margin: 0; border-radius: 10px; overflow: hidden; }
+.simple-photo .photo img { width: 100%; height: 100%; object-fit: cover; }
+.simple-photo figcaption { font-size: .7rem; }
+.simple-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.simple-links .btn-outline { font-size: .85rem; padding: 6px 10px; }
 @media print {
   .site-header, .tabs, .chat, .dash-actions, .feedback, .card-actions, .chat-suggest, .foot form { display: none !important; }
   .panel { display: block !important; break-before: page; }
-  .panel.no-print, .gallery, .more-options > summary { display: none !important; }
+  .panel.no-print, body:not(.print-full) .panel.print-appendix, .gallery, .more-options > summary { display: none !important; }
   .more-options { display: block; }
   .print-only { display: block; }
   body { background: #fff; }

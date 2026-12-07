@@ -104,7 +104,7 @@
   window.addEventListener('load', initMaps);
 
   /* Print / PDF */
-  document.querySelectorAll('[data-print]').forEach(function (b) { b.addEventListener('click', function () { window.print(); }); });
+  document.querySelectorAll('[data-print]').forEach(function (b) { b.addEventListener('click', function () { document.body.classList.toggle('print-full', b.getAttribute('data-print') === 'full'); window.print(); }); });
 
   /* Chat */
   var chat = document.getElementById('chat');

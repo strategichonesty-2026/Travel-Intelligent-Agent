@@ -22,7 +22,10 @@ const DASHBOARD_TABS = [
 ];
 
 // The PDF keeps only the summary sections; evidence and source lists stay on the website.
-const PRINTED_TABS = ['overview', 'compare', 'budget'];
+// The PDF is the short customer report (overview: top 3, costs, next step).
+// Compare and Budget detail print only as an appendix when asked for (2026-12-07).
+const PRINTED_TABS = ['overview'];
+const APPENDIX_TABS = ['compare', 'budget'];
 
 const EXAMPLES = [
   'Find a quiet waterfront cabin within 90 minutes of Minneapolis for two adults, under $200 per night, in July.',
@@ -227,7 +230,8 @@ function intakeStep(intake) {
   return `<section class="lgs-intake" id="intake" aria-live="polite" aria-label="Trip conversation">
     <form method="post" action="/plan/step" class="lgs-intake-sum">${hidden}<span class="ui-small"><b>What I understood so far</b> (tap to change):</span> ${sum}</form>
     <div class="lgs-agent">${state.note ? `<p class="ui-small ui-muted">${esc(state.note)}</p>` : ''}<p class="lgs-agent-say">${esc(step.text)}</p></div>
-    ${step.kind === 'noted' ? '' : `<form method="post" action="/plan/step" class="lgs-quick">${hidden}${quick}<button type="submit" name="answer" value="skip" class="lgs-chip lgs-chip-skip">Not sure / skip</button></form>
+    ${step.kind === 'links' ? `<ul class="lgs-links">${(step.links || []).map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a></li>`).join('')}</ul>` : ''}
+    ${step.kind === 'noted' || step.kind === 'links' ? '' : `<form method="post" action="/plan/step" class="lgs-quick">${hidden}${quick}<button type="submit" name="answer" value="skip" class="lgs-chip lgs-chip-skip">Not sure / skip</button></form>
     <form method="post" action="/plan/step" class="lgs-intake-type">${hidden}<label class="sr-only" for="intake-text">Or type your answer</label><input id="intake-text" name="answer_text" maxlength="300" autocomplete="off" placeholder="Or type your answer in your own words"><button type="submit" class="ui-btn ui-btn-primary">Send</button></form>`}
   </section>`;
 }
@@ -360,7 +364,8 @@ function optionCard(o, report, { featured = false } = {}) {
 function compareTable(report, { trip = null, picks = [] } = {}) {
   const ws = require('./tripWorkspaceViews');
   const chosen = report.options.filter((o) => picks.includes(o.id));
-  const opts = chosen.length >= 2 ? chosen : report.options;
+  // The three best options by default (owner review 2026-12-07); others can be picked to compare.
+  const opts = chosen.length >= 2 ? chosen : report.options.slice(0, 3);
   const row = (label, fn) => `<tr><th scope="row">${esc(label)}</th>${opts.map((o) => `<td>${fn(o)}</td>`).join('')}</tr>`;
   return `${report.options.length > 2 ? ws.pickForm(report, chosen.length >= 2 ? picks : []) : ''}<div class="table-wrap"><table class="compare">
 <thead><tr><th></th>${opts.map((o) => `<th scope="col">${o.images?.images?.[0] ? `<img class="thumb" src="${esc(o.images.images[0].url)}" alt="" loading="lazy">` : ''}${esc(o.shortName)}${o.badges.length ? `<br><span class="pill">${esc(o.badges[0])}</span>` : ''}</th>`).join('')}</tr></thead>
@@ -376,8 +381,11 @@ ${row('Weather (typical)', (o) => (o.climate?.available ? `${esc(o.climate.avgHi
 ${row('Food match', (o) => (o.foodMatch?.hits?.length ? esc(o.foodMatch.hits.join(', ')) : '<span class="muted">no evidence</span>'))}
 ${row('Documents', (o) => esc(o.documents?.text?.split('.')[0] || '—'))}
 ${ws.compareRows(report, opts, trip)}
+</tbody></table></div>
+${!chosen.length && report.options.length > 3 ? `<p class="small muted">Showing the top 3 of ${report.options.length} options. Pick others above to compare them.</p>` : ''}
+<details class="appendix"><summary>Appendix: how each match score was worked out</summary><div class="table-wrap"><table class="score-appendix"><tbody>
 ${['budget', 'weather', 'accommodation', 'tripType', 'food', 'experience', 'convenience', 'priceConfidence'].map((k) => row(report.factorLabels[k], (o) => `<span class="meter"><span style="width:${Math.round(o.factors[k] * 100)}%"></span></span>`)).join('')}
-</tbody></table></div>`;
+</tbody></table></div></details>`;
 }
 
 function flightsPanel(report) {
@@ -799,7 +807,12 @@ function notIncludedList(o) {
 function simpleOptionCard(x, report) {
   const o = report.options.find((y) => y.id === x.id);
   const t = x.total;
+  // Owner review 2026-12-07: each of the three best options shows its photo (labeled, attributed)
+  // and its booking links on the card itself, so the short report needs no other tab.
+  const photo = o.images?.images?.[0];
+  const links = (o.bookingLinks || []).filter((b) => safeHref(b.url)).slice(0, 2);
   return `<article class="simple-option fit-${esc(x.fit.state)}" id="simple-${esc(o.id)}">
+    ${photo ? `<div class="simple-photo">${imageFigure(photo)}</div>` : ''}
     ${x.label ? `<p class="simple-label">${esc(x.label)}</p>` : ''}
     <h3>${esc(x.name)}</h3>
     <p class="muted small">${esc(x.type)}${x.nights ? ` · ${esc(x.nights)} nights` : ''}</p>
@@ -807,6 +820,7 @@ function simpleOptionCard(x, report) {
     ${t.note ? `<p class="small warn">${esc(t.note)}</p>` : ''}
     <p class="simple-fit ${x.fit.state === 'within' ? 'pos' : x.fit.state === 'over' ? 'neg' : 'muted'}">${esc(x.fit.text)}</p>
     ${x.reasons.length ? `<ul class="simple-reasons">${x.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+    ${links.length ? `<p class="simple-links">${links.map((b) => `<a class="btn-outline" href="${safeHref(b.url)}" target="_blank" rel="noopener">${esc(b.label)} ↗</a>`).join(' ')}</p>` : ''}
     <details class="simple-more"><summary>View price details</summary>${priceDetails(o)}</details>
     <details class="simple-more"><summary>What's included?</summary><ul class="small">${(o.included || []).map((i) => `<li>${esc(i)}</li>`).join('') || '<li>Not stated</li>'}</ul></details>
     <details class="simple-more"><summary>What is not included?</summary>${notIncludedList(o)}</details>
@@ -877,6 +891,10 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
   const heroImg = rec?.images?.images?.[0];
   const hasOptions = report.options.length > 0;
   const cats = categoryResultsOf(report);
+  // Owner review 2026-12-07: detail tabs show the three best options; the rest stay one click away in
+  // the overview's full report, so a printed report stays short.
+  const top = report.options.length > 3 ? { ...report, options: report.options.slice(0, 3) } : report;
+  const moreNote = report.options.length > 3 ? `<p class="small muted">Showing the top 3 of ${report.options.length} options. The others are in the full report on the Overview tab.</p>` : '';
   const panels = {
     // Test 5.1 (2026-12-03): a short first screen; the full report is one click away, never removed.
     overview: `${hasOptions ? simpleFirstScreen(trip, report, { readOnly }) : ''}
@@ -894,10 +912,10 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
     // My Trip and History are the owner's workspace (Phase 2): never on a share link.
     mytrip: hasOptions && !readOnly && trip.research ? ws.myTripPanel(trip, { lastDiff }) : '',
     compare: hasOptions ? compareTable(report, { trip: readOnly ? null : trip, picks }) : '',
-    flights: hasOptions ? flightsPanel(report) : '',
-    stays: hasOptions ? staysPanel(report) : '',
+    flights: hasOptions ? flightsPanel(top) + moreNote : '',
+    stays: hasOptions ? staysPanel(top) + moreNote : '',
     itinerary: `${hasOptions ? itineraryPanel(report) : ''}${categoryItinerary(report)}`,
-    budget: `${hasOptions ? budgetPanel(report) : ''}${categoryBudget(report)}`,
+    budget: `${hasOptions ? budgetPanel(top) + moreNote : ''}${categoryBudget(report)}`,
     // Owner only, and only for researched Advisor trips (never on share links).
     quotes: hasOptions && !readOnly && trip.research ? advisorQuotesPanel(report, trip, proposalView) : '',
     food: `${hasOptions ? foodPanel(report) : ''}${categoryHighlights(report)}`,
@@ -921,6 +939,7 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
         <form method="post" action="/advisor/trips/${esc(trip.id)}/save" class="inline"><button class="${trip.saved ? 'btn-light save-trip-btn is-saved' : 'btn-primary save-trip-btn'}" type="submit"${trip.saved ? ' aria-label="Saved to My Trips"' : ''}>${trip.saved ? '✓ Saved to My Trips' : 'Save my trip'}</button></form>
         <form method="post" action="/advisor/trips/${esc(trip.id)}/share" class="inline"><button class="btn-light" type="submit">Share</button></form>
         <button class="btn-light" type="button" data-print>Download PDF</button>
+        <button class="btn-light" type="button" data-print="full" title="Adds the comparison table and full cost breakdown as an appendix">PDF with details</button>
         ${canManage ? `<a class="btn-light" href="/advisor/trips/${esc(trip.id)}/export" download>Export trip (JSON)</a>` : ''}
       </div>`}
       ${shareUrl ? `<p class="share-url">Share link (read-only): <input readonly value="${esc(shareUrl)}" aria-label="Share link"></p>` : ''}
@@ -932,7 +951,7 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
     ${tabs.map((t) => `<a role="tab" id="tab-${t.id}" href="?tab=${t.id}" data-tab="${t.id}" aria-controls="panel-${t.id}" aria-selected="${t.id === activeTab}" class="${t.id === activeTab ? 'on' : ''}">${esc(t.label)}</a>`).join('')}
   </nav>
   <div class="panels">
-    ${tabs.map((t) => `<section role="tabpanel" id="panel-${t.id}" aria-labelledby="tab-${t.id}" class="panel ${t.id === activeTab ? 'on' : ''}${PRINTED_TABS.includes(t.id) ? '' : ' no-print'}" data-panel="${t.id}"><h2 class="print-only">${esc(t.label)}</h2>${panels[t.id]}</section>`).join('')}
+    ${tabs.map((t) => `<section role="tabpanel" id="panel-${t.id}" aria-labelledby="tab-${t.id}" class="panel ${t.id === activeTab ? 'on' : ''}${PRINTED_TABS.includes(t.id) ? '' : APPENDIX_TABS.includes(t.id) ? ' print-appendix' : ' no-print'}" data-panel="${t.id}"><h2 class="print-only">${APPENDIX_TABS.includes(t.id) ? 'Appendix: ' : ''}${esc(t.label)}</h2>${panels[t.id]}</section>`).join('')}
   </div>
   ${hasOptions ? chatPanel(trip, { readOnly }) : ''}
   ${readOnly || !canManage ? '' : `<section class="feedback trip-delete"><details><summary>Delete this trip</summary><form method="post" action="/advisor/trips/${esc(trip.id)}/delete"><p class="small">This removes the trip, its share links and the searches that point to it. It cannot be undone.</p><label><input type="checkbox" name="confirm" value="yes" required> Yes, delete this trip</label><button class="btn-outline" type="submit">Delete trip</button></form></details></section>`}

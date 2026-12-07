@@ -5,6 +5,8 @@
  */
 
 const express = require('express');
+const { CATEGORIES } = require('../intelligence/categories');
+const { withoutDeparturePhrases } = require('../advisor/intentParser');
 const path = require('path');
 const views = require('../views/advisorViews');
 const accounts = require('../advisor/accounts');
@@ -148,10 +150,30 @@ const NOT_A_PLACE = new Set(['a', 'an', 'the', 'my', 'our', 'some', 'somewhere',
  * Never used for acceptance test runs.
  */
 function unknownPlace(profile, request) {
+  const place = findUnknownPlace(profile, request);
+  // A place one of the app's categories covers (Denver is Colorado) is not unknown.
+  if (place && CATEGORIES.some((c) => c.signals.some((re) => re.test(place)))) return null;
+  return place;
+}
+
+function findUnknownPlace(profile, request) {
   const p = profile.preferences || {};
-  if ((p.destinations || []).length || (p.stayTypes || []).length) return null;
+  // A named place is never dropped because a stay type was also named (2026-12-07: "a hotel in Chicago",
+  // "RV trip to the Black Hills" lost the place).
+  if ((p.destinations || []).length || (p.regions || []).length) return null;
   const home = `${profile.origin?.city || ''} ${profile.origin?.airport || ''}`.toLowerCase();
-  const re = /\b(?:go(?:ing)?|travel(?:l?ing)?|trip|trips|vacation|holiday|getaway|road\s*trip|visit(?:ing)?|fly(?:ing)?|drive|driving|head(?:ing)?|near|around)\s+(?:to|in|for|at)?\s*([A-Za-z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){0,2})/gi;
+  const re = /\b(?:go(?:ing)?|travel(?:l?ing)?|trip|trips|vacation|holiday|getaway|road\s*trip|visit(?:ing)?|fly(?:ing)?|drive|driving|head(?:ing)?|near|around)\s+(?:to|in|for|at)?\s*(?:the\s+)?([A-Za-z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){0,2})/gi;
+  // "to san francisco, ca" / "to Asheville, North Carolina": a place followed by its state is a named
+  // place, even in lower case and far from a travel word (beta report 2026-12-06: San Francisco was
+  // silently dropped and Cancun was shown instead).
+  const withState = new RegExp(`\\b(?:to|in|visit(?:ing)?|around|near)\\s+([A-Za-z][A-Za-z.'-]+(?:\\s+[A-Za-z][A-Za-z.'-]+){0,2}?)\\s*,\\s*(${US_STATES})\\b`, 'i').exec(String(request));
+  if (withState) {
+    const words = withState[1].split(/\s+/);
+    if (!words.some((w) => NOT_A_PLACE.has(w.toLowerCase()) || MONTH_WORDS.has(w.toLowerCase()))) {
+      const place = `${words.join(' ').replace(/\b[a-z]/g, (c) => c.toUpperCase())}, ${withState[2].length === 2 ? withState[2].toUpperCase() : withState[2].replace(/\b[a-z]/g, (c) => c.toUpperCase())}`;
+      if (!home.includes(words.join(' ').toLowerCase())) return place;
+    }
+  }
   for (const m of String(request).matchAll(re)) {
     const words = m[1].replace(/[.'-]+$/, '').split(/\s+/);
     const first = words[0].toLowerCase();
@@ -165,8 +187,35 @@ function unknownPlace(profile, request) {
     if (home.includes(place.toLowerCase())) continue;
     return place.replace(/\b[a-z]/g, (c) => c.toUpperCase());
   }
+  // A US state or a well-known place named anywhere, in any case ("utah, hiking, $1000"; beta report
+  // 2026-12-06: "Utah" was lost and the report showed cruises and Cancun).
+  const named = new RegExp(`\\b(${KNOWN_UNPLANNED.join('|')})\\b`, 'i').exec(withoutDeparturePhrases(String(request)));
+  if (named && !home.includes(named[1].toLowerCase())) return named[1].toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\bDc\b/, 'DC');
+  // A capitalised place after "in", "to" or "near" anywhere in the request ("a hotel in Chicago").
+  for (const m of String(request).matchAll(/\b(?:in|to|near|around|visit(?:ing)?)\s+(?:the\s+)?([A-Z][a-z][A-Za-z.'-]*(?:\s+[A-Z][a-z][A-Za-z.'-]*){0,2})/g)) {
+    const words = m[1].split(/\s+/).filter((w) => !NOT_A_PLACE.has(w.toLowerCase()) && !MONTH_WORDS.has(w.toLowerCase().replace(/\.$/, '')));
+    if (!words.length || words.length !== m[1].split(/\s+/).length) continue;
+    if (home.includes(m[1].toLowerCase())) continue;
+    return m[1];
+  }
   return null;
 }
+
+// Two-letter codes that are also everyday words (in, or, me, ok, hi, oh) are left out.
+const US_STATES = 'AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|ID|IL|IA|KS|KY|LA|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming';
+
+// Places people name that the app has no researched options for yet. Covered places (Colorado,
+// Arizona, Florida, Mexico...) are filtered out by the category check in unknownPlace.
+const KNOWN_UNPLANNED = [
+  'alabama', 'alaska', 'arkansas', 'connecticut', 'delaware', 'georgia', 'idaho', 'illinois', 'indiana', 'iowa', 'kansas', 'kentucky',
+  'louisiana', 'maine', 'maryland', 'massachusetts', 'michigan', 'mississippi', 'missouri', 'montana', 'nebraska', 'new hampshire',
+  'new jersey', 'new mexico', 'new york', 'north carolina', 'north dakota', 'ohio', 'oklahoma', 'oregon', 'pennsylvania',
+  'rhode island', 'south carolina', 'south dakota', 'tennessee', 'texas', 'utah', 'vermont', 'virginia', 'washington dc',
+  'west virginia', 'wyoming', 'san francisco', 'seattle', 'portland', 'chicago', 'boston', 'nashville', 'new orleans', 'austin',
+  'salt lake city', 'zion', 'moab', 'yellowstone', 'grand teton', 'glacier national park', 'black hills', 'mount rushmore',
+  'smoky mountains', 'great smoky mountains', 'banff', 'paris', 'london', 'rome', 'tokyo', 'europe', 'italy', 'spain', 'japan',
+  'costa rica', 'iceland', 'ireland', 'nepal', 'kathmandu', 'canada', 'toronto', 'vancouver',
+];
 
 const MONTH_WORDS = new Set(['jan', 'january', 'feb', 'february', 'mar', 'march', 'apr', 'april', 'may', 'jun', 'june', 'jul', 'july', 'aug', 'august', 'sep', 'sept', 'september', 'oct', 'october', 'nov', 'november', 'dec', 'december']);
 
