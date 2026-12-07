@@ -1,6 +1,6 @@
 {
  "baseline": "4fcee34",
- "note": "Engine frozen 2026-12-03. sha256 of each file at the baseline commit. src/advisor/dataRights.js (privacy export, not recommendation or pricing) is left out on purpose: the UI build adds the task fields to the customer export.",
+ "note": "Engine frozen 2026-12-03. sha256 of each file at the baseline commit. src/advisor/dataRights.js (privacy export, not recommendation or pricing) is left out on purpose: the UI build adds the task fields to the customer export. src/intelligence/routing.js re-baselined 2026-12-07 (beta test defect: the word \"getaway\" sent fly-to, hotel and mountain trips to the drive-distance Getaways tab). Routing only; recommendation, pricing, ranking and budget files are unchanged.",
  "files": {
   "src/adapters/duffel/duffelClient.js": "419273c5393a441f94a3b1da52ffb7e0482e48248c2f972101573f05e5db2279",
   "src/adapters/flights/flightsAdapter.js": "f75b85e5c0f75124af1151993c24c14e389727474a25f5ee724464ba06b5cd5c",
@@ -63,6 +63,6 @@
   "src/intelligence/categories.js": "e690fe5f4b0ad9631868d19d59b0a3dc5e89fd9599a01bbec8612772221a5167",
   "src/intelligence/categoryResearch.js": "8c1f97ec4b1cb2ec65f2b0f963371cee87ba561cc56637b1d276b84354373679",
   "src/intelligence/engine.js": "ee3a5ed84544ec1f7445b4e5ddbf8230718bfe8c7d9a28755728303b085f2f42",
-  "src/intelligence/routing.js": "feb7041e09e9ef16720f2f74c9a9c7de62ba78bfc28ab084231f443fe793e424"
+  "src/intelligence/routing.js": "4dd1fc58b89ec1bf74ff1ea8b6b456fb80d595399b45b2fcf96334306565e31b"
  }
 }
