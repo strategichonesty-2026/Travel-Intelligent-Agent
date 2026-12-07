@@ -1094,8 +1094,8 @@ test('[TC-BETA-TYPOS] a misspelled place and a past month are fixed; a lowercase
   await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '10', maxTesters: '50', inviteOnly: 'on', publicSignup: 'on', signupsPerDay: '100' } });
   const tester = await newTester('Tia', 'tia-typo@example.test');
   const past = await tester.c.req('POST', '/plan', { form: { request: 'Plan a trip for two people to Colorado in February 2026.' } });
-  const sugg = (past.text.match(/name="request" value="([^"]+)"/) || [])[1] || '';
-  const yes = await tester.c.req('POST', '/plan', { form: { request: sugg.replace(/&amp;/g, '&') } });
+  const pastState = ((past.text.match(/name="state" value="([^"]*)"/) || [])[1] || '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  const yes = await tester.c.req('POST', '/plan/step', { form: { state: pastState, answer: 'yes' } });
   const colorado = await tester.c.req('POST', '/plan', { form: { request: 'i want to go to colarado road trip on feb 2027' } });
   const oregon = await tester.c.req('POST', '/plan', { form: { request: 'i want to go to oregon road trip in feb 2027' } });
   const got = { fixedText: fixed.text, fixedNotes: fixed.notes.length, pastFixed: fixed.pastDate?.fixedYear, pastAsk: /February 2026 has already passed/.test(past.text) && /Did you mean[\s\S]{0,40}February 2027/.test(past.text) && !/Here are the options that match/.test(past.text), pastStatus: past.status, pastUsed: beta.testerRecord(tester.userId).tripsCreated, yesTo: yes.location, untouched: untouched.text === 'road trip to Colorado in January 2027 and a Mexican cruise' && untouched.notes.length === 0, colorado: colorado.status, coloradoTo: colorado.location, oregon: oregon.status, oregonAsks: /Oregon sounds lovely/.test(oregon.text), used: beta.testerRecord(tester.userId).tripsCreated };
@@ -1139,4 +1139,76 @@ test('[TC-BETA-INTAKE] unclear, undated or unknown requests get the friendly for
   assert.equal(got.usedBeforeForm, 1, 'only the clear request used a trip');
   assert.equal(got.sent, 303);
   assert.equal(got.usedAfter, 2);
+});
+
+test('[TC-BETA-CONVO] one question at a time: five scenarios, change of mind, Oregon, sanitising', async (t) => {
+  recordCase(t, { input: 'Past-date Colorado; "somewhere warm"; "cheap vacation"; "Surprise me"; the full-detail request; "actually March"; "forget Colorado, Florida"; Oregon closest/note; tampered state', expected: 'Each unclear request gets exactly one relevant question; clear requests plan at once; answers update only the changed field; Oregon is never planned; bad state is made safe', mode: 'MOCKED' });
+  const intake = require('../src/routes/intake');
+  const { parseTravelRequest } = require('../src/advisor/intentParser');
+  const now = new Date('2026-12-06T12:00:00Z');
+  const parse = async (text) => parseTravelRequest(text, { today: now, allowAi: false });
+  const { cleanRequest } = require('../src/routes/requestCleanup');
+  const { unknownPlace } = require('../src/routes/advisor');
+  const start = async (raw) => { const c = cleanRequest(raw, now); const text = c.text; const pf = (await parse(text)).profile; const st = intake.startState(pf, text, { now, pastDate: c.pastDate, unknownPlace: unknownPlace(pf, text), note: c.notes[0] || '' }); const step = intake.nextStep(st, now); st.field = step.kind === 'ask' ? step.field : ''; return { state: st, step }; };
+  const say = async (state, answer) => intake.turn(state, { answer }, { now, parse });
+  const got = {};
+  // 1. Past-date Colorado: asks once, yes keeps Colorado and fixes the year
+  let r = await start('Plan two people for Colorado in February 2026.');
+  got.s1ask = r.step.text;
+  r = await say(r.state, 'yes');
+  got.s1 = [r.step.kind, r.state.dest, r.state.month, r.state.year];
+  // 2. Somewhere warm: asks only when
+  r = await start('I want to go somewhere warm.');
+  got.s2 = [r.step.field, r.state.weather];
+  r = await say(r.state, 'February');
+  got.s2done = r.step.kind;
+  // 3. Cheap vacation: where, then when, then plan on flexible
+  r = await start('Plan a cheap vacation.');
+  got.s3 = [r.step.field, r.state.cheap];
+  r = await say(r.state, 'suggest ideas');
+  got.s3b = r.step.field;
+  r = await say(r.state, 'flexible');
+  got.s3c = [r.step.kind, /affordable/.test(intake.composeRequest(r.state, now))];
+  // 4. Surprise me
+  r = await start('Surprise me with somewhere beautiful.');
+  got.s4 = [r.step.field, r.state.discovery];
+  // 5. Full detail: no question, the words are kept
+  r = await start('Two adults, Minneapolis to Colorado, February 2027, seven days, flying, $2,500');
+  got.s5 = [r.step.kind, /2,500|2500/.test(intake.composeRequest(r.state, now)), /Colorado/.test(intake.composeRequest(r.state, now))];
+  // change of mind updates only that field
+  r = await start('Two of us want to go to Colorado in February 2027.');
+  const changed = await intake.turn(r.state, { edit: 'when' }, { now, parse });
+  const march = await say(changed.state, 'actually March');
+  got.march = [march.state.month, march.state.dest];
+  const florida = await say(r.state, 'forget Colorado, Florida');
+  got.florida = florida.state.dest;
+  // Oregon: never planned; closest keeps the wish, note stops
+  r = await start('i want to go to oregon in march 2027');
+  got.oregon = [r.step.field, r.state.unknown];
+  const close = await intake.turn(r.state, { answer: 'closest' }, { now, parse });
+  got.close = [close.step.kind, close.state.unknownDone];
+  const note = await intake.turn(r.state, { answer: 'note' }, { now, parse });
+  got.note = note.step.kind;
+  // tampered state is made safe
+  const bad = intake.sanitize({ dest: ['<script>', 'colorado'], adults: 9999, month: 'Nope', year: 'x', asked: 'zzz', field: 'evil' });
+  got.bad = [bad.dest, bad.adults, bad.month, Array.isArray(bad.asked)];
+  recordActual(t, got);
+  assert.match(got.s1ask, /February 2026 has already passed/);
+  assert.deepEqual([got.s1[0], got.s1[1], got.s1[2], got.s1[3]], ['plan', ['colorado'], 'February', 2027]);
+  assert.deepEqual(got.s2, ['when', 'warm']);
+  assert.equal(got.s2done, 'plan');
+  assert.deepEqual(got.s3, ['where', true]);
+  assert.equal(got.s3b, 'when');
+  assert.deepEqual(got.s3c, ['plan', true]);
+  assert.deepEqual(got.s4, ['when', true]);
+  assert.deepEqual(got.s5, ['plan', true, true]);
+  assert.equal(got.march[0], 'March');
+  assert.deepEqual(got.march[1], ['colorado']);
+  assert.ok(!got.florida.includes('colorado'));
+  assert.equal(got.oregon[0], 'unknown');
+  assert.equal(got.close[0], 'plan');
+  assert.equal(got.note, 'noted');
+  assert.ok(!JSON.stringify(got.bad[0]).includes('<'));
+  assert.ok(got.bad[1] <= 12);
+  assert.ok(got.bad[3]);
 });

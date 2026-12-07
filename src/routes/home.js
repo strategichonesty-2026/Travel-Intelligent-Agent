@@ -14,10 +14,12 @@ const express = require('express');
 const views = require('../views/advisorViews');
 const accounts = require('../advisor/accounts');
 const profileService = require('../services/profileService');
-const { identify, landingHero, usageLine, planTrip, providerFetch, betaAccess } = require('./advisor');
+const { identify, landingHero, usageLine, planTrip, providerFetch, betaAccess, unknownPlace } = require('./advisor');
 const { requireSameOrigin } = require('../middleware/adminAuth');
 const engine = require('../intelligence/engine');
 const { cleanRequest } = require('./requestCleanup');
+const intake = require('./intake');
+const { parseTravelRequest } = require('../advisor/intentParser');
 const { CATEGORIES } = require('../intelligence/categories');
 const { MODE } = require('../intelligence/routing');
 const { researchCategory } = require('../intelligence/categoryResearch');
@@ -113,16 +115,18 @@ async function planFromHome(req, res, next, rawText, { assumption = null, skipIn
   try {
     const cleaned = cleanRequest(rawText, today(req));
     const text = cleaned.text;
-    if (cleaned.pastDate && !req.isAcceptanceRun) {
-      const d = cleaned.pastDate;
-      return res.status(200).send(views.landingPage(homeData(req, { draft: text, questions: [{ field: 'dates', question: `${d.month} ${d.year} has already passed. Did you mean ${d.month} ${d.fixedYear}?` }], guide: { reason: 'pastdate', place: null, original: text, past: d } })));
-    }
-    if (text.length < 10) {
-      return res.status(400).send(views.landingPage(homeData(req, { draft: text, error: 'Please describe your trip in a sentence or two.' })));
-    }
     // Private beta: only invited testers (and the owner) can start new trip research.
     const access = betaAccess(req);
     if (!access.ok) return res.status(access.status).send(views.landingPage(homeData(req, { draft: text, error: access.message, ...gateFor(req) })));
+    if (text.length < 10) return res.status(400).send(views.landingPage(homeData(req, { draft: text, error: 'Please describe your trip in a sentence or two.' })));
+    // Understand first, ask second: if the essentials (a place or kind of trip, and a month) are not clear,
+    // start the friendly one-question-at-a-time conversation instead of guessing.
+    if (!skipIntake && !req.isAcceptanceRun && text.length >= 10) {
+      const parsedFirst = await parseTravelRequest(text, { today: today(req), allowAi: false });
+      const state = intake.startState(parsedFirst.profile, text, { now: today(req), pastDate: cleaned.pastDate, unknownPlace: unknownPlace(parsedFirst.profile, text), note: cleaned.notes[0] || '' });
+      const first = intake.nextStep(state, today(req));
+      if (first.kind === 'ask') return res.status(200).send(views.landingPage(homeData(req, intakeView(state, first, text))));
+    }
     const understanding = engine.understand(text, { today: today(req), homeProfile: profileService.getProfile() });
     const { routing } = understanding;
     if (routing.mode === MODE.CLARIFY) {
@@ -156,6 +160,36 @@ async function planFromHome(req, res, next, rawText, { assumption = null, skipIn
     return next(err);
   }
 }
+
+const parseForIntake = (t, now) => parseTravelRequest(t, { today: now, allowAi: false });
+
+/** What the homepage needs to show the conversation step. */
+function intakeView(state, step, draft = '') {
+  state.field = step.kind === 'ask' ? step.field : '';
+  const profile = { dates: { label: state.month ? `${state.month} ${state.year}` : '' }, travelers: { adults: state.adults }, budget: { amount: state.budget }, origin: null };
+  const reason = step.field === 'unknown' ? 'place' : step.field === 'where' ? 'unclear' : 'dates';
+  return { draft, questions: [], intake: { stateJson: JSON.stringify(state), state, step, summary: intake.summary(state) }, guide: { reason, place: state.unknown || null, original: state.original, profile } };
+}
+
+// One customer turn in the conversation: a tapped answer, typed words, or "change this".
+router.post('/plan/step', identify, requireSameOrigin, async (req, res, next) => {
+  try {
+    const access = betaAccess(req);
+    if (!access.ok) return res.status(access.status).send(views.landingPage(homeData(req, { draft: '', error: access.message, ...gateFor(req) })));
+    let raw = null;
+    try { raw = JSON.parse(String(req.body?.state || '')); } catch { raw = null; }
+    const now = today(req);
+    const typed = String(req.body?.answer_text || '').trim();
+    const { state, step } = await intake.turn(raw, { answer: typed || String(req.body?.answer || ''), edit: String(req.body?.edit || '') }, { now, parse: parseForIntake, unknownFrom: (t) => unknownPlace({ preferences: {} }, `go to ${t}`) });
+    if (step.kind !== 'plan') return res.status(200).send(views.landingPage(homeData(req, intakeView(state, step, state.original))));
+    const flexNote = !state.month ? 'You said your dates are flexible, so I used next month as an example. Tell me a month and I will update it.' : '';
+    const closest = state.unknown && state.unknownDone ? `You first asked for ${state.unknown}. I cannot plan ${state.unknown} yet, so these are the closest matches to what you told me. Your original words: "${state.original}".` : '';
+    const note = [closest, flexNote].filter(Boolean).join(' ') || null;
+    return planFromHome(req, res, next, intake.composeRequest(state, now), { assumption: note, skipIntake: true });
+  } catch (err) {
+    return next(err);
+  }
+});
 
 router.post('/plan', identify, requireSameOrigin, (req, res, next) => planFromHome(req, res, next, String(req.body?.request || '').trim()));
 

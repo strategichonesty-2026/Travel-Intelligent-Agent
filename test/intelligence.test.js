@@ -132,10 +132,16 @@ test('[REQ-13] existing category addresses keep working, including old deal-desk
 
 test('[REQ-13] single-category request is carried to the tab with everything understood and a way back', async (t) => {
   const b = browser();
-  const posted = await b.req('POST', '/plan', { form: { request: REQUESTS['TIA-001'] } });
+  let posted = await b.req('POST', '/plan', { form: { request: REQUESTS['TIA-001'] } });
+  // Missing essentials: friendly one-at-a-time questions first (at most two), then the plan.
+  for (let i = 0; i < 3 && posted.res.status === 200; i++) {
+    const state = ((posted.text.match(/name="state" value="([^"]*)"/) || [])[1] || '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+    assert.ok(state, 'a question step carries its state');
+    posted = await b.req('POST', '/plan/step', { form: { state, answer_text: /When are you thinking/.test(posted.text) ? 'March' : 'suggest ideas' } });
+  }
   assert.equal(posted.res.status, 303);
   const loc = posted.res.headers.get('location');
-  assert.match(loc, /^\/\?tab=getaways&q=/);
+  assert.match(loc, /^\/\?tab=getaways&q=/, String(loc));
   const page = await b.req('GET', loc);
   recordActual(t, { redirect: loc.slice(0, 40) });
   assert.match(page.text, /Your request/);
@@ -148,7 +154,8 @@ test('[REQ-13] single-category request is carried to the tab with everything und
 test('[REQ-13] unclear request gets exactly one question and no results', async () => {
   const { res, text } = await browser().req('POST', '/plan', { form: { request: REQUESTS['TIA-012'] } });
   assert.equal(res.status, 200);
-  assert.equal((text.match(/<li>What kind of trip/g) || []).length, 1);
+  assert.match(text, /Do you have a place or kind of trip in mind/, 'one friendly question, one at a time');
+  assert.equal((text.match(/class="lgs-agent-say"/g) || []).length, 1);
   assert.doesNotMatch(text, /trip-card/);
 });
 
