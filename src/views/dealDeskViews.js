@@ -513,17 +513,30 @@ function fitLevel(score) {
   return { text: 'Off season', cls: 'bad' };
 }
 
-function destinationCard(d, prefTags, categoryId) {
-  const fit = fitLevel(d.seasonalFitScore);
+/**
+ * Winter in the Colorado mountains is snow season, not an "off" or "shoulder" season. The frozen
+ * season model scores warm places for a Minnesota winter, so for Colorado from December to March
+ * the page shows plain winter wording instead of that score (owner report 2026-12-07).
+ */
+function winterMountainFit(categoryId, startDate) {
+  const m = Number(String(startDate || '').slice(5, 7));
+  return categoryId === 'colorado' && [12, 1, 2, 3].includes(m);
+}
+
+const SNOW_SEASON = { text: 'Ski and snow season', cls: 'info' };
+
+function destinationCard(d, prefTags, categoryId, startDate = '') {
+  const snow = winterMountainFit(categoryId, startDate);
+  const fit = snow ? SNOW_SEASON : fitLevel(d.seasonalFitScore);
   const matched = d.tags.filter((t) => prefTags.includes(t));
   return `<article class="ui-card dest-card">
     ${shell.mediaFigure(photos.destinationPhoto(d.id, categoryId), { theme: photos.themeFor(categoryId), iconName: photos.iconFor(categoryId), fallbackText: d.name })}
     <div class="ui-card-body">
-      <div class="ui-card-top"><h3 class="ui-card-title">${esc(d.name)}</h3><span class="ui-lbl ocean score" title="Seasonal fit score (0 to 100) for your dates">${d.seasonalFitScore}</span></div>
+      <div class="ui-card-top"><h3 class="ui-card-title">${esc(d.name)}</h3>${snow ? '' : `<span class="ui-lbl ocean score" title="Seasonal fit score (0 to 100) for your dates">${d.seasonalFitScore}</span>`}</div>
       <p class="ui-card-sub">${icon('pin')} ${esc(d.region)}</p>
-      <div class="ui-meter" aria-label="Seasonal fit ${d.seasonalFitScore} of 100"><span style="width:${Math.max(0, Math.min(100, Number(d.seasonalFitScore) || 0))}%"></span></div>
+      ${snow ? '' : `<div class="ui-meter" aria-label="Seasonal fit ${d.seasonalFitScore} of 100"><span style="width:${Math.max(0, Math.min(100, Number(d.seasonalFitScore) || 0))}%"></span></div>`}
       <div class="ui-badges">${lbl(fit.text, fit.cls, 'Seasonal priority for your dates')}${prefTags.length ? (matched.length ? lbl(`Matches ${matched.length} of your preferences`, 'ok', matched.join(', ')) : lbl('No preference match', 'neutral', 'None of the preferences chosen on Discover match this place')) : ''}</div>
-      <p>${esc(d.seasonalFitScore >= 70 ? 'A good season for your dates.' : d.seasonalFitScore >= 40 ? 'A fair season for your dates.' : 'Not a strong season for your dates: check the weather and what is open.')}</p>
+      <p>${esc(snow ? 'Winter in the mountains: skiing, snowshoeing, hot springs and snowy scenery. Some high roads close in winter (Trail Ridge Road is closed to through travel), so check what is open. Ask the Advisor for a mountain trip to see real towns.' : d.seasonalFitScore >= 70 ? 'A good season for your dates.' : d.seasonalFitScore >= 40 ? 'A fair season for your dates.' : 'Not a strong season for your dates: check the weather and what is open.')}</p>
       <div class="ui-chips ui-tags">${d.tags.map((t) => `<span class="ui-lbl ${matched.includes(t) ? 'ok' : 'neutral'}">${esc(t)}</span>`).join('')}</div>
       ${d.hurricaneRiskNote ? `<p class="ui-notice warn">${icon('alert')}<span>${esc(d.hurricaneRiskNote)}</span></p>` : ''}
       <details class="ui-more"><summary>About this idea</summary><div class="ui-more-body"><p class="disclaimer">Curated candidate, not independently researched like the campground list &mdash; no live flights/hotels adapter configured, so this is discovery-only, not bookable.</p>${d.airportCode ? `<p>Nearest major airport: <b>${esc(d.airportCode)}</b></p>` : ''}</div></details>
@@ -596,9 +609,9 @@ function destinationPage({ tabId, label, items, startDate, selectedPrefs, adviso
   const best = sorted[0];
   const sections = [
     shell.section({
-      id: 'ideas', iconName: 'compass', title: `Places in ${label}`, summary: sorted.length ? `${sorted.length} idea${sorted.length === 1 ? '' : 's'} · best season fit: ${esc(best.name)} (${esc(fitLevel(best.seasonalFitScore).text.toLowerCase())})` : 'No catalog entries yet', pill: String(sorted.length), pillCls: sorted.length ? 'ok' : '',
+      id: 'ideas', iconName: 'compass', title: `Places in ${label}`, summary: sorted.length ? `${sorted.length} idea${sorted.length === 1 ? '' : 's'} · best season fit: ${esc(best.name)} (${esc((winterMountainFit(tabId, startDate) ? SNOW_SEASON : fitLevel(best.seasonalFitScore)).text.toLowerCase())})` : 'No catalog entries yet', pill: String(sorted.length), pillCls: sorted.length ? 'ok' : '',
       body: `<p class="ui-note">Best season fit first. Destination photos show the area, not a specific hotel or resort.</p>
-      ${sorted.length ? `<div class="ui-grid">${sorted.map((d) => destinationCard(d, prefTags, tabId)).join('')}</div>` : emptyState('No catalog entries for this category yet.', '', 'compass')}`,
+      ${sorted.length ? `<div class="ui-grid">${sorted.map((d) => destinationCard(d, prefTags, tabId, startDate)).join('')}</div>` : emptyState('No catalog entries for this category yet.', '', 'compass')}`,
     }),
   ];
   const researched = advisorOptionsSection(advisorOptions, researchedAt);

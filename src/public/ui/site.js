@@ -283,4 +283,18 @@
   document.querySelectorAll('form[data-confirm]').forEach(function (f) {
     f.addEventListener('submit', function (e) { if (!window.confirm(f.getAttribute('data-confirm'))) e.preventDefault(); });
   });
+
+  /* Budget table (Advisor report and Colorado page): tap a Missing / Estimate label to open its help
+     line (works on phones). Bound once here for every page; advisor.js no longer binds it. */
+  document.querySelectorAll('button.bt-info[aria-controls]').forEach(function (btn) {
+    if (btn.getAttribute('data-bt-bound')) return;
+    btn.setAttribute('data-bt-bound', '1');
+    btn.addEventListener('click', function () {
+      var row = document.getElementById(btn.getAttribute('aria-controls'));
+      if (!row) return;
+      var open = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+      row.hidden = open;
+    });
+  });
 })();
