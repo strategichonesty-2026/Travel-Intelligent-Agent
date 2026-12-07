@@ -67,19 +67,138 @@ function budgetTable(o) {
   return { currency: c.currency || 'USD', rows, total: { label: 'Total', state: totalState, amount: total, atLeast: totalState === 'missing' } };
 }
 
-function budgetTableHtml(o, esc) {
+/* ---------- help and live-price links for Estimate and Missing rows (2026-12-07) ---------- */
+
+const safeHttps = (u) => (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : null);
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const monthDayYear = (iso) => shortDate(iso).replace(',', '');
+
+/** Google Flights search for this trip: the customer's airport, the option's airport and dates. */
+function flightsSearchUrl(o, report) {
+  const c = catalog.OPTIONS.find((x) => x.id === o.id);
+  const to = c?.arrivalAirport || c?.flightRoute || null;
+  if (!to) return null;
+  const from = report?.profile?.origin?.airport || null;
+  const when = o.dates?.start && o.dates?.end ? ` on ${monthDayYear(o.dates.start)} returning ${monthDayYear(o.dates.end)}` : '';
+  return `https://www.google.com/travel/flights?q=${encodeURIComponent(`Flights${from ? ` from ${from}` : ''} to ${to}${when}`)}`;
+}
+
+/**
+ * Where the customer can see the live hotel (or cruise) price: the official site the report
+ * already links to, else the hotel search link the app already uses, else Google Hotels for the city.
+ */
+function stayPriceLink(o) {
+  const c = catalog.OPTIONS.find((x) => x.id === o.id);
+  const links = (o.bookingLinks || []).filter((b) => safeHttps(b.url));
+  const official = links.find((b) => b.official);
+  if (official) return { url: official.url, site: o.type === 'cruise' ? 'the cruise line\'s official site' : 'the hotel\'s official site' };
+  const search = links.find((b) => /google\.com\/travel\/hotels/.test(b.url)) || links[0];
+  if (search) return { url: search.url, site: hostOf(search.url) === 'google.com' ? 'Google Hotels' : hostOf(search.url) };
+  const city = c?.hotelSearch?.city;
+  return city ? { url: `https://www.google.com/travel/hotels/${encodeURIComponent(city)}`, site: 'Google Hotels' } : null;
+}
+
+/** Official pages for small costs with no price (e.g. the Visitax), from the app's own data. */
+function extrasPriceLinks(o, lines) {
+  const c = catalog.OPTIONS.find((x) => x.id === o.id);
+  return lines.filter((l) => !l.included && !Number.isFinite(l.total)).map((l) => {
+    const fee = (c?.feeObservations || []).find((f) => f.key === l.key);
+    const url = safeHttps(fee?.sourceUrl);
+    return { label: l.label, url, site: url ? hostOf(url) : null };
+  });
+}
+
+/** Short plain-English help, and at most one live-price link, for one row of the budget table. */
+function rowHelp(o, row, report) {
+  const stay = o.type === 'cruise' ? 'cruise fare' : 'hotel';
+  if (row.state === 'verified') return null;
+  if (row.id === 'flights') {
+    const url = flightsSearchUrl(o, report);
+    const link = url ? { url, text: 'Check flights on Google Flights', site: 'Google Flights' } : null;
+    if (row.note) return { text: 'This plan does not include flights. If you need to fly, check the price for your dates.', link };
+    if (row.state === 'missing') return { text: 'We don\'t have a flight price yet. Check the live price for your dates, then add it to the total.', link };
+    return { text: 'This is our estimate from fares we saw for other dates, not a live price. Check today\'s price for your dates before you book.', link };
+  }
+  if (row.id === 'hotel') {
+    const l = stayPriceLink(o);
+    const link = l ? { url: l.url, text: `Check ${stay} prices`, site: l.site } : null;
+    if (row.state === 'missing') return { text: `We don't have a verified ${stay} price. Check the live price here, then add it to the total.`, link };
+    return { text: `This is a published ${stay} price for other dates, not a live price for your dates. Check the live price before you book.`, link };
+  }
+  if (row.id === 'extras') {
+    const WORDS = { meals: 'meals', transfer_airport_hotel: 'airport rides', transfer_hotel_airport: 'airport rides', tips: 'tips', spending: 'spending money' };
+    const parts = [...new Set((row.lines || []).map((l) => WORDS[l.key]).filter(Boolean))];
+    const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] || 'small costs';
+    if (row.state === 'missing') {
+      const gaps = extrasPriceLinks(o, row.lines || []);
+      const first = gaps.find((g) => g.url);
+      return { text: `Our planning figure for ${list}. One small cost has no price yet: ${gaps.map((g) => g.label).join(', ')}.`, link: first ? { url: first.url, text: 'Check this fee', site: first.site } : null };
+    }
+    return { text: `Our planning figure for ${list}. It is not a price you can book, so it may be more or less for you.`, link: null };
+  }
+  return null;
+}
+
+/** "Hotel not included yet" and friends, instead of a bare "Missing" on the total. */
+function totalStatus(t, o) {
+  if (t.total.state !== 'missing') return { label: STATE_LABEL[t.total.state], text: t.total.state === 'estimate' ? 'Some of these prices are our estimates, not live prices. Check them before you book.' : 'All prices are live prices for your dates.' };
+  const stay = o.type === 'cruise' ? 'Cruise fare' : 'Hotel';
+  const miss = t.rows.filter((r) => r.state === 'missing' && r.amount == null).map((r) => r.id);
+  const label = miss.includes('flights') && miss.includes('hotel') ? `Flights and ${stay.toLowerCase()} not included yet`
+    : miss.includes('hotel') ? `${stay} not included yet`
+      : miss.includes('flights') ? 'Flights not included yet'
+        : 'Not complete yet';
+  const what = miss.includes('hotel') ? `the ${stay.toLowerCase()}` : miss.includes('flights') ? 'the flights' : 'one or more small costs';
+  return { label, text: `This total adds up only the costs we know. It does not include ${what} yet, so your real total will be higher. Use the price links above, then add what you find.` };
+}
+
+function budgetTableHtml(o, esc, report = null) {
   const t = budgetTable(o);
   if (!t) return '';
+  const id = String(o.id).replace(/[^a-zA-Z0-9_-]/g, '');
+  // Each row keeps its lines so the help can name the small cost that has no price yet.
+  const lines = o.cost.lines.filter((l) => !l.optional);
+  for (const r of t.rows) r.lines = lines.filter(r.id === 'flights' ? isFlight : r.id === 'hotel' ? isStay : (l) => !isFlight(l) && !isStay(l));
+  const linkHtml = (l, cls = '') => (l && safeHttps(l.url) ? `<a class="bt-link${cls}" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.text)} ↗</a>` : '');
   const cell = (r) => (r.amount == null ? '<span class="muted">Not priced yet</span>' : `${r.partial || r.atLeast ? 'at least ' : r.state === 'estimate' ? 'about ' : ''}${esc(money(r.amount, t.currency))}`);
-  const tag = (s) => `<span class="bt-tag bt-${esc(s)}">${esc(STATE_LABEL[s])}</span>`;
+  // The tag is a button that opens a help line under the row: tap on a phone, click on a computer.
+  // Without JavaScript the help lines are simply shown (see .no-js in advisor.css).
+  const tag = (s, label, helpId) => (helpId
+    ? `<button type="button" class="bt-tag bt-${esc(s)} bt-info" aria-expanded="false" aria-controls="${esc(helpId)}" title="What does this mean?">${esc(label)} <span class="bt-i" aria-hidden="true">?</span></button>`
+    : `<span class="bt-tag bt-${esc(s)}">${esc(label)}</span>`);
+  const helpRow = (helpId, text, link, extra = '') => `<tr class="bt-help-row" id="${esc(helpId)}" hidden><td colspan="3"><p class="small">${esc(text)}${link ? ` ${linkHtml(link)}` : ''}</p>${extra}</td></tr>`;
+  const rowsHtml = t.rows.map((r) => {
+    const help = rowHelp(o, r, report);
+    const helpId = help ? `bth-${id}-${r.id}` : null;
+    // A missing price shows its live-price link right away, without a tap.
+    const quick = help?.link && r.state === 'missing' && r.amount == null ? `<br>${linkHtml(help.link, ' bt-quick')}` : '';
+    return `<tr data-row="${esc(r.id)}" data-state="${esc(r.state)}"><th scope="row">${esc(r.label)}</th><td class="num">${cell(r)}${quick}</td><td>${tag(r.state, STATE_LABEL[r.state], helpId)}</td></tr>${help ? helpRow(helpId, help.text, help.link) : ''}`;
+  }).join('');
+  const ts = totalStatus(t, o);
+  const totalHelpId = t.total.state === 'verified' ? null : `bth-${id}-total`;
+  const hotelMissing = t.rows.some((r) => r.id === 'hotel' && r.state === 'missing' && r.amount == null);
+  const others = t.rows.filter((r) => r.id !== 'hotel' && r.state === 'missing' && r.amount == null && !r.note);
+  // Optional: the customer types the hotel price they found and sees a new total. On their screen
+  // only: nothing is saved and the report's own figures do not change.
+  const stay = o.type === 'cruise' ? 'cruise fare' : 'hotel';
+  const hasContingency = lines.some(isContingency);
+  const budget = budgetOf(report);
+  const calc = hotelMissing && !others.length && Number.isFinite(t.total.amount) ? `<div class="bt-calc" data-bt-calc data-base="${esc(String(Math.round(t.total.amount)))}" data-rate="${esc(String(hasContingency ? CONTINGENCY_RATE : 0))}" data-currency="${esc(t.currency)}"${budget != null ? ` data-budget="${esc(String(budget))}"` : ''}>
+    <label class="small" for="btc-${esc(id)}">Found a ${esc(stay)} price? Type the total for all nights:</label>
+    <span class="bt-calc-row"><span aria-hidden="true">$</span><input id="btc-${esc(id)}" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 1200"></span>
+    <p class="small bt-calc-out" aria-live="polite"></p>
+    <p class="small muted">Only on your screen. Nothing is saved.</p></div>` : '';
+  const totalTag = tag(t.total.state, ts.label, totalHelpId);
+  const totalHelp = totalHelpId ? helpRow(totalHelpId, ts.text, null) : '';
   const dates = o.dates?.start && o.dates?.end ? `${shortDate(o.dates.start)} to ${shortDate(o.dates.end)}` : null;
   const example = dates && o.dates?.note && /Example dates/.test(o.dates.note);
   return `<div class="budget-table" data-budget-table="${esc(o.id)}"><table class="simple bt" aria-label="Budget for ${esc(o.shortName)}"><thead><tr><th scope="col">Cost</th><th scope="col" class="num">Amount</th><th scope="col">Price</th></tr></thead><tbody>
-  ${t.rows.map((r) => `<tr data-row="${esc(r.id)}" data-state="${esc(r.state)}"><th scope="row">${esc(r.label)}</th><td class="num">${cell(r)}</td><td>${tag(r.state)}</td></tr>`).join('')}
-  <tr class="bt-total" data-row="total" data-state="${esc(t.total.state)}"><th scope="row">Total for everyone</th><td class="num"><strong>${cell(t.total)}</strong></td><td>${tag(t.total.state)}</td></tr>
+  ${rowsHtml}
+  <tr class="bt-total" data-row="total" data-state="${esc(t.total.state)}"><th scope="row">Total for everyone</th><td class="num"><strong>${cell(t.total)}</strong></td><td>${totalTag}</td></tr>${totalHelp}
   </tbody></table>
+  ${calc}
   ${example ? `<p class="small muted bt-dates">Example dates: ${esc(dates)}.</p>` : ''}
-  <details class="simple-more"><summary>What do Verified, Estimate and Missing mean?</summary><p class="small">Verified: a live price for your dates. Estimate: our planning figure, or a published price for other dates. Missing: no price found yet.${example ? ' These are example dates, not dates you chose. Prices change by date.' : ''}</p></details></div>`;
+  <details class="simple-more"><summary>What do Verified, Estimate and Missing mean?</summary><p class="small">Verified: a live price for your dates. Estimate: our planning figure, or a published price for other dates. Missing: no price found yet. Tap a label in the table to see why, and where to check the live price for free.${example ? ' These are example dates, not dates you chose. Prices change by date.' : ''}</p></details></div>`;
 }
 
 function shortDate(iso) {
@@ -249,6 +368,6 @@ function dreamMatch(o, dreams = []) {
 }
 
 module.exports = {
-  budgetTable, budgetTableHtml, plainBudgetLine, hotelLimit, hotelLimitText, mainPriceUnconfirmed,
+  budgetTable, budgetTableHtml, rowHelp, totalStatus, flightsSearchUrl, stayPriceLink, plainBudgetLine, hotelLimit, hotelLimitText, mainPriceUnconfirmed,
   cardPhoto, diverseReport, isOpenWarmBeach, otherBeachPlaces, otherBeachPlacesHtml, dreamMatch, STATE_LABEL,
 };

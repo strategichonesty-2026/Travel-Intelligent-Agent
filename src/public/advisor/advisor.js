@@ -147,4 +147,36 @@
         .catch(function () { log.removeChild(wait); add('bot', 'Could not reach the advisor. Please try again.'); });
     });
   }
+
+  /* Budget table: tap a Missing / Estimate label to open its help line (works on phones). */
+  document.querySelectorAll('button.bt-info[aria-controls]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var row = document.getElementById(btn.getAttribute('aria-controls'));
+      if (!row) return;
+      var open = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+      row.hidden = open;
+    });
+  });
+
+  /* Budget table: "Found a hotel price?" adds it to the total on this screen only. Nothing is sent. */
+  document.querySelectorAll('[data-bt-calc]').forEach(function (box) {
+    var input = box.querySelector('input');
+    var out = box.querySelector('.bt-calc-out');
+    if (!input || !out) return;
+    var base = Number(box.getAttribute('data-base'));
+    var rate = Number(box.getAttribute('data-rate')) || 0;
+    var budgetAttr = box.getAttribute('data-budget');
+    var budget = budgetAttr == null ? null : Number(budgetAttr);
+    var fmt;
+    try { fmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: box.getAttribute('data-currency') || 'USD', maximumFractionDigits: 0 }); } catch (err) { void err; fmt = { format: function (n) { return '$' + Math.round(n); } }; }
+    input.addEventListener('input', function () {
+      var h = Number(input.value);
+      if (!input.value || !isFinite(h) || h <= 0) { out.textContent = ''; return; }
+      var total = Math.round(base + h * (1 + rate));
+      var msg = 'New total for everyone: about ' + fmt.format(total) + (rate ? ' (includes our ' + Math.round(rate * 100) + '% cushion for price changes).' : '.');
+      if (budget != null && isFinite(budget)) msg += total <= budget ? ' That is ' + fmt.format(budget - total) + ' under your ' + fmt.format(budget) + ' budget.' : ' That is ' + fmt.format(total - budget) + ' over your ' + fmt.format(budget) + ' budget.';
+      out.textContent = msg;
+    });
+  });
 })();
