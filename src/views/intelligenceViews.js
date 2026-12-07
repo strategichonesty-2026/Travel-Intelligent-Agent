@@ -66,7 +66,10 @@ function understoodFacts(profile, { categoryId = null, categoryLabel = null } = 
   // A place that only repeats the page the customer is on (e.g. "colorado" on the Colorado page) is
   // left out; any other named place is shown with capitals (owner report 2026-12-07).
   const same = (d) => [categoryId, categoryLabel].filter(Boolean).some((c) => String(c).toLowerCase().replace(/[^a-z]/g, '') === String(d).toLowerCase().replace(/[^a-z]/g, ''));
-  const dests = (profile.preferences?.destinations || []).filter((d) => !same(d))
+  // A state that the named region already says (e.g. "minnesota" with "North Shore of Lake
+  // Superior, Minnesota") is not repeated as "Places named" (owner report 2026-12-07).
+  const inRegion = (d) => regions.some((r) => String(r).toLowerCase().includes(String(d).toLowerCase().replace(/_/g, ' ')));
+  const dests = (profile.preferences?.destinations || []).filter((d) => !same(d) && !inRegion(d))
     .map((d) => d.replace(/_/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase()));
   if (dests.length) f.push(['Places named', dests.join(', ')]);
   return f;
@@ -126,9 +129,12 @@ function uniqueDays(itinerary) {
   });
 }
 
-function requestPanel(run, { saveAction = null, style = '' } = {}) {
+function requestPanel(run, { saveAction = null, style = '', today = null } = {}) {
   const u = run.understanding;
-  const result = run.results[0];
+  const camping = require('./campingTrip');
+  const regionCamping = camping.isRegionCamping(run);
+  // Camping on a named region: same groups, cards in booking order, plan boxes below (view only).
+  const result = regionCamping ? camping.adjustResult(run) : run.results[0];
   const facts = understoodFacts(u.profile, { categoryId: result?.categoryId, categoryLabel: result?.label });
   const mountain = require('./mountainTrip');
   const winter = mountain.isWinterMountain(run);
@@ -153,6 +159,7 @@ function requestPanel(run, { saveAction = null, style = '' } = {}) {
     <p>${esc(result.summary)}</p>
     ${result.groups ? groupedItems(result) : `<div class="grid">${result.items.slice(0, 9).map(itemCard).join('')}</div>
     ${result.items.length > 9 ? `<p class="sub">${result.items.length - 9} more are listed in the tab below.</p>` : ''}`}
+    ${regionCamping ? camping.campingPlanHtml(run, result, esc, { today }) : ''}
     ${(result.costs || []).length && !result.items.some((i) => (i.costLines || []).length) ? '' : ''}
     ${itinerary.length ? `<h3 class="req-h3">Suggested day-by-day outline</h3><ol class="req-itin">${itinerary.map((d) => `<li><b>Day ${esc(d.day)}: ${esc(d.title)}</b> ${esc(d.detail)}</li>`).join('')}</ol><p class="disclaimer">${esc(itinerary[0].label)}</p>` : ''}
     ${(result.otherPlaces || []).length ? `<h3 class="req-h3">Other places in ${esc(result.label)}</h3><div class="grid">${result.otherPlaces.slice(0, 4).map(itemCard).join('')}</div>` : ''}
@@ -241,6 +248,7 @@ const PANEL_CSS = `
     .bt-link { white-space: normal; }
     .co-q-btn { flex: 1 1 100%; text-align: center; }
   }
+${require('./campingTrip').CSS}
   @media (max-width: 600px) { main { padding: 0 16px !important; } .masthead { padding: 24px 16px 0 !important; } .grid { grid-template-columns: 1fr !important; } }
 `;
 
