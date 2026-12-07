@@ -194,10 +194,11 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
     : `<span class="lgs-signup-names"><label for="beta-signup-first" class="sr-only">First name</label><input id="beta-signup-first" name="firstName" required maxlength="40" autocomplete="given-name" placeholder="First name">
         <label for="beta-signup-last" class="sr-only">Last name</label><input id="beta-signup-last" name="lastName" maxlength="40" autocomplete="family-name" placeholder="Last name"></span>
         <input id="beta-signup-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="Your email address">
+        <input id="beta-signup-pass" name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" placeholder="Choose a password (10+ characters)" aria-label="Choose a password">
         <span class="lgs-hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></span>`}
         <button type="submit" class="lgs-start">Sign me up ${shell.icon('arrowRight')}</button>
       </form>
-      <p class="lgs-hero-note">No password and no email to check: you start right away. <a href="/beta/register">See what it does first</a> · <a href="/privacy#beta-signup">How we use your email</a>. Already a tester? Open your personal link.</p>
+      <p class="lgs-hero-note">Choose a password so you can sign in again. No email to check: you start right away. <a href="/beta/register">See what it does first</a> · <a href="/privacy#beta-signup">How we use your email</a>. Already a tester? <a href="/advisor/signin">Sign in</a> or open your personal link.</p>
       <div class="lgs-gate-msg" data-gate-msg${error ? '' : ' hidden'} role="status"><p><b>Please sign up as a beta tester first</b> to plan a trip. Just your email above, then you are in.</p><a class="ui-btn ui-btn-primary" href="#beta-signup" data-register>Sign me up ${shell.icon('arrowRight')}</a></div>` : `<form class="ask lgs-composer" method="post" action="${esc(action)}">
         <label for="request" class="sr-only">Describe your trip</label>
         <textarea id="request" name="request" rows="3" maxlength="2000" required placeholder="Tell me about the vacation you're imagining. For example: two of us from Minnesota, somewhere warm in January, maybe a cruise or Mexico, around $1,500.">${esc(draft)}</textarea>
