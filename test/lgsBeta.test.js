@@ -500,8 +500,8 @@ test('[REQ-22][TC-REQ22-013] category routing and the frozen engine still work w
   recordCase(t, { input: 'A tester asks Discover for camping (single category) and for cruise vs Mexico (multi); the engine files are hashed', expected: 'Camping routes to the camping engine (redirect to the camping tab with the request); cruise vs Mexico gets one Advisor report with options and price labels; no engine file changed since baseline 4fcee34', mode: 'MOCKED' });
   resetBeta();
   const ola = await newTester('Ola', 'ola@example.test');
-  const camping = await ola.c.req('POST', '/plan', { form: { request: 'Camping in Minnesota next July for two adults, tent site near a lake' } });
-  const multi = await ola.c.req('POST', '/plan', { form: { request: BENCHMARK_REQUEST } });
+  const camping = await ola.c.req('POST', '/plan', { form: { request: 'Camping in Minnesota next July for two adults, tent site near a lake. Leaving from MSP.' } });
+  const multi = await ola.c.req('POST', '/plan', { form: { request: `${BENCHMARK_REQUEST} Leaving from MSP.` } });
   const trip = multi.location ? store.read((d) => d.trips[multi.location.split('?')[0].split('/').pop()]) : null;
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'engineFreeze.json'), 'utf8'));
   const changed = Object.entries(manifest.files).filter(([f, h]) => !fs.existsSync(path.join(__dirname, '..', f)) || crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', f))).digest('hex') !== h).map(([f]) => f);
@@ -1093,10 +1093,10 @@ test('[TC-BETA-TYPOS] a misspelled place and a past month are fixed; a lowercase
   resetBeta();
   await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '10', maxTesters: '50', inviteOnly: 'on', publicSignup: 'on', signupsPerDay: '100' } });
   const tester = await newTester('Tia', 'tia-typo@example.test');
-  const past = await tester.c.req('POST', '/plan', { form: { request: 'Plan a trip for two people to Colorado in February 2026.' } });
+  const past = await tester.c.req('POST', '/plan', { form: { request: 'Plan a trip for two people to Colorado in February 2026 from Chicago.' } });
   const pastState = ((past.text.match(/name="state" value="([^"]*)"/) || [])[1] || '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
   const yes = await tester.c.req('POST', '/plan/step', { form: { state: pastState, answer: 'yes' } });
-  const colorado = await tester.c.req('POST', '/plan', { form: { request: 'i want to go to colarado road trip on feb 2027' } });
+  const colorado = await tester.c.req('POST', '/plan', { form: { request: 'i want to go to colarado road trip on feb 2027 from Chicago' } });
   const oregon = await tester.c.req('POST', '/plan', { form: { request: 'i want to go to oregon road trip in feb 2027' } });
   const got = { fixedText: fixed.text, fixedNotes: fixed.notes.length, pastFixed: fixed.pastDate?.fixedYear, pastAsk: /February 2026 has already passed/.test(past.text) && /Did you mean[\s\S]{0,40}February 2027/.test(past.text) && !/Here are the options that match/.test(past.text), pastStatus: past.status, pastUsed: beta.testerRecord(tester.userId).tripsCreated, yesTo: yes.location, untouched: untouched.text === 'road trip to Colorado in January 2027 and a Mexican cruise' && untouched.notes.length === 0, colorado: colorado.status, coloradoTo: colorado.location, oregon: oregon.status, oregonAsks: /Oregon sounds lovely/.test(oregon.text), used: beta.testerRecord(tester.userId).tripsCreated };
   recordActual(t, got);
@@ -1211,4 +1211,25 @@ test('[TC-BETA-CONVO] one question at a time: five scenarios, change of mind, Or
   assert.ok(!JSON.stringify(got.bad[0]).includes('<'));
   assert.ok(got.bad[1] <= 12);
   assert.ok(got.bad[3]);
+});
+
+test('[TC-BETA-ORIGIN] a tester is asked where they leave from (anywhere in the world); the owner keeps the profile airport', async (t) => {
+  recordCase(t, { input: 'A tester asks for Colorado in March with no departure city, answers Kathmandu; a bad answer; the owner asks the same', expected: 'The tester is asked once, the trip starts from KTM, an unknown answer is asked again kindly, and the owner is not asked', mode: 'MOCKED' });
+  resetBeta();
+  const tester = await newTester('Anu', 'anu-origin@example.test');
+  const dec = (x) => ((x.match(/name="state" value="([^"]*)"/) || [])[1] || '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  const first = await tester.c.req('POST', '/plan', { form: { request: 'Two of us want to go to Colorado in March 2027.' } });
+  const askedFrom = /Where will you be leaving from/.test(first.text);
+  const bad = await tester.c.req('POST', '/plan/step', { form: { state: dec(first.text), answer_text: 'zzzz nowhere' } });
+  const askedAgain = /don't know that airport/i.test(bad.text.replace(/&#39;/g, "'"));
+  const done = await tester.c.req('POST', '/plan/step', { form: { state: dec(bad.text), answer_text: 'Kathmandu' } });
+  const trip = done.location && /colorado|trips/.test(done.location) ? done.location : '';
+  const own = await owner().req('POST', '/plan', { form: { request: 'Two of us want to go to Colorado in March 2027.' } });
+  const got = { askedFrom, askedAgain, doneStatus: done.status, to: done.location, ownerAsked: /Where will you be leaving from/.test(own.text || ''), ownerStatus: own.status };
+  recordActual(t, got);
+  assert.ok(askedFrom);
+  assert.ok(askedAgain);
+  assert.equal(done.status, 303);
+  assert.match(decodeURIComponent(String(trip)), /KTM/);
+  assert.equal(got.ownerAsked, false);
 });

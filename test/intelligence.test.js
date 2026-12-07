@@ -161,7 +161,7 @@ test('[REQ-13] unclear request gets exactly one question and no results', async 
 
 test('[REQ-13] multi-category request becomes one Advisor report; a category search can be saved as a trip', async () => {
   const b = browser();
-  const posted = await b.req('POST', '/plan', { form: { request: REQUESTS['TIA-010'] } });
+  const posted = await b.req('POST', '/plan', { form: { request: `${REQUESTS['TIA-010']} Leaving from MSP.` } });
   assert.equal(posted.res.status, 303);
   assert.match(posted.res.headers.get('location'), /^\/advisor\/trips\//);
   const report = await b.req('GET', posted.res.headers.get('location'));

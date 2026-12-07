@@ -15,7 +15,7 @@ const views = require('../views/advisorViews');
 const accounts = require('../advisor/accounts');
 const profileService = require('../services/profileService');
 const { identify, landingHero, usageLine, planTrip, providerFetch, betaAccess, unknownPlace } = require('./advisor');
-const { requireSameOrigin } = require('../middleware/adminAuth');
+const { requireSameOrigin, isAdmin } = require('../middleware/adminAuth');
 const engine = require('../intelligence/engine');
 const { cleanRequest } = require('./requestCleanup');
 const intake = require('./intake');
@@ -123,7 +123,7 @@ async function planFromHome(req, res, next, rawText, { assumption = null, skipIn
     // start the friendly one-question-at-a-time conversation instead of guessing.
     if (!skipIntake && !req.isAcceptanceRun && text.length >= 10) {
       const parsedFirst = await parseTravelRequest(text, { today: today(req), allowAi: false });
-      const state = intake.startState(parsedFirst.profile, text, { now: today(req), pastDate: cleaned.pastDate, unknownPlace: unknownPlace(parsedFirst.profile, text), note: cleaned.notes[0] || '' });
+      const state = intake.startState(parsedFirst.profile, text, { now: today(req), pastDate: cleaned.pastDate, unknownPlace: unknownPlace(parsedFirst.profile, text), note: cleaned.notes[0] || '', needOrigin: !isAdmin(req) && req.user?.role !== 'admin' });
       const first = intake.nextStep(state, today(req));
       if (first.kind === 'ask') return res.status(200).send(views.landingPage(homeData(req, intakeView(state, first, text))));
     }

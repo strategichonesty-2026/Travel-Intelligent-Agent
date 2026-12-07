@@ -11,6 +11,8 @@
  * It reuses the existing parser for reading words and the existing planner for the final answer.
  */
 
+const { findAirport } = require('./airports');
+
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const LABELS = {
   colorado: 'Colorado', florida: 'Florida', hawaii: 'Hawaii', mexico: 'Mexico', cancun: 'Cancún', riviera_maya: 'Riviera Maya', bahamas: 'the Bahamas', caribbean: 'the Caribbean',
@@ -27,7 +29,7 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const cleanText = (x, n = 80) => String(x || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 function emptyState(original = '') {
-  return { v: 1, original: cleanText(original, 300), dest: [], unknown: '', unknownDone: false, noted: false, discovery: false, weather: '', types: [], activities: [], excl: [], month: null, year: null, flexible: false, adults: 2, adultsSaid: false, children: 0, budget: null, budgetScope: '', mode: '', nights: null, pastAsk: null, asked: [], field: '', nothing: false, note: '', askName: false, cheap: false, keep: false };
+  return { v: 1, original: cleanText(original, 300), dest: [], unknown: '', unknownDone: false, noted: false, discovery: false, weather: '', types: [], activities: [], excl: [], month: null, year: null, flexible: false, adults: 2, adultsSaid: false, children: 0, budget: null, budgetScope: '', mode: '', nights: null, pastAsk: null, asked: [], field: '', nothing: false, note: '', askName: false, cheap: false, keep: false, origin: null, needOrigin: false };
 }
 
 /** Re-checks a state that came back from the page: only known fields, clamped and cleaned. */
@@ -61,6 +63,9 @@ function sanitize(raw) {
   s.askName = Boolean(raw.askName);
   s.cheap = Boolean(raw.cheap);
   s.keep = Boolean(raw.keep);
+  s.needOrigin = Boolean(raw.needOrigin);
+  const o = raw.origin;
+  s.origin = o && /^[A-Za-z]{3}$/.test(String(o.airport || '')) ? { airport: String(o.airport).toUpperCase(), city: cleanText(o.city, 40) } : null;
   return s;
 }
 
@@ -86,7 +91,7 @@ function monthFromWords(text, now) {
 }
 
 /** Builds the starting state from what the parser understood in the first message. */
-function startState(parsedProfile, original, { now = new Date(), pastDate = null, unknownPlace = null, note = '' } = {}) {
+function startState(parsedProfile, original, { now = new Date(), pastDate = null, unknownPlace = null, note = '', needOrigin = false } = {}) {
   const s = emptyState(original);
   s.note = cleanText(note, 120);
   const pr = parsedProfile || {};
@@ -106,6 +111,8 @@ function startState(parsedProfile, original, { now = new Date(), pastDate = null
   if (/\b(cheap|affordable|inexpensive|low[- ]cost|budget[- ]friendly)\b/i.test(original)) s.cheap = true;
   if (pastDate) s.pastAsk = { month: pastDate.month, year: pastDate.year, fixedYear: pastDate.fixedYear };
   if (unknownPlace) s.unknown = unknownPlace;
+  s.needOrigin = Boolean(needOrigin);
+  if (pr.origin && pr.origin.source === 'request' && pr.origin.airport) s.origin = { airport: pr.origin.airport, city: cleanText(pr.origin.city || '', 40) };
   s.nothing = !(s.dest.length || s.weather || s.types.length || s.activities.length || s.month || s.discovery || s.unknown || s.pastAsk || pr.budget?.amount || pr.travelers?.adults);
   s.keep = !s.nothing && !unknownPlace && !pastDate;
   return s;
@@ -133,6 +140,11 @@ function nextStep(state) {
   if (!s.month && !s.flexible) {
     const lead = s.dest.length ? `${dest} sounds great! ` : s.discovery && !s.weather ? 'Love it! ' : s.weather ? `A ${s.weather} escape, lovely! ` : '';
     return { kind: 'ask', field: 'when', text: `${lead}When are you thinking of going? A month is enough.`, chips: [{ label: 'Next month', value: 'next month' }, { label: 'February', value: 'February' }, { label: 'March', value: 'March' }, { label: 'Summer', value: 'summer' }, { label: 'Flexible', value: 'flexible' }] };
+  }
+  if (s.needOrigin && !s.origin) {
+    const again = s.asked.filter((x) => x === 'from').length > 0;
+    const text = again ? "I don't know that airport yet. Please type a bigger city nearby, or the 3-letter airport code (for example LHR or KTM)." : 'Where will you be leaving from? A city or airport is fine, from anywhere in the world.';
+    return { kind: 'ask', field: 'from', text, chips: [] };
   }
   return { kind: 'plan' };
 }
@@ -191,7 +203,8 @@ async function turn(rawState, { answer = '', edit = '' } = {}, { now = new Date(
   const a = cleanText(answer, 300);
   if (edit) {
     s.keep = false;
-    s.field = ['where', 'when', 'who'].includes(edit) ? edit : '';
+    s.field = ['where', 'when', 'who', 'from'].includes(edit) ? edit : '';
+    if (edit === 'from') { s.origin = null; s.asked = s.asked.filter((x) => x !== 'from'); }
     if (edit === 'when') { s.month = null; s.year = null; s.flexible = false; }
     if (edit === 'where') { s.dest = []; s.discovery = false; s.unknown = ''; s.unknownDone = false; s.weather = ''; s.types = []; s.activities = []; s.askName = false; }
     if (edit === 'who') { const step = nextStep(s); s.field = 'who'; return { state: s, step: { ...step, kind: 'ask', field: 'who', text: 'How many people are going? I assumed 2 adults.', chips: [{ label: '2 adults', value: '2 adults' }, { label: 'Just me', value: '1 adult' }, { label: '2 adults, 2 children', value: '2 adults and 2 children' }] } }; }
@@ -207,6 +220,12 @@ async function turn(rawState, { answer = '', edit = '' } = {}, { now = new Date(
     s.year = null;
     s.field = '';
     if (!monthFromWords(a, now)) return finish(s);
+  }
+  if (field === 'from') {
+    const found = findAirport(a) || (await parse(`from ${a}`, now))?.profile?.origin;
+    if (found && found.airport) s.origin = { airport: found.airport, city: cleanText(found.city || '', 40) };
+    s.field = '';
+    return finish(s);
   }
   if (field === 'unknown') {
     if (/^(closest|show|yes)/i.test(a)) { s.unknownDone = true; s.discovery = true; } else if (/^(note|later)/i.test(a)) s.noted = true;
@@ -260,7 +279,8 @@ function composeRequest(state, now = new Date()) {
     if (!s.dest.length && s.weather && !/warm|cold|cool/i.test(s.original)) extra.push(`We want somewhere ${s.weather}.`);
     for (const act of s.activities) if (!new RegExp(act.split(' ')[0], 'i').test(s.original)) extra.push(act === 'beach' ? 'We would like a beach vacation.' : act === 'mountains' ? 'We would like a mountain getaway.' : act === 'city sightseeing' ? 'We want a city break.' : '');
     const end = /[.!?]$/.test(s.original.trim()) ? '' : '.';
-    return [`${s.original.trim()}${end}`, monthFromWords(s.original, now) ? '' : `In ${s.month} ${s.year}.`, ...extra].filter(Boolean).join(' ');
+    const leave = s.origin ? `Leaving from ${s.origin.airport}.` : '';
+    return [`${s.original.trim()}${end}`, leave, monthFromWords(s.original, now) ? '' : `In ${s.month} ${s.year}.`, ...extra].filter(Boolean).join(' ');
   }
   const who = s.adults === 2 && !s.children ? 'Two of us' : `${s.adults} adult${s.adults === 1 ? '' : 's'}${s.children ? ` and ${s.children} child${s.children === 1 ? '' : 'ren'}` : ''}`;
   const dest = s.dest.map(label);
@@ -269,6 +289,7 @@ function composeRequest(state, now = new Date()) {
   for (const act of s.activities) if (act === 'beach') parts.push('We would like a beach vacation.'); else if (act === 'mountains') parts.push('We would like a mountain getaway.'); else if (act === 'city sightseeing') parts.push('We want a city break.');
   if (s.mode === 'fly') parts.push('We prefer to fly.'); else if (s.mode === 'drive') parts.push('We prefer to drive.'); else if (s.mode === 'cruise') parts.push('We are interested in a cruise.');
   if (s.types.includes('beach_hotel') && s.excl.includes('cruise')) parts.push('We prefer hotels.');
+  if (s.origin) parts.push(`Leaving from ${s.origin.airport}.`);
   if (s.cheap && !s.budget) parts.push('We want an affordable trip.');
   if (s.nights) parts.push(`We want ${s.nights} nights.`);
   if (s.budget) parts.push(`Our maximum total budget is $${s.budget.toLocaleString('en-US')}.`);
@@ -283,6 +304,7 @@ function summary(state) {
   out.push({ key: 'where', label: s.dest.length ? s.dest.map(label).join(' or ') : s.discovery ? 'Ideas wanted' : (s.activities.concat(s.weather ? [s.weather] : []).join(', ') || 'Where: not set'), assumed: false });
   out.push({ key: 'when', label: s.month ? `${s.month} ${s.year}` : s.flexible ? 'Flexible dates' : 'When: not set', assumed: false });
   out.push({ key: 'who', label: `${s.adults} adult${s.adults === 1 ? '' : 's'}${s.children ? ` + ${s.children} child${s.children === 1 ? '' : 'ren'}` : ''}${s.adultsSaid ? '' : ' (assumed)'}`, assumed: !s.adultsSaid });
+  if (s.origin) out.push({ key: 'from', label: `From ${s.origin.city || s.origin.airport}`, assumed: false });
   if (s.cheap && !s.budget) out.push({ key: 'cheap', label: 'Affordable', assumed: false });
   if (s.budget) out.push({ key: 'budget', label: `Budget $${s.budget.toLocaleString('en-US')}`, assumed: false });
   if (s.mode) out.push({ key: 'mode', label: s.mode === 'fly' ? 'Flying' : s.mode === 'drive' ? 'Driving' : 'Cruise', assumed: false });
