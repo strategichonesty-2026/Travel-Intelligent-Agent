@@ -973,9 +973,9 @@ test('[TC-BETA-UNKNOWN-PLACE] a place the advisor does not know gets a question,
   // Ravi used the homepage box (the unified route), so test that route with his exact words too.
   const home = await tester.c.req('POST', '/plan', { form: { request: 'Two of us from Minnesota plan to go to Oregon in Feb.  1st weekend. Coastal area.' } });
   assert.equal(home.status, 200, 'homepage: asks instead of planning');
-  assert.match(home.text, /Where would you like to go/);
+  assert.match(home.text, /Oregon sounds lovely/);
   const known = await plan(tester.c);
-  const got = { status: r.status, asks: /Oregon/.test(r.text) && /Where would you like to go/.test(r.text), usedAfterOregon: 0, usedAfterKnown: beta.testerRecord(tester.userId).tripsCreated, knownStatus: known.status };
+  const got = { status: r.status, asks: /Oregon/.test(r.text) && /Oregon sounds lovely/.test(r.text), usedAfterOregon: 0, usedAfterKnown: beta.testerRecord(tester.userId).tripsCreated, knownStatus: known.status };
   recordActual(t, got);
   assert.equal(got.status, 200);
   assert.equal(got.asks, true);
@@ -1026,4 +1026,32 @@ test('[TC-BETA-PASSWORD] sign-up asks for a password; without one no account is 
   assert.equal(got.back, 303);
   assert.equal(got.wrong, 401);
   assert.match(got.againState, /joined=exists/);
+});
+
+test('[TC-BETA-GUIDED] an unknown place shows the friendly question form; answering it plans the closest matches and keeps the original wish', async (t) => {
+  recordCase(t, { input: 'A tester types the Oregon sentence on the homepage box, then fills the friendly form (beach, fly, $2,000) and submits', expected: 'The form shows 10 numbered questions with the understood facts filled in; submitting makes one trip (1 trip used) that mentions Oregon was not planned and keeps the original words', mode: 'MOCKED' });
+  resetBeta();
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '10', maxTesters: '50', inviteOnly: 'on', publicSignup: 'on', signupsPerDay: '100' } });
+  const tester = await newTester('Gia', 'gia-guided@example.test');
+  const sentence = 'Two of us from Minnesota plan to go to Oregon in Feb.  1st weekend. Coastal area.';
+  const first = await tester.c.req('POST', '/plan', { form: { request: sentence } });
+  const labels = (first.text.match(/<label>\d+\. /g) || []).length;
+  const prefilled = /name="when"[^>]*value="February 2027/.test(first.text) && /name="adults" type="number"[^>]*value="2"/.test(first.text);
+  const usedAfterAsk = beta.testerRecord(tester.userId).tripsCreated;
+  const sent = await tester.c.req('POST', '/plan/guided', { form: { place: 'Oregon', original: sentence, when: 'February 2027', adults: '2', from: 'Minneapolis', mood: 'relax', budget: '2000', mode: 'fly', length: 'a weekend getaway of 2 nights', placeType: 'beach', stay: 'resort', notes: '' } });
+  const tripId = (sent.location || '').split('/').pop();
+  const trip = store.read((d) => d.trips[tripId]);
+  const note = (trip?.profile?.assumptions || []).find((a) => /Oregon/.test(a)) || '';
+  const tripPage = await tester.c.req('GET', `/advisor/trips/${tripId}`);
+  const got = { status: first.status, labels, prefilled, usedAfterAsk, sent: sent.status, used: beta.testerRecord(tester.userId).tripsCreated, onPage: /cannot plan Oregon yet/.test(tripPage.text), noteHasWords: /Coastal area/.test(note) && /cannot plan Oregon yet/.test(note), budget: trip?.profile?.budget?.amount };
+  recordActual(t, got);
+  assert.equal(got.status, 200);
+  assert.equal(got.labels, 10);
+  assert.ok(got.prefilled, 'facts already understood are filled in');
+  assert.equal(got.usedAfterAsk, 0);
+  assert.equal(got.sent, 303);
+  assert.equal(got.used, 1);
+  assert.ok(got.noteHasWords, 'the trip keeps the original wish');
+  assert.ok(got.onPage, 'the trip page tells the person Oregon was not planned');
+  assert.equal(got.budget, 2000);
 });

@@ -164,7 +164,40 @@ const CHIPS = [
  * email is fixed and one tap joins). Other plan buttons on the page show "Please sign up" (site.js);
  * without JavaScript the server answers the same message.
  */
-function landingPage({ user, heroImage, recent = [], saved = [], questions = [], draft = '', error = null, usage = null, categories = null, action = '/plan', notice = null, gate = null }) {
+/**
+ * The friendly question form, shown when the request names a place the advisor does not know.
+ * It says what was understood, fills those answers in, and asks only for the rest.
+ */
+function guidedForm(guide) {
+  const pr = guide.profile || {};
+  const when = pr.dates?.label ? String(pr.dates.label).replace(/, weeks? \d+$/, '') : '';
+  const from = pr.origin?.city || pr.origin?.airport || '';
+  const adults = pr.travelers?.adults || 2;
+  const budget = pr.budget?.amount || '';
+  const understood = [pr.travelers?.adults ? `${pr.travelers.adults} ${pr.travelers.adults === 1 ? 'person' : 'people'}` : null, from ? `from ${from}` : null, when ? `in ${when}` : null].filter(Boolean).join(', ');
+  const opts = (list) => list.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+  return `<section class="lgs-guided" id="guided" aria-labelledby="guided-h">
+    <h2 id="guided-h">${esc(guide.place)} sounds lovely, but I can't plan it yet</h2>
+    <p>I'm still learning places like ${esc(guide.place)}. I don't want to guess, so tell me a little more and I'll find the <b>closest matches</b> I can plan for you. It takes about a minute, and you can skip anything.</p>
+    ${understood ? `<p class="ui-small"><b>What I understood so far:</b> ${esc(understood)}.</p>` : ''}
+    <form method="post" action="/plan/guided" class="lgs-guided-form">
+      <input type="hidden" name="place" value="${esc(guide.place)}"><input type="hidden" name="original" value="${esc(guide.original || '')}">
+      <label>1. When do you want to go?<input name="when" maxlength="40" value="${esc(when)}" placeholder="for example February 2027"></label>
+      <label>2. How many people?<input name="adults" type="number" min="1" max="12" value="${esc(adults)}"></label>
+      <label>3. Where are you travelling from?<input name="from" maxlength="40" value="${esc(from)}" placeholder="city or airport"></label>
+      <label>4. What is the trip for?<select name="mood"><option value="">Not sure</option>${opts([['relax', 'Relax and unwind'], ['adventure', 'Adventure and outdoors'], ['romance', 'Romance'], ['family', 'Family time'], ['nature', 'Nature and scenery'], ['city', 'City, sights and food']])}</select></label>
+      <label>5. About how much can you spend in total?<input name="budget" inputmode="numeric" maxlength="10" value="${esc(budget)}" placeholder="for example 2000, or leave empty"></label>
+      <label>6. How would you like to travel?<select name="mode"><option value="">No preference</option>${opts([['fly', 'Fly'], ['drive', 'Drive'], ['cruise', 'Cruise']])}</select></label>
+      <label>7. How long?<select name="length"><option value="">Not sure</option>${opts([['a weekend getaway of 2 nights', 'A weekend'], ['3 to 4 nights', '3 to 4 nights'], ['a week', 'About a week'], ['more than a week', 'More than a week']])}</select></label>
+      <label>8. What kind of place do you picture?<select name="placeType"><option value="">Surprise me</option>${opts([['beach', 'Beach'], ['mountains', 'Mountains'], ['city', 'City'], ['islands', 'Islands'], ['desert', 'Desert'], ['countryside', 'Quiet countryside']])}</select></label>
+      <label>9. Where would you like to stay?<select name="stay"><option value="">No preference</option>${opts([['resort', 'Hotel or resort'], ['cabin', 'Cabin or campsite']])}</select></label>
+      <label>10. Anything else I should know?<input name="notes" maxlength="200" placeholder="optional: pets, mobility, must-haves"></label>
+      <button type="submit" class="ui-btn ui-btn-primary">Find my closest matches</button>
+    </form>
+  </section>`;
+}
+
+function landingPage({ user, heroImage, recent = [], saved = [], questions = [], guide = null, draft = '', error = null, usage = null, categories = null, action = '/plan', notice = null, gate = null }) {
   const shell = require('./shell');
   const pagePhotos = require('./pagePhotos');
   const heroPhoto = heroImage && heroImage.url
@@ -209,7 +242,8 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
       ${error && !gate ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
       ${gate ? '' : `<div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
       <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>`}
-      ${questions.length ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul><p>Add it to your request above and press the button again.</p></div>` : ''}
+      ${guide ? guidedForm(guide) : ''}
+      ${questions.length && !guide ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul><p>Add it to your request above and press the button again.</p></div>` : ''}
     </div>
     ${heroImage && heroImage.url ? `<p class="lgs-hero-credit">Photo: ${shell.creditLine(heroImage)}</p>` : ''}
   </section>

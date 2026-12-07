@@ -83,9 +83,33 @@ function adjustFor(understanding) {
   };
 }
 
-router.post('/plan', identify, requireSameOrigin, async (req, res, next) => {
+/**
+ * Turns the friendly question form into one clear request the planner already understands.
+ * Only what the person answered is included. The original unknown place is left out (the planner
+ * cannot plan it) and is kept in the trip's notes instead.
+ */
+function composeGuided(b = {}) {
+  const t = (k, n = 80) => String(b[k] || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const adults = Math.max(1, Math.min(12, parseInt(b.adults, 10) || 2));
+  const MOOD = { relax: 'We want to relax', adventure: 'We want adventure and outdoor activities', romance: 'We want a romantic trip', family: 'This is a family trip', nature: 'We love nature and scenery', city: 'We want city sightseeing and food' };
+  const PLACE = { beach: 'a beach vacation', mountains: 'a mountain getaway', city: 'a city break', islands: 'an island trip', desert: 'a desert trip', countryside: 'a quiet countryside stay' };
+  const MODE_ = { fly: 'We prefer to fly.', drive: 'We prefer to drive and stay within a few hours of home.', cruise: 'We are interested in a cruise.' };
+  const STAY = { resort: 'We prefer a resort or hotel.', cabin: 'We prefer a cabin or a campsite.' };
+  const who = adults === 2 ? 'Two of us' : `${adults} of us`;
+  const parts = [`${who}${t('from', 40) ? ` from ${t('from', 40)}` : ''}${t('when', 40) ? `, travelling in ${t('when', 40)}` : ''}.`];
+  if (t('length', 30)) parts.push(`We want ${t('length', 30)}.`);
+  if (MOOD[b.mood]) parts.push(`${MOOD[b.mood]}.`);
+  if (PLACE[b.placeType]) parts.push(`We would like ${PLACE[b.placeType]}.`);
+  if (MODE_[b.mode]) parts.push(MODE_[b.mode]);
+  if (STAY[b.stay]) parts.push(STAY[b.stay]);
+  const amount = parseInt(String(b.budget || '').replace(/[^0-9]/g, ''), 10);
+  if (amount >= 100) parts.push(`Our maximum total budget is $${amount.toLocaleString('en-US')}.`);
+  if (t('notes', 200)) parts.push(`${t('notes', 200).replace(/\.+$/, '')}.`);
+  return parts.join(' ');
+}
+
+async function planFromHome(req, res, next, text, { assumption = null, skipPlaceCheck = false } = {}) {
   try {
-    const text = String(req.body?.request || '').trim();
     if (text.length < 10) {
       return res.status(400).send(views.landingPage(homeData(req, { draft: text, error: 'Please describe your trip in a sentence or two.' })));
     }
@@ -113,16 +137,27 @@ router.post('/plan', identify, requireSameOrigin, async (req, res, next) => {
     }
     const result = await planTrip(req, text, {
       allowMissingDates: true,
-      adjustProfile: adjustFor(understanding),
+      skipPlaceCheck,
+      adjustProfile: (p) => { adjustFor(understanding)(p); if (assumption) p.assumptions.push(assumption); },
       unified: { mode: routing.mode, categories: routing.categories, explanation: routing.explanation, request: understanding.request, categoryResults, leftOut: routing.mode === 'DISCOVERY' ? engine.discoveryCategories(understanding.profile).excluded : [] },
     });
     if (result.trip) return res.redirect(303, `/advisor/trips/${result.trip.id}`);
     return res.status(result.status === 201 ? 200 : result.status).send(views.landingPage(homeData(req, {
-      draft: text, questions: result.questions || [], error: result.error || null,
+      draft: text, questions: result.questions || [], guide: result.guide ? { ...result.guide, profile: result.profile } : null, error: result.error || null,
     })));
   } catch (err) {
     return next(err);
   }
+}
+
+router.post('/plan', identify, requireSameOrigin, (req, res, next) => planFromHome(req, res, next, String(req.body?.request || '').trim()));
+
+// The friendly question form: the answers become one clear request; the unknown place is noted, not planned.
+router.post('/plan/guided', identify, requireSameOrigin, (req, res, next) => {
+  const place = String(req.body?.place || '').replace(/[<>"]/g, '').trim().slice(0, 60);
+  const original = String(req.body?.original || '').replace(/[<>"]/g, '').trim().slice(0, 300);
+  const note = place ? `You first asked for ${place}. I cannot plan ${place} yet, so these are the closest matches to the answers you gave. Your original words: "${original}".` : null;
+  return planFromHome(req, res, next, composeGuided(req.body), { assumption: note, skipPlaceCheck: true });
 });
 
 /** JSON form of one engine run, without bulky photo data. */
