@@ -113,6 +113,7 @@ function titleFor(profile) {
  * Core flow shared by the page and the API: parse → (ask) → limits → de-duplicate → research → save.
  * Returns { status, trip?, questions?, error?, profile? }.
  */
+const { cleanRequest } = require('./requestCleanup');
 const planningNow = new Map(); // ownerKey + request -> the plan already being built (double-tap guard)
 
 /**
@@ -137,28 +138,41 @@ async function planTrip(req, text, opts = {}) {
   }
 }
 
-/** Words that are not places, so a capital letter after "to" or "in" does not trigger a question. */
-const NOT_PLACES = /^(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|the|a|an|my|our|summer|winter|spring|fall|autumn|christmas|thanksgiving|easter|new year|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
+/** Words that follow "go to / trip to" but are not places. */
+const NOT_A_PLACE = new Set(['a', 'an', 'the', 'my', 'our', 'some', 'somewhere', 'someplace', 'anywhere', 'anyplace', 'warm', 'warmer', 'hot', 'cold', 'cool', 'sunny', 'beach', 'beaches', 'island', 'islands', 'mountain', 'mountains', 'lake', 'lakes', 'city', 'cities', 'town', 'resort', 'resorts', 'cabin', 'cabins', 'camp', 'camping', 'cruise', 'cruises', 'ship', 'sea', 'ocean', 'coast', 'coastal', 'desert', 'forest', 'woods', 'nature', 'relax', 'rest', 'see', 'visit', 'explore', 'enjoy', 'celebrate', 'spend', 'get', 'be', 'have', 'do', 'take', 'try', 'find', 'stay', 'travel', 'go', 'fly', 'drive', 'it', 'there', 'here', 'home', 'something', 'anything', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'next', 'this', 'that', 'last', 'early', 'late', 'mid', 'spring', 'summer', 'fall', 'autumn', 'winter', 'weekend', 'week', 'month', 'year', 'day', 'days', 'night', 'nights', 'new', 'old', 'big', 'small', 'quiet', 'fun', 'good', 'great', 'nice', 'cheap', 'free', 'about', 'around', 'near', 'from', 'with', 'for', 'and', 'or', 'on', 'in', 'to', 'at', 'of']);
 
 /**
- * A named place the advisor does not know (for example "Oregon"). Returns the place name only when
- * the request names one and nothing else tells us what kind of trip it is, so the advisor can ask
- * instead of guessing. Never used for acceptance test runs.
+ * A named place the advisor does not know (for example "Oregon" or "oregon"). Returns the place name only
+ * when the request names one after a travel phrase ("go to", "trip to", "visit", "vacation in"...) and the
+ * advisor found no place of its own. Camping and cabin requests have their own flow and are left alone.
+ * Never used for acceptance test runs.
  */
 function unknownPlace(profile, request) {
   const p = profile.preferences || {};
-  const known = (p.destinations || []).length || (p.vacationTypes || []).length || (p.stayTypes || []).length || (p.activities || []).length;
-  if (known) return null;
-  const re = /\b(?:to|in|visit|visiting|near|around|at)\s+([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){0,2})/g;
+  if ((p.destinations || []).length || (p.stayTypes || []).length) return null;
+  const home = `${profile.origin?.city || ''} ${profile.origin?.airport || ''}`.toLowerCase();
+  const re = /\b(?:go(?:ing)?|travel(?:l?ing)?|trip|trips|vacation|holiday|getaway|road\s*trip|visit(?:ing)?|fly(?:ing)?|drive|driving|head(?:ing)?|near|around)\s+(?:to|in|for|at)?\s*([A-Za-z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){0,2})/gi;
   for (const m of String(request).matchAll(re)) {
-    const place = m[1].replace(/[.'-]+$/, '');
-    if (!NOT_PLACES.test(place)) return place;
+    const words = m[1].replace(/[.'-]+$/, '').split(/\s+/);
+    const first = words[0].toLowerCase();
+    if (NOT_A_PLACE.has(first) || MONTH_WORDS.has(first.replace(/\.$/, ''))) continue;
+    const keep = [words[0]];
+    for (const w of words.slice(1)) {
+      if (!/^[A-Z]/.test(w) || NOT_A_PLACE.has(w.toLowerCase()) || MONTH_WORDS.has(w.toLowerCase().replace(/\.$/, ''))) break;
+      keep.push(w);
+    }
+    const place = keep.join(' ');
+    if (home.includes(place.toLowerCase())) continue;
+    return place.replace(/\b[a-z]/g, (c) => c.toUpperCase());
   }
   return null;
 }
 
+const MONTH_WORDS = new Set(['jan', 'january', 'feb', 'february', 'mar', 'march', 'apr', 'april', 'may', 'jun', 'june', 'jul', 'july', 'aug', 'august', 'sep', 'sept', 'september', 'oct', 'october', 'nov', 'november', 'dec', 'december']);
+
 async function planTripOnce(req, text, { adjustProfile = null, allowMissingDates = false, unified = null, skipPlaceCheck = false } = {}) {
-  const request = String(text || '').trim();
+  const cleaned = cleanRequest(text, req.app?.locals?.advisorToday || new Date());
+  const request = cleaned.text.trim();
   if (request.length < 10) return { status: 400, error: 'Please describe your trip in a sentence or two.' };
   if (request.length > 2000) return { status: 400, error: 'Please keep the request under 2,000 characters.' };
   // Acceptance test runs (Quality & Test Center) are not a customer: no usage limit, no
@@ -175,6 +189,7 @@ async function planTripOnce(req, text, { adjustProfile = null, allowMissingDates
   if (!testRun && usage.remaining <= 0) return { status: 429, error: `You have used all ${usage.plan.tripPlansPerMonth} trip plans for this month on the ${usage.plan.name} plan.` };
 
   const parsed = await parseTravelRequest(request, { today: req.app?.locals?.advisorToday, allowAi: !testRun && (Boolean(req.user) || process.env.ADVISOR_AI_FOR_GUESTS === 'true') });
+  parsed.profile.assumptions.unshift(...cleaned.notes);
   // Check the place BEFORE the homepage adds trip types of its own, or it would hide an unknown place.
   const place = testRun || skipPlaceCheck ? null : unknownPlace(parsed.profile, request);
   if (adjustProfile) adjustProfile(parsed.profile);

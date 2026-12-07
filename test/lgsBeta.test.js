@@ -1084,3 +1084,25 @@ test('[TC-BETA-OWNER-DELETE] the owner can delete a tester so the same email can
   assert.equal(got.ownerRefused, true);
   assert.equal(got.ownerStillThere, true);
 });
+
+test('[TC-BETA-TYPOS] a misspelled place and a past month are fixed; a lowercase unknown place gets the question form', async (t) => {
+  recordCase(t, { input: '"i want to go to colarado road trip on feb 2026" (test date is 1 Dec 2026), "go to oregon" in lowercase, and "road trip to Colorado" spelled correctly', expected: 'Colarado is read as Colorado and Feb 2026 as Feb 2027 (Colorado page, not Cancun); lowercase oregon gets the question form; correct spelling still works', mode: 'MOCKED' });
+  const { cleanRequest } = require('../src/routes/requestCleanup');
+  const fixed = cleanRequest('i want to go to colarado road trip on feb 2026', new Date('2026-12-06T12:00:00Z'));
+  const untouched = cleanRequest('road trip to Colorado in January 2027 and a Mexican cruise', new Date('2026-12-06T12:00:00Z'));
+  resetBeta();
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '10', maxTesters: '50', inviteOnly: 'on', publicSignup: 'on', signupsPerDay: '100' } });
+  const tester = await newTester('Tia', 'tia-typo@example.test');
+  const colorado = await tester.c.req('POST', '/plan', { form: { request: 'i want to go to colarado road trip on feb 2027' } });
+  const oregon = await tester.c.req('POST', '/plan', { form: { request: 'i want to go to oregon road trip in feb 2027' } });
+  const got = { fixedText: fixed.text, fixedNotes: fixed.notes.length, untouched: untouched.text === 'road trip to Colorado in January 2027 and a Mexican cruise' && untouched.notes.length === 0, colorado: colorado.status, coloradoTo: colorado.location, oregon: oregon.status, oregonAsks: /Oregon sounds lovely/.test(oregon.text), used: beta.testerRecord(tester.userId).tripsCreated };
+  recordActual(t, got);
+  assert.equal(got.fixedText, 'i want to go to colorado road trip on feb 2027');
+  assert.equal(got.fixedNotes, 2);
+  assert.ok(got.untouched, 'correct spelling and real words are left alone');
+  assert.equal(got.colorado, 303);
+  assert.match(got.coloradoTo, /colorado/);
+  assert.equal(got.oregon, 200);
+  assert.ok(got.oregonAsks);
+  assert.equal(got.used, 0);
+});

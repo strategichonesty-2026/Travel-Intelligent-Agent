@@ -17,6 +17,7 @@ const profileService = require('../services/profileService');
 const { identify, landingHero, usageLine, planTrip, providerFetch, betaAccess } = require('./advisor');
 const { requireSameOrigin } = require('../middleware/adminAuth');
 const engine = require('../intelligence/engine');
+const { cleanRequest } = require('./requestCleanup');
 const { CATEGORIES } = require('../intelligence/categories');
 const { MODE } = require('../intelligence/routing');
 const { researchCategory } = require('../intelligence/categoryResearch');
@@ -108,8 +109,10 @@ function composeGuided(b = {}) {
   return parts.join(' ');
 }
 
-async function planFromHome(req, res, next, text, { assumption = null, skipPlaceCheck = false } = {}) {
+async function planFromHome(req, res, next, rawText, { assumption = null, skipPlaceCheck = false } = {}) {
   try {
+    const cleaned = cleanRequest(rawText, today(req));
+    const text = cleaned.text;
     if (text.length < 10) {
       return res.status(400).send(views.landingPage(homeData(req, { draft: text, error: 'Please describe your trip in a sentence or two.' })));
     }
@@ -138,7 +141,7 @@ async function planFromHome(req, res, next, text, { assumption = null, skipPlace
     const result = await planTrip(req, text, {
       allowMissingDates: true,
       skipPlaceCheck,
-      adjustProfile: (p) => { adjustFor(understanding)(p); if (assumption) p.assumptions.push(assumption); },
+      adjustProfile: (p) => { adjustFor(understanding)(p); p.assumptions.unshift(...cleaned.notes); if (assumption) p.assumptions.push(assumption); },
       unified: { mode: routing.mode, categories: routing.categories, explanation: routing.explanation, request: understanding.request, categoryResults, leftOut: routing.mode === 'DISCOVERY' ? engine.discoveryCategories(understanding.profile).excluded : [] },
     });
     if (result.trip) return res.redirect(303, `/advisor/trips/${result.trip.id}`);
