@@ -51,10 +51,24 @@
     var cap = media.querySelector('figcaption');
     if (cap) cap.remove();
   }
+  // Trip tiles (My Trips, Pick up where you left off) had no fallback, so a failed trip photo
+  // stayed a broken image (root cause of the intermittent TC-REQ21-018 failure). Swap it for the
+  // same plain placeholder a trip without a photo gets.
+  function tileFailed(img) {
+    var ph = document.createElement('div');
+    ph.className = 'tile-ph';
+    ph.setAttribute('aria-hidden', 'true');
+    img.replaceWith(ph);
+  }
   document.addEventListener('error', function (e) {
     var img = e.target;
-    if (img && img.tagName === 'IMG') photoFailed(img);
+    if (!img || img.tagName !== 'IMG') return;
+    if (img.closest('.trip-tile')) return tileFailed(img);
+    photoFailed(img);
   }, true);
+  document.querySelectorAll('.trip-tile img').forEach(function (img) {
+    if (img.complete && img.naturalWidth === 0 && img.currentSrc) tileFailed(img);
+  });
   // Photos that already failed before this script ran (the script is deferred).
   document.querySelectorAll('.ui-media img, .page-hero-media img').forEach(function (img) {
     if (img.complete && img.naturalWidth === 0 && img.getAttribute('loading') !== 'lazy') photoFailed(img);
