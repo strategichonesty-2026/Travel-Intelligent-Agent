@@ -523,9 +523,6 @@ test('[REQ-21][TC-REQ21-018] customer pages work on a phone and survive refresh,
     got.push({ step: 'plan', url: new URL(page.url()).pathname });
     for (const u of ['/advisor/trips', '/my-tasks', '/companion']) {
       const res = await page.goto(`${base}${u}`);
-      // A photo that has just failed is marked failed a moment before its error event runs (and
-      // site.js swaps in the placeholder). Let pending events run first, as a person would see it.
-      await page.evaluate(() => new Promise((r) => setTimeout(r, 50)));
       const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, broken: [...document.images].filter((i) => i.complete && i.naturalWidth === 0 && !i.closest('[hidden]')).length }));
       got.push({ step: u, status: res.status(), ...m });
       await saveScreenshot(page, `TC-REQ21-018__${u.split('/').pop() || 'trips'}-390px`);
