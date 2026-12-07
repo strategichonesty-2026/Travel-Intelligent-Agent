@@ -318,3 +318,23 @@ table { border-collapse: collapse; width: 100%; }
 .next-step { margin-top: 16px; padding: 14px 16px; border: 1.5px solid var(--ocean); border-radius: 12px; }
 .next-step h2 { margin-top: 0; }
 .full-report > summary { font-size: 1.05rem; }
+
+/* Budget table at the top of each option (2026-12-07): flights, hotel, food & extras, total. */
+.budget-table { margin: 8px 0 10px; }
+.budget-table table.bt { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.budget-table .bt th, .budget-table .bt td { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.budget-table .bt td.num, .budget-table .bt th.num { text-align: right; white-space: nowrap; }
+.budget-table .bt thead th { font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; color: #5b6470; }
+.budget-table .bt-total th, .budget-table .bt-total td { border-bottom: 0; border-top: 2px solid var(--line); }
+.bt-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .78rem; font-weight: 600; white-space: nowrap; }
+.bt-verified { background: #e3f5e8; color: #17663a; }
+.bt-estimate { background: #fff3d6; color: #7a5200; }
+.bt-missing { background: #fde6e6; color: #9b1c1c; }
+.bt-key { margin: 4px 0 0; }
+.hotel-limit { color: #17663a; }
+.dream-pill { display: inline-block; margin: 4px 0; }
+.other-beaches { margin: 16px 0 4px; padding: 12px 16px; border: 1px dashed var(--line); border-radius: 12px; }
+.other-beaches h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.ob-list { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
+.ob-list li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; justify-content: space-between; }
+.ob-links a { margin-left: 10px; }

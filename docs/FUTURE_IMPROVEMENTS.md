@@ -23,3 +23,6 @@ Stored for 90 days but not shown on Beta testers. Needs a privacy-text check fir
 ## 3. Know US states and regions, such as the Oregon coast (from tester Ravi, 2026-12-06)
 The advisor does not know Oregon, so it now asks "Where would you like to go?" instead of guessing. Tested 2026-12-06: describing it as "a quiet beach getaway on the coast" still gives Mexico and Caribbean cruises, because no US West Coast places exist in the engine.
 Idea: add US states and regions (West Coast, Pacific Northwest, and others) as places the advisor understands, with the right trip types for each. This changes the frozen engine, so it needs owner approval.
+
+## 4. Warm-beach report follow-ups (2026-12-07)
+Live flight prices need a paid service (not added). Ask for real dates instead of pricing the first days of the month, and warn about holiday weekends (MLK weekend Jan 16-18, 2027). Researched options for Punta Cana, Jamaica, Puerto Vallarta and San Diego (today: search links only; frozen engine data). Hotel prices for Miami Beach and the second Cancún resort. Hand-picked destination photos (captions are the only check today).

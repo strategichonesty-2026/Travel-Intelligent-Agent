@@ -14,6 +14,7 @@ const express = require('express');
 const views = require('../views/advisorViews');
 const accounts = require('../advisor/accounts');
 const profileService = require('../services/profileService');
+const travelProfile = require('../experience/travelProfile');
 const { identify, landingHero, usageLine, planTrip, providerFetch, betaAccess, unknownPlace } = require('./advisor');
 const { requireSameOrigin, isAdmin } = require('../middleware/adminAuth');
 const engine = require('../intelligence/engine');
@@ -39,8 +40,14 @@ function homeData(req, extra = {}) {
     usage: usageLine(req).text,
     categories: CATEGORIES,
     action: '/plan',
+    dreams: req.user ? travelProfile.get(req.user.id).dreams : [],
     ...extra,
   };
+}
+
+/** The site's base profile with the signed-in person's home airport and ZIP (travel profile) on top. */
+function homeProfileOf(req) {
+  return req.user ? travelProfile.homeProfileFor(req.user.id, profileService.getProfile()) : profileService.getProfile();
 }
 
 function today(req) {
@@ -123,11 +130,14 @@ async function planFromHome(req, res, next, rawText, { assumption = null, skipIn
     // start the friendly one-question-at-a-time conversation instead of guessing.
     if (!skipIntake && !req.isAcceptanceRun && text.length >= 10) {
       const parsedFirst = await parseTravelRequest(text, { today: today(req), allowAi: false });
+      const mine = req.user ? travelProfile.get(req.user.id) : null;
       const state = intake.startState(parsedFirst.profile, text, { now: today(req), pastDate: cleaned.pastDate, unknownPlace: unknownPlace(parsedFirst.profile, text), note: cleaned.notes[0] || '', needOrigin: !isAdmin(req) && req.user?.role !== 'admin' });
+      // Your travel profile: the saved home airport answers "Where are you leaving from?".
+      if (!state.origin && mine?.homeAirport) state.origin = { airport: mine.homeAirport, city: '' };
       const first = intake.nextStep(state, today(req));
       if (first.kind === 'ask') return res.status(200).send(views.landingPage(homeData(req, intakeView(state, first, text))));
     }
-    const understanding = engine.understand(text, { today: today(req), homeProfile: profileService.getProfile() });
+    const understanding = engine.understand(text, { today: today(req), homeProfile: homeProfileOf(req) });
     const { routing } = understanding;
     if (routing.mode === MODE.CLARIFY) {
       return res.status(200).send(views.landingPage(homeData(req, { draft: text, questions: [{ field: 'trip', question: routing.question }], guide: { reason: 'unclear', place: null, original: text, profile: understanding.profile } })));
@@ -140,7 +150,7 @@ async function planFromHome(req, res, next, rawText, { assumption = null, skipIn
     const categoryResults = [];
     for (const id of engine.nonAdvisorCategories(routing, understanding.profile)) {
       try {
-        const r = await researchCategory(id, understanding.profile, { today: today(req), fetchImpl: providerFetch(req), homeProfile: profileService.getProfile() });
+        const r = await researchCategory(id, understanding.profile, { today: today(req), fetchImpl: providerFetch(req), homeProfile: homeProfileOf(req) });
         categoryResults.push(engine.plainResult(r));
       } catch (err) {
         console.error(`[plan] ${id} research failed:`, err.message);

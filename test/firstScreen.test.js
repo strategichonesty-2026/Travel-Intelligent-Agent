@@ -64,7 +64,9 @@ const textOf = (h) => decode(h.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').tr
 function firstScreenText(page) {
   const start = page.indexOf('id="first-screen"');
   const end = page.indexOf('full-report', start);
-  return textOf(page.slice(start, end).replace(/<details class="simple-more">[\s\S]*?<\/details>/g, ''));
+  // The budget table (owner request 2026-12-07) is four short rows of numbers, not prose: it is
+  // checked on its own (test/warmBeachReport.test.js) and left out of the word count.
+  return textOf(page.slice(start, end).replace(/<div class="budget-table"[\s\S]*?<\/details><\/div>/g, '').replace(/<details class="simple-more">[\s\S]*?<\/details>/g, ''));
 }
 
 /** Parses "$18.50 per person per night × 2 people × 7 nights = $259" and checks the arithmetic. */

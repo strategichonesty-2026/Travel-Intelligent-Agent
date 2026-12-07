@@ -32,6 +32,7 @@ const dataRights = require('../advisor/dataRights');
 const backup = require('../advisor/backup');
 const beta = require('../experience/beta');
 const feedbackForm = require('../experience/feedbackForm');
+const travelProfile = require('../experience/travelProfile');
 
 const pages = express.Router();
 const api = express.Router();
@@ -264,6 +265,12 @@ async function planTripOnce(req, text, { adjustProfile = null, allowMissingDates
   // Check the place BEFORE the homepage adds trip types of its own, or it would hide an unknown place.
   const intake = testRun || skipIntake ? null : intakeNeeded(parsed.profile, request);
   if (adjustProfile) adjustProfile(parsed.profile);
+  // Your travel profile (2026-12-07): the home airport fills in a missing departure city.
+  const myProfile = req.user ? travelProfile.get(req.user.id) : null;
+  if (!parsed.profile.origin && myProfile?.homeAirport) {
+    parsed.profile.origin = { airport: myProfile.homeAirport, city: null, source: 'profile' };
+    parsed.profile.assumptions.push(`No departure city given, so the home airport in your travel profile (${myProfile.homeAirport}) is used.`);
+  }
   if (parsed.errors.length) return { status: 400, error: `I could not use that request: ${parsed.errors.join('; ')}.` };
   const essentialMissing = parsed.questions.filter((q) => (q.field === 'origin' && !parsed.profile.origin) || (q.field === 'dates' && !allowMissingDates));
   if (essentialMissing.length) return { status: 200, questions: parsed.questions, profile: parsed.profile };
@@ -422,7 +429,7 @@ pages.get('/trips/:id', (req, res) => {
   const trip = loadTripFor(req, res);
   if (!trip) return;
   const tab = String(req.query.tab || 'overview');
-  res.send(views.dashboardPage({ trip, user: req.user, canManage: dataRights.isOwner(trip, { user: req.user, guestId: req.guestId }), proposalView: proposals.compare(trip), tab, picks: queryList(req.query.pick), history: historyView(trip, req.query), lastDiff: req.query.changed ? lastDiffOf(trip) : null, askFeedback: req.query.ask === 'feedback', flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null, shareUrl: req.query.share ? `${req.protocol}://${req.get('host')}/advisor/s/${encodeURIComponent(String(req.query.share))}` : null }));
+  res.send(views.dashboardPage({ trip, user: req.user, canManage: dataRights.isOwner(trip, { user: req.user, guestId: req.guestId }), proposalView: proposals.compare(trip), tab, picks: queryList(req.query.pick), history: historyView(trip, req.query), lastDiff: req.query.changed ? lastDiffOf(trip) : null, dreams: req.user ? travelProfile.get(req.user.id).dreams : [], askFeedback: req.query.ask === 'feedback', flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null, shareUrl: req.query.share ? `${req.protocol}://${req.get('host')}/advisor/s/${encodeURIComponent(String(req.query.share))}` : null }));
 });
 
 pages.post('/trips/:id/messages', requireSameOrigin, async (req, res, next) => {
@@ -697,6 +704,19 @@ pages.post('/account/password', requireSameOrigin, (req, res) => {
   return res.redirect(303, `/advisor/account?data=${encodeURIComponent(r.ok ? 'Password saved. You can now also sign in with your email and password.' : r.error)}#beta`);
 });
 
+// Your travel profile (2026-12-07): optional home airport, home ZIP and up to 3 dream vacations.
+pages.post('/account/profile', requireSameOrigin, (req, res) => {
+  if (!req.user) return res.redirect(303, '/advisor/signin');
+  const r = travelProfile.save(req.user.id, req.body || {});
+  return res.redirect(303, `/advisor/account?data=${encodeURIComponent(r.ok ? 'Your travel profile was saved.' : r.error)}#travel-profile`);
+});
+
+pages.post('/account/profile/delete', requireSameOrigin, (req, res) => {
+  if (!req.user) return res.redirect(303, '/advisor/signin');
+  travelProfile.clear(req.user.id);
+  return res.redirect(303, `/advisor/account?data=${encodeURIComponent('Your travel profile was deleted.')}#travel-profile`);
+});
+
 pages.get('/account/data', (req, res) => {
   if (!req.user) return res.redirect(303, '/advisor/signin');
   sendJsonDownload(res, 'my-travel-advisor-data.json', dataRights.exportAccount(req.user.id));
@@ -801,7 +821,7 @@ pages.get('/account', (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!req.user) return res.redirect(303, '/advisor/signin');
   const u = usageLine(req);
-  return res.send(views.accountPage({ user: req.user, plan: u.plan, usage: { used: u.used }, trips: accounts.listTrips(req.ownerKey), history: accounts.searchHistory(req.ownerKey, 20), plans: PLANS, beta: betaForAccount(req), dataFlash: req.query.data ? String(req.query.data).slice(0, 120) : null, retentionDays: dataRights.SEARCH_RETENTION_DAYS }));
+  return res.send(views.accountPage({ user: req.user, plan: u.plan, usage: { used: u.used }, trips: accounts.listTrips(req.ownerKey), history: accounts.searchHistory(req.ownerKey, 20), plans: PLANS, beta: betaForAccount(req), travelProfile: travelProfile.get(req.user.id), dataFlash: req.query.data ? String(req.query.data).slice(0, 120) : null, retentionDays: dataRights.SEARCH_RETENTION_DAYS }));
 });
 
 /* ---------- admin ---------- */
