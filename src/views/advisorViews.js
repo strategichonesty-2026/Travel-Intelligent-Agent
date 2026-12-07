@@ -249,8 +249,8 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
       ${error && !gate ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
       ${gate ? '' : `<div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
       <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>`}
+      ${questions.length && (!guide || guide.reason === 'unclear') ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul>${guide ? '' : '<p>Add it to your request above and press the button again.</p>'}</div>` : ''}
       ${guide ? guidedForm(guide) : ''}
-      ${questions.length && !guide ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul><p>Add it to your request above and press the button again.</p></div>` : ''}
     </div>
     ${heroImage && heroImage.url ? `<p class="lgs-hero-credit">Photo: ${shell.creditLine(heroImage)}</p>` : ''}
   </section>
