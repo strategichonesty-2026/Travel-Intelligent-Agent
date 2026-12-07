@@ -286,3 +286,19 @@ test('S5 "I want a vacation": one friendly question and no recommendations', asy
   assert.ok(step.text.length < 200);
   assert.equal(engine.understand(S.S5, { today: TODAY, homeProfile: HOME }).routing.mode, 'CLARIFY');
 });
+
+/* ---------------- Utah report (revised utah.pdf, 2026-12-07) ---------------- */
+
+test('Utah report: Utah is kept even without "to" or "visit", and never swapped for a cruise or Cancun', async () => {
+  for (const text of [
+    'Utah trip for 2 adults from MSP in April 2027, budget $1,000',
+    'two of us, april 2027, utah, hiking, $1000',
+    'we want to visit Utah in April 2027, 2 adults, $1000',
+  ]) {
+    const { place, step } = await firstSteps(text);
+    assert.match(String(place), /utah/i, text);
+    assert.equal(step.field, 'unknown', text);
+    assert.match(step.text, /Utah/i, text);
+    assert.ok(!/Cancun|Canc[uú]n|cruise|Miami/i.test(JSON.stringify(step)), text);
+  }
+});

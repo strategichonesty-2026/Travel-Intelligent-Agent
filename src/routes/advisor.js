@@ -6,6 +6,7 @@
 
 const express = require('express');
 const { CATEGORIES } = require('../intelligence/categories');
+const { withoutDeparturePhrases } = require('../advisor/intentParser');
 const path = require('path');
 const views = require('../views/advisorViews');
 const accounts = require('../advisor/accounts');
@@ -186,6 +187,10 @@ function findUnknownPlace(profile, request) {
     if (home.includes(place.toLowerCase())) continue;
     return place.replace(/\b[a-z]/g, (c) => c.toUpperCase());
   }
+  // A US state or a well-known place named anywhere, in any case ("utah, hiking, $1000"; beta report
+  // 2026-12-06: "Utah" was lost and the report showed cruises and Cancun).
+  const named = new RegExp(`\\b(${KNOWN_UNPLANNED.join('|')})\\b`, 'i').exec(withoutDeparturePhrases(String(request)));
+  if (named && !home.includes(named[1].toLowerCase())) return named[1].toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\bDc\b/, 'DC');
   // A capitalised place after "in", "to" or "near" anywhere in the request ("a hotel in Chicago").
   for (const m of String(request).matchAll(/\b(?:in|to|near|around|visit(?:ing)?)\s+(?:the\s+)?([A-Z][a-z][A-Za-z.'-]*(?:\s+[A-Z][a-z][A-Za-z.'-]*){0,2})/g)) {
     const words = m[1].split(/\s+/).filter((w) => !NOT_A_PLACE.has(w.toLowerCase()) && !MONTH_WORDS.has(w.toLowerCase().replace(/\.$/, '')));
@@ -198,6 +203,19 @@ function findUnknownPlace(profile, request) {
 
 // Two-letter codes that are also everyday words (in, or, me, ok, hi, oh) are left out.
 const US_STATES = 'AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|ID|IL|IA|KS|KY|LA|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming';
+
+// Places people name that the app has no researched options for yet. Covered places (Colorado,
+// Arizona, Florida, Mexico...) are filtered out by the category check in unknownPlace.
+const KNOWN_UNPLANNED = [
+  'alabama', 'alaska', 'arkansas', 'connecticut', 'delaware', 'georgia', 'idaho', 'illinois', 'indiana', 'iowa', 'kansas', 'kentucky',
+  'louisiana', 'maine', 'maryland', 'massachusetts', 'michigan', 'mississippi', 'missouri', 'montana', 'nebraska', 'new hampshire',
+  'new jersey', 'new mexico', 'new york', 'north carolina', 'north dakota', 'ohio', 'oklahoma', 'oregon', 'pennsylvania',
+  'rhode island', 'south carolina', 'south dakota', 'tennessee', 'texas', 'utah', 'vermont', 'virginia', 'washington dc',
+  'west virginia', 'wyoming', 'san francisco', 'seattle', 'portland', 'chicago', 'boston', 'nashville', 'new orleans', 'austin',
+  'salt lake city', 'zion', 'moab', 'yellowstone', 'grand teton', 'glacier national park', 'black hills', 'mount rushmore',
+  'smoky mountains', 'great smoky mountains', 'banff', 'paris', 'london', 'rome', 'tokyo', 'europe', 'italy', 'spain', 'japan',
+  'costa rica', 'iceland', 'ireland', 'nepal', 'kathmandu', 'canada', 'toronto', 'vancouver',
+];
 
 const MONTH_WORDS = new Set(['jan', 'january', 'feb', 'february', 'mar', 'march', 'apr', 'april', 'may', 'jun', 'june', 'jul', 'july', 'aug', 'august', 'sep', 'sept', 'september', 'oct', 'october', 'nov', 'november', 'dec', 'december']);
 

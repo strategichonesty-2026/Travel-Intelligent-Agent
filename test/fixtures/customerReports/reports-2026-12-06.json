@@ -1,86 +1,93 @@
 {
- "note": "The four beta customer reports of 2026-12-06 (live site, before the fix), reduced to the request and the wrong results, plus the five new scenarios used as regression tests. Personal details removed.",
- "camping": {
-  "request": "i want to go camping in north shore, minnesota in July, 2027",
-  "before": {
-   "placesNamed": [
-    "minnesota"
-   ],
-   "assumptions": [
-    "No year given, so July 2027 was assumed.",
-    "No departure city given, so your home airport from your Profile (MSP) is used."
-   ],
-   "summary": "5 researched campground(s) meet every requirement you gave.",
-   "strictQualificationPass": 1,
-   "nightsAssumed": 2,
-   "firstResults": [
-    "Floodwood, MN",
-    "Centerville / Lino Lakes, MN",
-    "Maple Plain, MN",
-    "Lake Elmo, MN",
-    "Ortonville, MN"
-   ],
-   "resultsShown": 32
-  }
- },
- "mountain": {
-  "request": "Two of us from Minneapolis–St. Paul, travelling in February 2027. We want 3 to 4 nights. We want adventure and outdoor activities. We would like a mountain getaway. We prefer to fly. We prefer a resort or hotel. Our maximum total budget is $2,000.",
-  "before": {
-   "routedTo": "getaways",
-   "results": "12 search links (RVshare, Outdoorsy, RVezy, Harvest Hosts, Hipcamp, Campspot, KOA, Airbnb, Vrbo, ...) near Minneapolis–St. Paul",
-   "budgetUsed": false,
-   "destinationQuestion": false
-  }
- },
- "coloradoApril": {
-  "request": "Two of us from Minneapolis–St. Paul, travelling in april 2027. We want a weekend getaway of 2 nights. We want adventure and outdoor activities. We would like a mountain getaway. We prefer to fly. Our maximum total budget is $1,000.",
-  "before": {
-   "routedTo": "colorado",
-   "onlySight": "Trail Ridge Road (closed until late May)",
-   "internalText": "Outside the traveler's defined peak seasons (Jun-Aug camping / Nov-Mar warm escape); neutral baseline applied.",
-   "budgetShown": false
-  }
- },
- "sanFrancisco": {
-  "request": "make me a road trip for 2 person to san francisco, ca in mar 2026",
-  "before": {
-   "results": [
-    "Hotel Riu Cancún (all-inclusive resort)",
-    "Independence of the Seas (Caribbean cruise)",
-    "MSC Seaside Bahamas",
-    "Riu Palace Las Americas",
-    "Miami Beach hotel stay",
-    "Carnival Breeze"
-   ],
-   "destinationKept": false,
-   "driveKept": false
-  }
- },
- "newScenarios": [
-  {
-   "id": "S1",
-   "request": "Caribbean cruise for two from Florida, 5 to 7 nights in February 2027, budget $2,500",
-   "expect": "Cruise page; 5 to 7 nights, $2,500 and Florida departure kept"
+  "note": "The four beta customer reports of 2026-12-06 (live site, before the fix), reduced to the request and the wrong results, plus the five new scenarios used as regression tests. Personal details removed.",
+  "camping": {
+    "request": "i want to go camping in north shore, minnesota in July, 2027",
+    "before": {
+      "placesNamed": [
+        "minnesota"
+      ],
+      "assumptions": [
+        "No year given, so July 2027 was assumed.",
+        "No departure city given, so your home airport from your Profile (MSP) is used."
+      ],
+      "summary": "5 researched campground(s) meet every requirement you gave.",
+      "strictQualificationPass": 1,
+      "nightsAssumed": 2,
+      "firstResults": [
+        "Floodwood, MN",
+        "Centerville / Lino Lakes, MN",
+        "Maple Plain, MN",
+        "Lake Elmo, MN",
+        "Ortonville, MN"
+      ],
+      "resultsShown": 32
+    }
   },
-  {
-   "id": "S2",
-   "request": "Three nights in a hotel in Chicago in May 2027 for two, we will drive",
-   "expect": "Chicago is kept: the app says it cannot plan Chicago yet and offers search links; no beach hotel or cruise is suggested"
+  "mountain": {
+    "request": "Two of us from Minneapolis–St. Paul, travelling in February 2027. We want 3 to 4 nights. We want adventure and outdoor activities. We would like a mountain getaway. We prefer to fly. We prefer a resort or hotel. Our maximum total budget is $2,000.",
+    "before": {
+      "routedTo": "getaways",
+      "results": "12 search links (RVshare, Outdoorsy, RVezy, Harvest Hosts, Hipcamp, Campspot, KOA, Airbnb, Vrbo, ...) near Minneapolis–St. Paul",
+      "budgetUsed": false,
+      "destinationQuestion": false
+    }
   },
-  {
-   "id": "S3",
-   "request": "RV trip to the Black Hills in June 2027 for a family of four",
-   "expect": "Black Hills is kept, not dropped; no cruise or resort"
+  "coloradoApril": {
+    "request": "Two of us from Minneapolis–St. Paul, travelling in april 2027. We want a weekend getaway of 2 nights. We want adventure and outdoor activities. We would like a mountain getaway. We prefer to fly. Our maximum total budget is $1,000.",
+    "before": {
+      "routedTo": "colorado",
+      "onlySight": "Trail Ridge Road (closed until late May)",
+      "internalText": "Outside the traveler's defined peak seasons (Jun-Aug camping / Nov-Mar warm escape); neutral baseline applied.",
+      "budgetShown": false
+    }
   },
-  {
-   "id": "S4",
-   "request": "Cancoon in Januray 2027 for two, budget $1,800, all inclusive",
-   "expect": "Read as Cancun, January 2027; Mexico page; $1,800 kept"
+  "sanFrancisco": {
+    "request": "make me a road trip for 2 person to san francisco, ca in mar 2026",
+    "before": {
+      "results": [
+        "Hotel Riu Cancún (all-inclusive resort)",
+        "Independence of the Seas (Caribbean cruise)",
+        "MSC Seaside Bahamas",
+        "Riu Palace Las Americas",
+        "Miami Beach hotel stay",
+        "Carnival Breeze"
+      ],
+      "destinationKept": false,
+      "driveKept": false
+    }
   },
-  {
-   "id": "S5",
-   "request": "I want a vacation",
-   "expect": "One friendly question, no recommendations"
+  "newScenarios": [
+    {
+      "id": "S1",
+      "request": "Caribbean cruise for two from Florida, 5 to 7 nights in February 2027, budget $2,500",
+      "expect": "Cruise page; 5 to 7 nights, $2,500 and Florida departure kept"
+    },
+    {
+      "id": "S2",
+      "request": "Three nights in a hotel in Chicago in May 2027 for two, we will drive",
+      "expect": "Chicago is kept: the app says it cannot plan Chicago yet and offers search links; no beach hotel or cruise is suggested"
+    },
+    {
+      "id": "S3",
+      "request": "RV trip to the Black Hills in June 2027 for a family of four",
+      "expect": "Black Hills is kept, not dropped; no cruise or resort"
+    },
+    {
+      "id": "S4",
+      "request": "Cancoon in Januray 2027 for two, budget $1,800, all inclusive",
+      "expect": "Read as Cancun, January 2027; Mexico page; $1,800 kept"
+    },
+    {
+      "id": "S5",
+      "request": "I want a vacation",
+      "expect": "One friendly question, no recommendations"
+    }
+  ],
+  "utah": {
+    "file": "revised utah.pdf",
+    "trip": "/advisor/trips/bJTXoLMzBQqzBVzxf3EzyA",
+    "request": "Utah trip for 2 adults from MSP in April 2027, budget $1,000",
+    "was": "Profile said Any warm-weather trip; report showed MSC cruise, Cancun, Miami, Colorado; 38 pages; Utah never mentioned",
+    "expected": "Utah kept; app says it cannot plan Utah yet and gives search links; no cruise, Cancun or Miami"
   }
- ]
 }
