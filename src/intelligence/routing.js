@@ -11,10 +11,11 @@
  */
 
 const { CATEGORIES, getCategory, categoryUrl } = require('./categories');
-const { withoutDeparturePhrases } = require('../advisor/intentParser');
+const { withoutDeparturePhrases, normalizeText } = require('../advisor/intentParser');
 
 const MODE = Object.freeze({ SINGLE: 'SINGLE', MULTI: 'MULTI', DISCOVERY: 'DISCOVERY', CLARIFY: 'CLARIFY' });
 
+const ROAD_TRIP_QUESTION = 'Where would you like to drive to? For example the North Shore of Lake Superior, the Black Hills or Colorado.';
 const CLARIFY_QUESTION = 'What kind of trip are you picturing, and roughly when? For example: a warm beach week in January, a camping weekend in Minnesota, or a Colorado road trip.';
 
 // Beta test (2026-12-07): "a mountain getaway ... We prefer to fly. We prefer a resort or hotel.
@@ -50,7 +51,10 @@ function replaceGenericGetaway(text, placeText, profile, hits) {
   }
 }
 
-function matchCategories(text, profile) {
+function matchCategories(rawText, profile) {
+  // Read the same corrected words the parser read ("Cancoon" is Cancun), so a typo never changes
+  // the category (2026-12-07).
+  const text = normalizeText(rawText).text;
   const placeText = withoutDeparturePhrases(text);
   const hits = [];
   for (const c of CATEGORIES) {
@@ -122,6 +126,17 @@ function routeRequest(text, profile) {
       explanation: `The request covers ${categories.length} categories (${categories.map((c) => c.label).join(', ')}), so the Advisor researches and compares them together with the same travelers, dates and budget.`,
     };
   }
+  // A drive or road trip with no place named: ask where to, never fill in flights, cruises or
+  // resorts (2026-12-07: a road trip got a Cancun resort and a Caribbean cruise).
+  if (DRIVE.test(text) && !FLY.test(text) && !(profile.preferences?.destinations || []).length && !(profile.preferences?.regions || []).length) {
+    return {
+      mode: MODE.CLARIFY,
+      categories: [],
+      target: null,
+      question: ROAD_TRIP_QUESTION,
+      explanation: 'You want to drive but did not say where, so one question is asked instead of suggesting flights, cruises or resorts.',
+    };
+  }
   if (hasDiscoverySignal(profile)) {
     return {
       mode: MODE.DISCOVERY,
@@ -140,4 +155,4 @@ function routeRequest(text, profile) {
   };
 }
 
-module.exports = { routeRequest, matchCategories, hasDiscoverySignal, MODE, CLARIFY_QUESTION };
+module.exports = { routeRequest, matchCategories, hasDiscoverySignal, MODE, CLARIFY_QUESTION, ROAD_TRIP_QUESTION };

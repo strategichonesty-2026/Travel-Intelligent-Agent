@@ -166,7 +166,10 @@ function parseOrigin(text, profile) {
     // being visited, not where the traveler leaves from, so only cities and airports count there.
     const hit = ORIGINS.find((o) => {
       const m = o.re.exec(chunk);
-      return m && !(isWholeText && /^minnesota$/i.test(m[1]));
+      // In the whole sentence, "to Seattle" / "visit Denver" is where they are going, not where they
+      // leave from (2026-12-07: "fly to Seattle" set Seattle as the departure city).
+      const goingThere = isWholeText && m && /\b(?:to|into|visit(?:ing)?|towards?|in|at|around|near)\s+(?:the\s+)?$/i.test(chunk.slice(0, m.index));
+      return m && !goingThere && !(isWholeText && /^minnesota$/i.test(m[1]));
     });
     if (hit) {
       profile.origin = { airport: hit.airport, city: hit.city, source: 'request' };

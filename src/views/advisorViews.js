@@ -227,7 +227,8 @@ function intakeStep(intake) {
   return `<section class="lgs-intake" id="intake" aria-live="polite" aria-label="Trip conversation">
     <form method="post" action="/plan/step" class="lgs-intake-sum">${hidden}<span class="ui-small"><b>What I understood so far</b> (tap to change):</span> ${sum}</form>
     <div class="lgs-agent">${state.note ? `<p class="ui-small ui-muted">${esc(state.note)}</p>` : ''}<p class="lgs-agent-say">${esc(step.text)}</p></div>
-    ${step.kind === 'noted' ? '' : `<form method="post" action="/plan/step" class="lgs-quick">${hidden}${quick}<button type="submit" name="answer" value="skip" class="lgs-chip lgs-chip-skip">Not sure / skip</button></form>
+    ${step.kind === 'links' ? `<ul class="lgs-links">${(step.links || []).map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a></li>`).join('')}</ul>` : ''}
+    ${step.kind === 'noted' || step.kind === 'links' ? '' : `<form method="post" action="/plan/step" class="lgs-quick">${hidden}${quick}<button type="submit" name="answer" value="skip" class="lgs-chip lgs-chip-skip">Not sure / skip</button></form>
     <form method="post" action="/plan/step" class="lgs-intake-type">${hidden}<label class="sr-only" for="intake-text">Or type your answer</label><input id="intake-text" name="answer_text" maxlength="300" autocomplete="off" placeholder="Or type your answer in your own words"><button type="submit" class="ui-btn ui-btn-primary">Send</button></form>`}
   </section>`;
 }
@@ -360,7 +361,8 @@ function optionCard(o, report, { featured = false } = {}) {
 function compareTable(report, { trip = null, picks = [] } = {}) {
   const ws = require('./tripWorkspaceViews');
   const chosen = report.options.filter((o) => picks.includes(o.id));
-  const opts = chosen.length >= 2 ? chosen : report.options;
+  // The three best options by default (owner review 2026-12-07); others can be picked to compare.
+  const opts = chosen.length >= 2 ? chosen : report.options.slice(0, 3);
   const row = (label, fn) => `<tr><th scope="row">${esc(label)}</th>${opts.map((o) => `<td>${fn(o)}</td>`).join('')}</tr>`;
   return `${report.options.length > 2 ? ws.pickForm(report, chosen.length >= 2 ? picks : []) : ''}<div class="table-wrap"><table class="compare">
 <thead><tr><th></th>${opts.map((o) => `<th scope="col">${o.images?.images?.[0] ? `<img class="thumb" src="${esc(o.images.images[0].url)}" alt="" loading="lazy">` : ''}${esc(o.shortName)}${o.badges.length ? `<br><span class="pill">${esc(o.badges[0])}</span>` : ''}</th>`).join('')}</tr></thead>
@@ -376,8 +378,11 @@ ${row('Weather (typical)', (o) => (o.climate?.available ? `${esc(o.climate.avgHi
 ${row('Food match', (o) => (o.foodMatch?.hits?.length ? esc(o.foodMatch.hits.join(', ')) : '<span class="muted">no evidence</span>'))}
 ${row('Documents', (o) => esc(o.documents?.text?.split('.')[0] || '—'))}
 ${ws.compareRows(report, opts, trip)}
+</tbody></table></div>
+${!chosen.length && report.options.length > 3 ? `<p class="small muted">Showing the top 3 of ${report.options.length} options. Pick others above to compare them.</p>` : ''}
+<details class="appendix"><summary>Appendix: how each match score was worked out</summary><div class="table-wrap"><table class="score-appendix"><tbody>
 ${['budget', 'weather', 'accommodation', 'tripType', 'food', 'experience', 'convenience', 'priceConfidence'].map((k) => row(report.factorLabels[k], (o) => `<span class="meter"><span style="width:${Math.round(o.factors[k] * 100)}%"></span></span>`)).join('')}
-</tbody></table></div>`;
+</tbody></table></div></details>`;
 }
 
 function flightsPanel(report) {

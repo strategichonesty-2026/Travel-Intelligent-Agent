@@ -29,7 +29,7 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const cleanText = (x, n = 80) => String(x || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 function emptyState(original = '') {
-  return { v: 1, original: cleanText(original, 300), dest: [], unknown: '', unknownDone: false, noted: false, discovery: false, weather: '', types: [], activities: [], excl: [], month: null, year: null, flexible: false, adults: 2, adultsSaid: false, children: 0, budget: null, budgetScope: '', mode: '', nights: null, pastAsk: null, asked: [], field: '', nothing: false, note: '', askName: false, cheap: false, keep: false, origin: null, needOrigin: false };
+  return { v: 1, original: cleanText(original, 300), dest: [], unknown: '', unknownDone: false, noted: false, links: false, discovery: false, weather: '', types: [], activities: [], excl: [], month: null, year: null, flexible: false, adults: 2, adultsSaid: false, children: 0, budget: null, budgetScope: '', mode: '', nights: null, pastAsk: null, asked: [], field: '', nothing: false, note: '', askName: false, cheap: false, keep: false, origin: null, needOrigin: false };
 }
 
 /** Re-checks a state that came back from the page: only known fields, clamped and cleaned. */
@@ -40,6 +40,7 @@ function sanitize(raw) {
   s.unknown = cleanText(raw.unknown, 60);
   s.unknownDone = Boolean(raw.unknownDone);
   s.noted = Boolean(raw.noted);
+  s.links = Boolean(raw.links);
   s.discovery = Boolean(raw.discovery);
   s.weather = ['warm', 'cold', 'mild'].includes(raw.weather) ? raw.weather : '';
   s.types = (Array.isArray(raw.types) ? raw.types : []).map((t) => cleanText(t, 30)).slice(0, 4);
@@ -122,6 +123,23 @@ function startState(parsedProfile, original, { now = new Date(), pastDate = null
 function nextStep(state) {
   const s = state;
   const dest = s.dest.map(label).join(' or ');
+  if (s.links && s.unknown) {
+    // Never swap the customer's place for another one (2026-12-07): give honest search links for the
+    // place they named, with no prices or availability claimed.
+    const q = encodeURIComponent(s.unknown);
+    const from = s.origin?.airport || 'MSP';
+    return {
+      kind: 'links',
+      text: `Here is where to research ${s.unknown} yourself. These are search pages, not prices I checked. I keep ${s.unknown} as your destination; I will not swap it for somewhere else.`,
+      links: [
+        { label: `Flights from ${from} to ${s.unknown} (Google Flights)`, url: `https://www.google.com/travel/flights?q=${encodeURIComponent(`flights from ${from} to ${s.unknown}`)}` },
+        { label: `Hotels in ${s.unknown} (Google Hotels)`, url: `https://www.google.com/travel/hotels/${q}` },
+        { label: `Driving directions to ${s.unknown} (Google Maps)`, url: `https://www.google.com/maps/dir/?api=1&destination=${q}` },
+        { label: `Official visitor information for ${s.unknown}`, url: `https://www.google.com/search?q=${encodeURIComponent(`${s.unknown} official visitor guide`)}` },
+      ],
+      chips: [],
+    };
+  }
   if (s.noted) return { kind: 'noted', text: `Thank you. I've noted ${s.unknown || 'that place'} so I know people want it. Whenever you're ready, tell me another place or a kind of trip and I'll plan it with you.`, chips: [] };
   if (s.pastAsk) {
     const p = s.pastAsk;
@@ -129,7 +147,7 @@ function nextStep(state) {
     return { kind: 'ask', field: 'past', text: `${lead}${p.month} ${p.year} has already passed. Did you mean ${p.month} ${p.fixedYear}?`, chips: [{ label: `Yes, ${p.month} ${p.fixedYear}`, value: 'yes' }, { label: 'A different month', value: 'different' }] };
   }
   if (s.unknown && !s.unknownDone && !s.dest.length) {
-    return { kind: 'ask', field: 'unknown', text: `${s.unknown} sounds lovely, but I don't have reliable hotel and price information for it yet, so I won't guess. I can show the closest matches I can plan, or note ${s.unknown} for later.`, chips: [{ label: 'Show the closest matches', value: 'closest' }, { label: 'Note it for later', value: 'note' }] };
+    return { kind: 'ask', field: 'unknown', text: `${s.unknown} sounds lovely, but I don't have reliable hotel and price information for it yet, so I won't guess. I can give you search links for ${s.unknown}, note it for later, or, only if you want, suggest other places I can plan.`, chips: [{ label: `Search links for ${s.unknown}`, value: 'links' }, { label: 'Note it for later', value: 'note' }, { label: 'Suggest other places', value: 'closest' }] };
   }
   const hasWhere = s.dest.length || s.discovery || s.weather || s.types.length || s.activities.length || s.unknownDone;
   if (!hasWhere && s.askName) return { kind: 'ask', field: 'where', text: 'Great, where to?', chips: [{ label: 'Not sure, suggest ideas', value: 'suggest ideas' }] };
@@ -228,7 +246,8 @@ async function turn(rawState, { answer = '', edit = '' } = {}, { now = new Date(
     return finish(s);
   }
   if (field === 'unknown') {
-    if (/^(closest|show|yes)/i.test(a)) { s.unknownDone = true; s.discovery = true; } else if (/^(note|later)/i.test(a)) s.noted = true;
+    if (/^(links?|search)/i.test(a)) s.links = true;
+    else if (/^(closest|show|yes|suggest)/i.test(a)) { s.unknownDone = true; s.discovery = true; } else if (/^(note|later)/i.test(a)) s.noted = true;
     s.field = '';
     return finish(s);
   }
@@ -301,7 +320,7 @@ function composeRequest(state, now = new Date()) {
 function summary(state) {
   const s = state;
   const out = [];
-  out.push({ key: 'where', label: s.dest.length ? s.dest.map(label).join(' or ') : s.discovery ? 'Ideas wanted' : (s.activities.concat(s.weather ? [s.weather] : []).join(', ') || 'Where: not set'), assumed: false });
+  out.push({ key: 'where', label: s.dest.length ? s.dest.map(label).join(' or ') : s.discovery ? 'Ideas wanted' : (s.unknown ? s.unknown : s.activities.concat(s.weather ? [s.weather] : []).map((x) => x.replace(/_/g, ' ')).join(', ') || 'Where: not set'), assumed: false });
   out.push({ key: 'when', label: s.month ? `${s.month} ${s.year}` : s.flexible ? 'Flexible dates' : 'When: not set', assumed: false });
   out.push({ key: 'who', label: `${s.adults} adult${s.adults === 1 ? '' : 's'}${s.children ? ` + ${s.children} child${s.children === 1 ? '' : 'ren'}` : ''}${s.adultsSaid ? '' : ' (assumed)'}`, assumed: !s.adultsSaid });
   if (s.origin) out.push({ key: 'from', label: `From ${s.origin.city || s.origin.airport}`, assumed: false });

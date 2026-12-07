@@ -116,6 +116,7 @@ test('camping report: the page shows Best matches, Possible alternatives and Not
   const html = requestPanel(await run(REPORTS.camping.request));
   assert.match(html, /Best matches \(\d+\)/);
   assert.match(html, /Possible alternatives \(\d+\)/);
+  assert.match(html, /Appendix: research details/);
   assert.match(html, /Not a match \(\d+\)/);
   assert.match(html, /Where:<\/b> North Shore of Lake Superior, Minnesota/);
   assert.match(html, /Driving from:<\/b> home \(55449\)/);
@@ -181,4 +182,107 @@ test('"3-4 nights" is a length, not a negative number or a date range', () => {
   assert.deepEqual(p.conflicts || [], []);
   assert.ok((parseWithRules('-2 adults to Mexico in March', { today: TODAY }).conflicts || []).some((c) => c.code === 'NEGATIVE_NUMBER'), 'a real negative number is still caught');
   assert.equal(parseWithRules('February 3-4 for two', { today: TODAY }).dates.label, 'February 3–4, 2027');
+});
+
+/* ---------------- April Colorado mountain trip ---------------- */
+
+test('April Colorado report: no winter-closed road in the outline, no internal wording, budget kept', async () => {
+  const out = await run(REPORTS.coloradoApril.request);
+  assert.deepEqual(out.understanding.routing.categories.map((c) => c.id), ['colorado']);
+  const r = out.results[0];
+  const top = r.items[0];
+  assert.ok(!top.itinerary.some((d) => /Trail Ridge Road/.test(d.title)), 'Trail Ridge Road is closed in April');
+  assert.ok(!JSON.stringify(r).includes("traveler's defined peak seasons"), 'no internal season text');
+  assert.ok(!JSON.stringify(r).includes('WARM_ESCAPE'));
+  assert.match(r.summary, /Your budget: \$1,000 total/);
+  assert.equal(out.understanding.profile.dates.nights, 2);
+  assert.equal(out.understanding.profile.dates.month, 'April');
+});
+
+/* ---------------- San Francisco road trip ---------------- */
+
+const intake = require('../src/routes/intake');
+const { unknownPlace } = require('../src/routes/advisor');
+const { cleanRequest } = require('../src/routes/requestCleanup');
+
+async function firstSteps(text) {
+  const c = cleanRequest(text, TODAY);
+  const parsed = parseWithRules(c.text, { today: TODAY });
+  const place = unknownPlace(parsed, c.text);
+  const state = intake.startState(parsed, c.text, { now: TODAY, pastDate: c.pastDate, unknownPlace: place });
+  return { c, parsed, place, state, step: intake.nextStep(state, TODAY) };
+}
+
+test('San Francisco report: the named city is kept, never swapped for Cancun or a cruise', async () => {
+  const parse = (t, now) => Promise.resolve({ profile: parseWithRules(t, { today: now }) });
+  const { place, state, step } = await firstSteps(REPORTS.sanFrancisco.request);
+  assert.equal(place, 'San Francisco, CA');
+  assert.equal(step.field, 'past', 'the past date (March 2026) is asked about first, never changed silently');
+  let next = await intake.turn(state, { answer: 'yes' }, { now: TODAY, parse });
+  assert.equal(next.step.field, 'unknown');
+  assert.match(next.step.text, /San Francisco, CA/);
+  assert.deepEqual(next.step.chips.map((c) => c.value), ['links', 'note', 'closest'], 'search links come first; other places only if asked');
+  next = await intake.turn(next.state, { answer: 'links' }, { now: TODAY, parse });
+  assert.equal(next.step.kind, 'links');
+  assert.match(next.step.text, /will not swap it/);
+  assert.ok(next.step.links.every((l) => /San%20Francisco|San Francisco/.test(l.url + l.label)));
+  assert.ok(next.step.links.some((l) => /maps\/dir/.test(l.url)), 'driving directions for a road trip');
+  assert.ok(!/Cancun|Canc[uú]n|cruise/i.test(JSON.stringify(next.step)));
+});
+
+test('San Francisco report: a road trip with no place asks where to drive instead of suggesting flights or cruises', () => {
+  const u = engine.understand('road trip for two in May 2027, budget $1,500', { today: TODAY, homeProfile: HOME });
+  assert.equal(u.routing.mode, 'CLARIFY');
+  assert.match(u.routing.question, /Where would you like to drive to/);
+});
+
+test('a place going to is not read as the departure city ("fly to Seattle")', () => {
+  const p = parseWithRules('fly to Seattle in June 2027 for 2', { today: TODAY });
+  assert.notEqual(p.origin?.city, 'Seattle');
+  assert.equal(unknownPlace(p, 'fly to Seattle in June 2027 for 2'), 'Seattle');
+  assert.equal(unknownPlace(parseWithRules('trip to Denver, in March 2027', { today: TODAY }), 'trip to Denver, in March 2027'), null, 'Denver is covered by Colorado');
+});
+
+/* ---------------- Five new scenarios ---------------- */
+
+const S = Object.fromEntries(REPORTS.newScenarios.map((x) => [x.id, x.request]));
+
+test('S1 cruise from Florida: cruise page, 5 to 7 nights, $2,500 and Florida departure kept', () => {
+  const u = engine.understand(S.S1, { today: TODAY, homeProfile: HOME });
+  assert.deepEqual(u.routing.categories.map((c) => c.id), ['cruise']);
+  assert.deepEqual(u.profile.dates.nightsRange, { min: 5, max: 7 });
+  assert.equal(u.profile.budget.amount, 2500);
+  assert.equal(u.profile.departureRegion, 'florida');
+  assert.ok(!u.profile.preferences.destinations.includes('florida'), 'Florida is the departure, not the destination');
+});
+
+test('S2 Chicago hotel by car: Chicago is kept and nothing else is suggested', async () => {
+  const { place, step } = await firstSteps(S.S2);
+  assert.equal(place, 'Chicago');
+  assert.equal(step.field, 'unknown');
+  assert.match(step.text, /Chicago/);
+  assert.ok(!/Cancun|cruise|beach/i.test(step.text));
+  assert.equal(engine.understand(S.S2, { today: TODAY, homeProfile: HOME }).routing.mode, 'CLARIFY', 'a drive with no known place is never planned as a beach hotel');
+});
+
+test('S3 RV to the Black Hills: the place is kept, not dropped', async () => {
+  const { place, step } = await firstSteps(S.S3);
+  assert.equal(place, 'Black Hills');
+  assert.equal(step.field, 'unknown');
+});
+
+test('S4 misspelled Cancun in January: read correctly and sent to Mexico with the budget', () => {
+  const u = engine.understand(cleanRequest(S.S4, TODAY).text, { today: TODAY, homeProfile: HOME });
+  assert.deepEqual(u.routing.categories.map((c) => c.id), ['mexico']);
+  assert.equal(u.profile.dates.month, 'January');
+  assert.equal(u.profile.dates.year, 2027);
+  assert.equal(u.profile.budget.amount, 1800);
+  assert.ok(u.profile.preferences.destinations.includes('cancun'));
+});
+
+test('S5 "I want a vacation": one friendly question and no recommendations', async () => {
+  const { step } = await firstSteps(S.S5);
+  assert.equal(step.kind, 'ask');
+  assert.ok(step.text.length < 200);
+  assert.equal(engine.understand(S.S5, { today: TODAY, homeProfile: HOME }).routing.mode, 'CLARIFY');
 });

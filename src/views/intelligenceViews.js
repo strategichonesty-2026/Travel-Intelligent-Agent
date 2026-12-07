@@ -91,8 +91,8 @@ function groupedItems(result) {
   const notMatch = result.notMatches || [];
   return `
     <h3 class="req-h3">Best matches (${best.length})</h3>
-    ${best.length ? `<div class="grid">${best.map(itemCard).join('')}</div>` : '<p class="sub">None confirmed yet. See the possible alternatives below.</p>'}
-    ${alt.length ? `<h3 class="req-h3">Possible alternatives (${alt.length})</h3><p class="sub">Nothing rules these out, but something you asked is not confirmed. Each card says what.</p><div class="grid">${alt.slice(0, 9).map(itemCard).join('')}</div>` : ''}
+    ${best.length ? `<div class="grid">${best.slice(0, 3).map(itemCard).join('')}</div>${best.length > 3 ? `<details class="req-more"><summary>${best.length - 3} more best matches</summary><div class="grid">${best.slice(3).map(itemCard).join('')}</div></details>` : ''}` : '<p class="sub">None confirmed yet. See the possible alternatives below.</p>'}
+    ${alt.length ? `<details class="req-more"${best.length ? '' : ' open'}><summary>Possible alternatives (${alt.length})</summary><p class="sub">Nothing rules these out, but something you asked is not confirmed. Each card says what.</p><div class="grid">${alt.map(itemCard).join('')}</div></details>` : ''}
     ${notMatch.length ? `<details class="req-notmatch"><summary>Not a match (${notMatch.length})</summary><ul>${notMatch.map((n) => `<li><b>${esc(n.name)}</b>: ${esc(n.reason)}</li>`).join('')}</ul></details>` : ''}`;
 }
 
@@ -133,7 +133,7 @@ function requestPanel(run, { saveAction = null } = {}) {
     ${(result.itinerary || []).length ? `<h3 class="req-h3">Suggested day-by-day outline</h3><ol class="req-itin">${result.itinerary.map((d) => `<li><b>Day ${esc(d.day)}: ${esc(d.title)}</b> ${esc(d.detail)}</li>`).join('')}</ol><p class="disclaimer">${esc(result.itinerary[0].label)}</p>` : ''}
     ${(result.otherPlaces || []).length ? `<h3 class="req-h3">Other places in ${esc(result.label)}</h3><div class="grid">${result.otherPlaces.slice(0, 4).map(itemCard).join('')}</div>` : ''}
     ` : `<p class="flags">Research could not run: ${esc(run.warnings.join(' '))}</p>`}
-    ${providersLine(run)}
+    <details class="req-appendix"><summary>Appendix: research details</summary>${providersLine(run)}</details>
     <div class="req-actions">
       ${saveAction ? `<form method="post" action="${esc(saveAction)}"><input type="hidden" name="request" value="${esc(u.request)}"><input type="hidden" name="category" value="${esc(result?.categoryId || '')}"><button class="submit-btn" type="submit">Save to My trips</button></form>` : ''}
       <a class="btn-sm-outline" href="${esc(back)}">Change the request</a>
@@ -156,6 +156,7 @@ const PANEL_CSS = `
   .req-costs .num { font-family: 'Space Mono', monospace; text-align: right; white-space: nowrap; }
   .req-itin { font-size: 13px; padding-left: 20px; }
   .req-follow { background: rgba(63,110,122,.1); padding: 8px 12px; border-radius: 4px; font-size: 13px; }
+  .facts .fact { display: inline-block; margin: 0 12px 6px 0; }
   .req-notmatch ul { font-size: 12px; padding-left: 18px; }
   .req-providers ul { list-style: none; padding: 0; }
   .req-providers li { margin: 4px 0; font-size: 12px; }

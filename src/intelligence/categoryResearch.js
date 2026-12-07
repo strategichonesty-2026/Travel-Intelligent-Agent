@@ -273,7 +273,7 @@ const WINTER_MONTHS = [11, 12, 1, 2, 3, 4];
 function seasonalHighlights(destId, profile) {
   const all = HIGHLIGHTS[destId] || [];
   const m = profile.dates?.earliestDeparture ? Number(profile.dates.earliestDeparture.slice(5, 7)) : null;
-  if (!m || !WINTER_MONTHS.includes(m)) return all;
+  if (!m || !WINTER_MONTHS.includes(m)) return all.filter((h) => h.season !== 'winter');
   return all.filter((h) => !/clos(es|ed)[^.]*winter/i.test(h.note || ''));
 }
 

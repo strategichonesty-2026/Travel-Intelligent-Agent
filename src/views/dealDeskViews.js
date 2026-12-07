@@ -523,7 +523,7 @@ function destinationCard(d, prefTags, categoryId) {
       <p class="ui-card-sub">${icon('pin')} ${esc(d.region)}</p>
       <div class="ui-meter" aria-label="Seasonal fit ${d.seasonalFitScore} of 100"><span style="width:${Math.max(0, Math.min(100, Number(d.seasonalFitScore) || 0))}%"></span></div>
       <div class="ui-badges">${lbl(fit.text, fit.cls, 'Seasonal priority for your dates')}${prefTags.length ? (matched.length ? lbl(`Matches ${matched.length} of your preferences`, 'ok', matched.join(', ')) : lbl('No preference match', 'neutral', 'None of the preferences chosen on Discover match this place')) : ''}</div>
-      <p>${esc(d.seasonalFitReason)}</p>
+      <p>${esc(d.seasonalFitScore >= 70 ? 'A good season for your dates.' : d.seasonalFitScore >= 40 ? 'A fair season for your dates.' : 'Not a strong season for your dates: check the weather and what is open.')}</p>
       <div class="ui-chips ui-tags">${d.tags.map((t) => `<span class="ui-lbl ${matched.includes(t) ? 'ok' : 'neutral'}">${esc(t)}</span>`).join('')}</div>
       ${d.hurricaneRiskNote ? `<p class="ui-notice warn">${icon('alert')}<span>${esc(d.hurricaneRiskNote)}</span></p>` : ''}
       <details class="ui-more"><summary>About this idea</summary><div class="ui-more-body"><p class="disclaimer">Curated candidate, not independently researched like the campground list &mdash; no live flights/hotels adapter configured, so this is discovery-only, not bookable.</p>${d.airportCode ? `<p>Nearest major airport: <b>${esc(d.airportCode)}</b></p>` : ''}</div></details>
