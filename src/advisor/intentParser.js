@@ -28,6 +28,11 @@ const ORIGINS = [
   { re: /\b(fargo|far)\b/i, airport: 'FAR', city: 'Fargo' },
   { re: /\b(sioux falls|fsd)\b/i, airport: 'FSD', city: 'Sioux Falls' },
   { re: /\b(denver|den)\b/i, airport: 'DEN', city: 'Denver' },
+  // Beta test 2026-12-07 (T14, T15, T26): Rochester MN, Duluth and Galveston were not understood.
+  { re: /\b(rochester(?:,?\s*(?:mn|minnesota))?|rst)\b(?!,?\s*(?:ny|new york))/i, airport: 'RST', city: 'Rochester, MN' },
+  { re: /\b(duluth|dlh)\b/i, airport: 'DLH', city: 'Duluth' },
+  { re: /\b(st\.? cloud|saint cloud|stc)\b/i, airport: 'MSP', city: 'Minneapolis–St. Paul (nearest big airport to St. Cloud)' },
+  { re: /\b(houston|galveston|iah)\b/i, airport: 'IAH', city: 'Houston–Galveston' },
   { re: /\b(dallas|dfw)\b/i, airport: 'DFW', city: 'Dallas–Fort Worth' },
   { re: /\b(new york|nyc|jfk)\b/i, airport: 'JFK', city: 'New York' },
   { re: /\b(boston|bos)\b/i, airport: 'BOS', city: 'Boston' },
@@ -40,7 +45,9 @@ const ORIGINS = [
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const { regionsInText } = require('../intelligence/regions');
-const MONTH_RE = new RegExp(`\\b(${MONTHS.join('|')}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\\.?\\b(?:,?\\s+(\\d{4}))?`, 'i'); // "July, 2027" keeps its year (beta test 2026-12-07)
+// "Feb 5-9 2027" and "March 10 to 15, 2025" keep their year too (beta test 2026-12-07: T05/T11 said
+// "No year given" and T42 moved a 2025 trip to 2027 without saying so).
+const MONTH_RE = new RegExp(`\\b(${MONTHS.join('|')}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\\.?\\b(?:\\s*\\d{1,2}(?:st|nd|rd|th)?(?:\\s*(?:-|–|to|through|until)\\s*\\d{1,2}(?:st|nd|rd|th)?)?(?=,?\\s+\\d{4}\\b))?(?:,?\\s+(\\d{4}))?`, 'i'); // "July, 2027" keeps its year (beta test 2026-12-07)
 
 const DESTINATIONS = [
   ['cancun', /\bcanc[uú]n\b/i], ['riviera_maya', /\briviera maya|playa del carmen|tulum\b/i], ['mexico', /\bmexic(o|an)\b/i],
@@ -48,7 +55,7 @@ const DESTINATIONS = [
   ['punta_cana', /\bpunta cana|dominican\b/i], ['puerto_rico', /\bpuerto rico|san juan\b/i], ['florida', /\bflorida|miami|key west|fort lauderdale\b/i],
   ['hawaii', /\bhawai/i], ['aruba', /\baruba\b/i], ['puerto_vallarta', /\bpuerto vallarta|vallarta\b/i], ['cozumel', /\bcozumel\b/i],
   // Driving and domestic regions used by the category tabs (unified homepage).
-  ['colorado', /\bcolorado|rocky mountains?|rockies|estes park\b/i], ['niagara', /\bniagara\b/i], ['great_lakes', /\bgreat lakes|lake superior|lake michigan\b/i],
+  ['colorado', /\b(?:colorado|rocky mountains?|rockies|estes park|breckenridge|keystone|steamboat(?: springs)?|winter park|telluride|copper mountain|crested butte|vail|aspen|beaver creek|glenwood springs|durango)\b/i], ['niagara', /\bniagara\b/i], ['great_lakes', /\bgreat lakes|lake superior|lake michigan\b/i],
   ['san_diego', /\bsan diego\b/i], ['southern_california', /\bsouthern california|socal|los angeles|palm springs\b/i],
   ['arizona', /\barizona|sedona|grand canyon|scottsdale|phoenix|tucson\b/i], ['nevada', /\bnevada|las vegas|vegas\b/i],
   ['minnesota', /\bminnesota\b/i], ['wisconsin', /\bwisconsin\b/i],
@@ -279,8 +286,11 @@ function parseDates(text, profile, today) {
   if (!m) return;
   const month = monthIndex(m[1]);
   const todayY = today.getUTCFullYear();
-  let year = m[2] ? Number(m[2]) : todayY;
-  if (!m[2]) {
+  // One year written elsewhere in the request ("July 4th weekend 2027") is the trip's year.
+  const years = [...new Set([...String(text).matchAll(/\b(20[2-4]\d)\b/g)].map((x) => x[1]))];
+  const yearText = m[2] || (years.length === 1 ? years[0] : null);
+  let year = yearText ? Number(yearText) : todayY;
+  if (!yearText) {
     // Next occurrence of that month (if it's already past this month, it means next year).
     if (month < today.getUTCMonth()) year += 1;
     profile.assumptions.push(`No year given, so ${MONTHS[month][0].toUpperCase()}${MONTHS[month].slice(1)} ${year} was assumed.`);
@@ -288,7 +298,7 @@ function parseDates(text, profile, today) {
   let startDay = 1;
   let endDay = lastDayOfMonth(year, month);
   const t = text.toLowerCase();
-  const weeks = /\b(?:weeks?\s+(\d)(?:\s*(?:or|to|-|–|and)\s*(\d))?|(first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(?:(?:or|and|to|&|-|–)\s+(first|second|third|fourth|last|1st|2nd|3rd|4th)\s+)?weeks?)/.exec(t);
+  const weeks = /\b(?:weeks?\s+(\d)(?:\s*(?:or|to|-|–|and)\s*(\d))?|(first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(?:(?:or|and|to|&|-|–)\s+(first|second|third|fourth|last|1st|2nd|3rd|4th)\s+)?weeks?\b)/.exec(t);
   const ord = { first: 1, '1st': 1, second: 2, '2nd': 2, third: 3, '3rd': 3, fourth: 4, '4th': 4, last: 4 };
   if (weeks) {
     const w1 = weeks[1] ? Number(weeks[1]) : ord[weeks[3]];
@@ -308,6 +318,19 @@ function parseDates(text, profile, today) {
   const range = /\b(\d{1,2})\s*(?:-|–|to|through)\s*(\d{1,2})\b(?!\s*(?:-\s*)?(?:n(?:i(?:g(?:h(?:ts?)?)?)?)?\b|nights?|days?|weeks?))/.exec(text.slice(m.index, m.index + m[0].length + 12)) ||
     new RegExp(`\\b(\\d{1,2})\\s*(?:-|–|to)\\s*(\\d{1,2})\\s+${m[1]}`, 'i').exec(text);
   let flexible = true;
+  // One day named ("July 4th weekend", "4th of July"): a few days either side of it (beta test
+  // 2026-12-07, T21 read "July 4th weekend" as "weeks 4").
+  const oneDay = !range && (new RegExp(`^${m[1]}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)\\b|^${m[1]}\\.?\\s+(\\d{1,2})\\b(?!\\s*(?:-|–|to)\\s*\\d)`, 'i').exec(text.slice(m.index)) || new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)\\s+of\\s+${m[1]}`, 'i').exec(text));
+  let aroundDay = null;
+  if (oneDay && !weeks) {
+    const day = Number(oneDay[1] || oneDay[2]);
+    if (day >= 1 && day <= lastDayOfMonth(year, month)) {
+      aroundDay = day;
+      const startsThatDay = profile.dates.nights && !/\bweekend\b/i.test(text);
+      startDay = startsThatDay ? day : Math.max(1, day - 3);
+      endDay = Math.min(lastDayOfMonth(year, month), startsThatDay ? day + profile.dates.nights : day + 3);
+    }
+  }
   if (range && Number(range[1]) >= 1 && Number(range[2]) <= 31 && Number(range[2]) > Number(range[1])) {
     startDay = Number(range[1]);
     endDay = Number(range[2]);
@@ -326,7 +349,7 @@ function parseDates(text, profile, today) {
     earliestDeparture: earliest,
     latestReturn: iso(year, month, endDay),
     flexible,
-    label: weeks ? `${monthName} ${year}, weeks ${weeks[1] || ord[weeks[3]]}${(weeks[2] || weeks[4]) ? `–${weeks[2] || ord[weeks[4]]}` : ''}` : flexible ? `${monthName} ${year} (flexible)` : `${monthName} ${startDay}–${endDay}, ${year}`,
+    label: aroundDay ? `around ${monthName} ${aroundDay}, ${year}` : weeks ? `${monthName} ${year}, weeks ${weeks[1] || ord[weeks[3]]}${(weeks[2] || weeks[4]) ? `–${weeks[2] || ord[weeks[4]]}` : ''}` : flexible ? `${monthName} ${year} (flexible)` : `${monthName} ${startDay}–${endDay}, ${year}`,
   };
 }
 
@@ -356,6 +379,17 @@ function parseNights(text, profile) {
     profile.dates.nights = 2;
     profile.dates.weekend = true;
   }
+}
+
+// Explicit exclusions ("no cruises", "not Mexico", "don't want camping"): each negation covers the
+// words after it up to the end of the clause ("no camping or cabins").
+const NEG = String.raw`\b(?:no|not|never|without|avoid|except|skip|hate|dislike|exclude|rather not|don'?t (?:want|like|need)|do not (?:want|like|need)|not interested in|nothing like)\s+(?:a\s+|an\s+|any\s+|the\s+|to\s+|going to\s+|go(?:ing)? on (?:a\s+)?)?`;
+const CLAUSE = String.raw`(?:(?!\b(?:but|however|though|although|yet|instead|except|want|like|love|prefer)\b)[^.;!?,])`;
+const NEG_SPAN = () => new RegExp(`${NEG}(${CLAUSE}{0,40}(?:,\\s*(?:or|and|nor)\\s+${CLAUSE}{0,25})?)`, 'gi');
+
+/** The request without its "no cruise please" / "not Mexico" phrases (routing reads what is wanted). */
+function withoutNegatedPhrases(text) {
+  return String(text).replace(NEG_SPAN(), ' ');
 }
 
 function parsePreferences(text, profile) {
@@ -391,7 +425,6 @@ function parsePreferences(text, profile) {
 
   // Explicit exclusions ("no cruises", "not Mexico", "don't want camping"). A word only counts as
   // wanted when it also appears without a negation; otherwise it is left out and remembered.
-  const NEG = String.raw`\b(?:no|not|never|without|avoid|except|skip|hate|dislike|exclude|rather not|don'?t (?:want|like|need)|do not (?:want|like|need)|not interested in|nothing like)\s+(?:a\s+|an\s+|any\s+|the\s+|to\s+|going to\s+|go(?:ing)? on (?:a\s+)?)?`;
   const EXCLUDABLE = [
     ['type:cruise', /cruis(?:e|es|ing)\b/], ['type:all_inclusive_resort', /(?:all[- ]inclusive|resorts?)\b/], ['type:beach_hotel', /hotels?\b/],
     ['stay:campground', /camp(?:ing|grounds?|sites?)?\b/], ['stay:cabin', /cabins?\b/],
@@ -399,8 +432,7 @@ function parsePreferences(text, profile) {
   ];
   p.exclusions = [];
   // Each negation covers the words after it up to the end of the clause ("no camping or cabins").
-  const CLAUSE = String.raw`(?:(?!\b(?:but|however|though|although|yet|instead|except|want|like|love|prefer)\b)[^.;!?,])`;
-  const negSpans = [...text.matchAll(new RegExp(`${NEG}(${CLAUSE}{0,40}(?:,\\s*(?:or|and|nor)\\s+${CLAUSE}{0,25})?)`, 'gi'))].map((m) => m[0]);
+  const negSpans = [...text.matchAll(NEG_SPAN())].map((m) => m[0]);
   const negText = negSpans.join(' | ');
   for (const [key, word] of EXCLUDABLE) {
     const all = new RegExp(`\\b(?:${word.source})`, 'gi');
@@ -504,4 +536,4 @@ async function parseTravelRequest(text, { today = new Date(), allowAi = true } =
   return { profile, questions: clarificationQuestions(profile), errors, ai };
 }
 
-module.exports = { parseTravelRequest, parseWithRules, mergeProfiles, withoutDeparturePhrases, normalizeText, budgetFlex, ORIGINS, CRUISE_BRANDS };
+module.exports = { parseTravelRequest, parseWithRules, mergeProfiles, withoutDeparturePhrases, withoutNegatedPhrases, normalizeText, budgetFlex, ORIGINS, CRUISE_BRANDS };

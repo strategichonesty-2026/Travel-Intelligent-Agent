@@ -17,7 +17,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const LABELS = {
   colorado: 'Colorado', florida: 'Florida', hawaii: 'Hawaii', mexico: 'Mexico', cancun: 'Cancún', riviera_maya: 'Riviera Maya', bahamas: 'the Bahamas', caribbean: 'the Caribbean',
   jamaica: 'Jamaica', punta_cana: 'Punta Cana', puerto_rico: 'Puerto Rico', aruba: 'Aruba', puerto_vallarta: 'Puerto Vallarta', cozumel: 'Cozumel', niagara: 'Niagara Falls',
-  great_lakes: 'the Great Lakes', san_diego: 'San Diego', southern_california: 'Southern California', arizona: 'Arizona', nevada: 'Nevada', minnesota: 'Minnesota', wisconsin: 'Wisconsin',
+  great_lakes: 'the Great Lakes', north_shore: 'the North Shore', san_diego: 'San Diego', southern_california: 'Southern California', arizona: 'Arizona', nevada: 'Nevada', minnesota: 'Minnesota', wisconsin: 'Wisconsin',
 };
 const label = (id) => LABELS[id] || String(id).replace(/_/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
@@ -91,16 +91,25 @@ function monthFromWords(text, now) {
   return { month: MONTHS[idx], year: m[2] ? Number(m[2]) : futureYear(idx, now), explicitYear: Boolean(m[2]) };
 }
 
+// Camping, cabins and RVs are a kind of trip too, so they answer "where or what kind of trip?".
+const STAY_ACTIVITY = { campground: 'camping', cabin: 'cabin stay', rv: 'RV trip' };
+function stayActivities(stayTypes = []) {
+  return (stayTypes || []).map((t) => STAY_ACTIVITY[t]).filter(Boolean);
+}
+
 /** Builds the starting state from what the parser understood in the first message. */
 function startState(parsedProfile, original, { now = new Date(), pastDate = null, unknownPlace = null, note = '', needOrigin = false } = {}) {
   const s = emptyState(original);
   s.note = cleanText(note, 120);
   const pr = parsedProfile || {};
   const pref = pr.preferences || {};
-  s.dest = [...(pref.destinations || [])];
+  // A named region ("North Shore", "Grand Marais") is the place; the state around it is not
+  // (beta test 2026-12-07, T20-T23 asked "where?" again).
+  const regions = pref.regions || [];
+  s.dest = [...regions, ...(pref.destinations || []).filter((d) => !(regions.length && d === 'minnesota'))];
   s.weather = pref.weather || '';
   s.types = [...(pref.vacationTypes || [])];
-  s.activities = [...(pref.activities || [])];
+  s.activities = [...(pref.activities || []), ...stayActivities(pref.stayTypes)];
   s.excl = [...(pref.exclusions || [])];
   if (pr.dates?.month) { s.month = pr.dates.month; s.year = pr.dates.year || futureYear(MONTHS.indexOf(pr.dates.month), now); }
   if (pr.travelers?.adults) { s.adults = pr.travelers.adults; s.adultsSaid = true; s.children = pr.travelers.children || 0; }
@@ -185,12 +194,13 @@ async function absorb(state, text, { now = new Date(), parse }) {
     s.dest = s.dest.filter((d) => !forgotten.has(d));
     for (const id of forgotten) if (!s.excl.includes(id) && /\bnot\b|\bwithout\b|\bno\b/i.test(t)) s.excl.push(id);
   }
-  const named = (pref.destinations || []).filter((d) => !forgotten.has(d));
+  const named = [...(pref.regions || []), ...(pref.destinations || []).filter((d) => !((pref.regions || []).length && d === 'minnesota'))].filter((d) => !forgotten.has(d));
   if (named.length) { s.dest = named; s.unknown = ''; s.unknownDone = false; s.discovery = false; s.askName = false; }
   for (const e of pref.exclusions || []) if (!s.excl.includes(e)) s.excl.push(e);
   if (pref.weather) s.weather = pref.weather;
   if ((pref.vacationTypes || []).length) s.types = pref.vacationTypes.filter((v) => !s.excl.includes(v));
-  if ((pref.activities || []).length) s.activities = [...new Set([...s.activities, ...pref.activities])];
+  const acts = [...(pref.activities || []), ...stayActivities(pref.stayTypes)];
+  if (acts.length) s.activities = [...new Set([...s.activities, ...acts])];
   if (p.travelers?.adults) { s.adults = p.travelers.adults; s.adultsSaid = true; s.children = p.travelers.children || 0; }
   if (p.budget?.amount) { s.budget = p.budget.amount; s.budgetScope = p.budget.scope === 'per_person' ? 'per_person' : ''; }
   if (/\b(fly|flying)\b/i.test(t)) s.mode = 'fly';
@@ -232,7 +242,13 @@ async function turn(rawState, { answer = '', edit = '' } = {}, { now = new Date(
   const field = s.field;
   s.asked.push(field || 'start');
   if (s.pastAsk && (field === 'past' || /^(yes|yep|yeah|ok|okay|sure|correct|right)\b/i.test(a))) {
-    if (/^(yes|yep|yeah|ok|okay|sure|correct|right)\b/i.test(a)) { s.month = s.pastAsk.month; s.year = s.pastAsk.fixedYear; s.flexible = false; s.pastAsk = null; s.field = ''; return finish(s); }
+    if (/^(yes|yep|yeah|ok|okay|sure|correct|right)\b/i.test(a)) {
+      // Keep everything else the customer wrote (days, budget, travelers); only the year changes
+      // (beta test 2026-12-07, T42).
+      const yearRe = new RegExp(`\\b${s.pastAsk.year}\\b`, 'g');
+      if (s.pastAsk.year && yearRe.test(s.original)) { s.original = s.original.replace(yearRe, String(s.pastAsk.fixedYear)); s.keep = !s.nothing && !s.unknown; }
+      s.month = s.pastAsk.month; s.year = s.pastAsk.fixedYear; s.flexible = false; s.pastAsk = null; s.field = ''; return finish(s);
+    }
     s.pastAsk = null;
     s.month = null;
     s.year = null;
@@ -305,7 +321,7 @@ function composeRequest(state, now = new Date()) {
   const dest = s.dest.map(label);
   const parts = [`${who}${dest.length ? ` want to go to ${dest.join(' or ')}` : ' want a trip'}${s.month ? ` in ${s.month} ${s.year}` : ' with flexible dates'}.`];
   if (!dest.length && s.weather) parts.push(`We want somewhere ${s.weather}.`);
-  for (const act of s.activities) if (act === 'beach') parts.push('We would like a beach vacation.'); else if (act === 'mountains') parts.push('We would like a mountain getaway.'); else if (act === 'city sightseeing') parts.push('We want a city break.');
+  for (const act of s.activities) if (act === 'beach') parts.push('We would like a beach vacation.'); else if (act === 'mountains') parts.push('We would like a mountain getaway.'); else if (act === 'city sightseeing') parts.push('We want a city break.'); else if (act === 'camping') parts.push('We want to go camping.'); else if (act === 'cabin stay') parts.push('We want to stay in a cabin.'); else if (act === 'RV trip') parts.push('We want an RV trip.');
   if (s.mode === 'fly') parts.push('We prefer to fly.'); else if (s.mode === 'drive') parts.push('We prefer to drive.'); else if (s.mode === 'cruise') parts.push('We are interested in a cruise.');
   if (s.types.includes('beach_hotel') && s.excl.includes('cruise')) parts.push('We prefer hotels.');
   if (s.origin) parts.push(`Leaving from ${s.origin.airport}.`);

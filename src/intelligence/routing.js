@@ -11,7 +11,7 @@
  */
 
 const { CATEGORIES, getCategory, categoryUrl } = require('./categories');
-const { withoutDeparturePhrases, normalizeText } = require('../advisor/intentParser');
+const { withoutDeparturePhrases, withoutNegatedPhrases, normalizeText } = require('../advisor/intentParser');
 
 const MODE = Object.freeze({ SINGLE: 'SINGLE', MULTI: 'MULTI', DISCOVERY: 'DISCOVERY', CLARIFY: 'CLARIFY' });
 
@@ -55,7 +55,9 @@ function matchCategories(rawText, profile) {
   // Read the same corrected words the parser read ("Cancoon" is Cancun), so a typo never changes
   // the category (2026-12-07).
   const text = normalizeText(rawText).text;
-  const placeText = withoutDeparturePhrases(text);
+  // "No cruise please" asks for the opposite of a cruise, so negated phrases never pick a category
+  // (beta test 2026-12-07, T03/T04 went to the Cruise page).
+  const placeText = withoutNegatedPhrases(withoutDeparturePhrases(text));
   const hits = [];
   for (const c of CATEGORIES) {
     const words = c.signals.map((re) => re.exec(placeText)).filter(Boolean).map((m) => m[0]);
@@ -77,6 +79,16 @@ function matchCategories(rawText, profile) {
     }
   }
   replaceGenericGetaway(text, placeText, profile, hits);
+  // Camping or a cabin "near Lake Superior" is a near-home stay by the lake, not a Great Lakes city
+  // trip; comparing it with other categories ended in a Bahamas cruise (beta test 2026-12-07, T21).
+  const lakeOnly = /^The request mentions "(lake superior|great lakes|lake michigan)"\.$/i;
+  const stay = hits.find((h) => h.id === 'camping' || h.id === 'getaways');
+  const lake = hits.findIndex((h) => h.id === 'niagara' && lakeOnly.test(h.reason));
+  if (stay && lake >= 0) hits.splice(lake, 1);
+  // A "balcony cabin" on a cruise is a cabin on the ship, not a drive-to cabin (T14).
+  const cabinOnly = /^The request mentions "cabins?"\.$/i;
+  const g = hits.findIndex((h) => h.id === 'getaways' && cabinOnly.test(h.reason));
+  if (g >= 0 && hits.some((h) => h.id === 'cruise')) hits.splice(g, 1);
   // "Desert" alone points to Arizona & Nevada, but not when another place is named
   // (for example a Mexico resort with a desert excursion).
   const others = hits.filter((h) => h.id !== 'southwest');
