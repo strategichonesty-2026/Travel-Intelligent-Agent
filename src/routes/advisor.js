@@ -157,7 +157,7 @@ function unknownPlace(profile, request) {
   return null;
 }
 
-async function planTripOnce(req, text, { adjustProfile = null, allowMissingDates = false, unified = null } = {}) {
+async function planTripOnce(req, text, { adjustProfile = null, allowMissingDates = false, unified = null, skipPlaceCheck = false } = {}) {
   const request = String(text || '').trim();
   if (request.length < 10) return { status: 400, error: 'Please describe your trip in a sentence or two.' };
   if (request.length > 2000) return { status: 400, error: 'Please keep the request under 2,000 characters.' };
@@ -176,13 +176,13 @@ async function planTripOnce(req, text, { adjustProfile = null, allowMissingDates
 
   const parsed = await parseTravelRequest(request, { today: req.app?.locals?.advisorToday, allowAi: !testRun && (Boolean(req.user) || process.env.ADVISOR_AI_FOR_GUESTS === 'true') });
   // Check the place BEFORE the homepage adds trip types of its own, or it would hide an unknown place.
-  const place = testRun ? null : unknownPlace(parsed.profile, request);
+  const place = testRun || skipPlaceCheck ? null : unknownPlace(parsed.profile, request);
   if (adjustProfile) adjustProfile(parsed.profile);
   if (parsed.errors.length) return { status: 400, error: `I could not use that request: ${parsed.errors.join('; ')}.` };
   const essentialMissing = parsed.questions.filter((q) => (q.field === 'origin' && !parsed.profile.origin) || (q.field === 'dates' && !allowMissingDates));
   if (essentialMissing.length) return { status: 200, questions: parsed.questions, profile: parsed.profile };
   if (place) {
-    return { status: 200, profile: parsed.profile, questions: [{ field: 'destination', question: `I don't know ${place} well enough yet, and I don't want to guess. Where would you like to go? You can name a place (for example Mexico, Florida, Hawaii, the Caribbean or Colorado) or tell me the kind of trip you want (beach, mountains, cruise, a drive from home).` }] };
+    return { status: 200, profile: parsed.profile, guide: { place, original: request }, questions: [{ field: 'destination', question: `I don't know ${place} well enough yet, and I don't want to guess. Where would you like to go? You can name a place (for example Mexico, Florida, Hawaii, the Caribbean or Colorado) or tell me the kind of trip you want (beach, mountains, cruise, a drive from home).` }] };
   }
   if (!parsed.profile.travelers.adults) {
     parsed.profile.travelers.adults = 2;
@@ -248,7 +248,7 @@ pages.post('/plan', requireSameOrigin, async (req, res, next) => {
     const result = await planTrip(req, req.body?.request);
     if (result.trip) return res.redirect(303, `/advisor/trips/${result.trip.id}`);
     return res.status(result.status === 201 ? 200 : result.status).send(views.landingPage({
-      user: req.user, heroImage: landingHero(), questions: result.questions || [], draft: req.body?.request || '', error: result.error || null, usage: usageLine(req).text,
+      user: req.user, heroImage: landingHero(), questions: result.questions || [], guide: result.guide ? { ...result.guide, profile: result.profile } : null, draft: req.body?.request || '', error: result.error || null, usage: usageLine(req).text,
     }));
   } catch (err) {
     return next(err);

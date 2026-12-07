@@ -837,3 +837,11 @@ body.ui .lgs-fb-rate input { width: 20px; height: 20px; margin: 0; }
 .lgs-signup-fields #beta-first, .lgs-signup-fields #beta-last { flex: 1 1 160px; }
 .lgs-welcome-back { border: 2px solid var(--ocean-3); }
 @media (max-width: 760px) { .lgs-signup-names { flex-direction: column; } .lgs-signup-composer #beta-signup-email { width: 100%; margin: 8px 0; } }
+
+/* Friendly question form for requests the advisor cannot place (2026-12-06) */
+.lgs-guided { background: #fff; border: 1px solid #E5E9E5; border-radius: 16px; padding: 18px 18px 14px; margin: 14px 0; text-align: left; color: #1f2a24; }
+.lgs-guided h2 { margin: 0 0 6px; font-size: 1.25rem; }
+.lgs-guided-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 16px; margin-top: 10px; }
+.lgs-guided-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: .92rem; }
+.lgs-guided-form input, .lgs-guided-form select { font: inherit; font-weight: 400; padding: 9px 12px; border: 1.5px solid #E5E9E5; border-radius: 10px; background: #fff; min-width: 0; }
+.lgs-guided-form button { grid-column: 1 / -1; justify-self: start; }
