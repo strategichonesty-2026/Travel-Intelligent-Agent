@@ -20,7 +20,7 @@ const proposals = require('../advisor/proposals');
 const { parseQuoteText } = require('../advisor/quoteText');
 const workspace = require('../advisor/tripWorkspace');
 const workspaceViews = require('../views/tripWorkspaceViews');
-const { handleMessage } = require('../advisor/conversation');
+const { handleMessage } = require('../advisor/coachChat');
 const { redactPersonal } = require('../advisor/privacyRedact');
 const { planFor, PLANS, limitsPaused } = require('../data/subscriptionPlans');
 const catalog = require('../data/advisorCatalog');
@@ -80,11 +80,27 @@ pages.use('/vendor/leaflet', express.static(path.join(__dirname, '..', '..', 'no
 
 /* ---------- helpers ---------- */
 
+/**
+ * The usage line under the home page box. Owner review 2026-12-08: the old "Limits are paused while
+ * the site is being tested" note was not true for beta testers, who have a number of free trips
+ * set on the Planning Desk (Beta testers > Beta settings > Free trips per tester). A tester now sees
+ * the real number left from that setting; others see no line while monthly limits are paused.
+ * Only the wording changed: the limits themselves are checked where they always were.
+ */
+function freeTripsText(me) {
+  const left = Math.max(0, me.tripLimit - me.tripsCreated);
+  return left
+    ? `You have ${left} of ${me.tripLimit} free trip${me.tripLimit === 1 ? '' : 's'} left.`
+    : `You have used all ${me.tripLimit} of your free trips. You can still open and change the trips you have.`;
+}
+
 function usageLine(req) {
   const plan = planFor(req.user);
   const used = usageMeter.searchesThisMonth(req.ownerKey);
-  if (limitsPaused()) return { plan, used, remaining: Infinity, paused: true, text: `${used} trip plans this month. Limits are paused while the site is being tested (${plan.name}).` };
-  return { plan, used, remaining: Math.max(0, plan.tripPlansPerMonth - used), text: `${Math.max(0, plan.tripPlansPerMonth - used)} of ${plan.tripPlansPerMonth} trip plans left this month (${plan.name})` };
+  const me = req.user ? beta.myBeta(req.user.id) : null;
+  if (limitsPaused()) return { plan, used, remaining: Infinity, paused: true, text: me ? freeTripsText(me) : null };
+  const left = Math.max(0, plan.tripPlansPerMonth - used);
+  return { plan, used, remaining: left, text: me ? freeTripsText(me) : `You have ${left} of ${plan.tripPlansPerMonth} trip plans left this month.` };
 }
 
 /** Tests can inject a fake fetch through app.locals.advisorFetch; production uses global fetch. */

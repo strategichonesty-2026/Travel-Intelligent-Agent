@@ -153,7 +153,9 @@ test('[REQ-20][TC-REQ20-003] first screen: request, budget, 2 or 3 options, tota
   assert.ok((text.match(/for both of you/g) || []).length >= cards.length, 'each option gives the total for both');
   assert.ok((text.match(/(above|within) your budget/gi) || []).length >= cards.length, 'each option says within or above budget');
   assert.equal((page.match(/class="next-step[" ]/g) || []).length, 1, 'exactly one next step');
-  assert.ok(words < 260, `short enough to read in under a minute (${words} words)`);
+  // Owner review 2026-12-08: the 3-line "My pick" now opens the first screen (about 25 extra words,
+  // with the longer "nothing fits" headline dropped), so the limit is 280 words, still under a minute.
+  assert.ok(words < 280, `short enough to read in under a minute (${words} words)`);
   for (const ul of page.match(/<ul class="simple-reasons">[\s\S]*?<\/ul>/g) || []) {
     const n = (ul.match(/<li>/g) || []).length;
     assert.ok(n >= 1 && n <= 2, 'one or two reasons per option');
