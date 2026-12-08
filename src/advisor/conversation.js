@@ -16,6 +16,7 @@ const { money } = require('./ranking');
 const aiClient = require('./aiClient');
 const { nextQuestion } = require('./nextQuestion');
 const { parseWithRules, budgetFlex, ORIGINS } = require('./intentParser');
+const { redactPersonal, hasRemovedPlaceholder, PRIVACY_NOTE } = require('./privacyRedact');
 
 const TYPE_WORDS = [['cruise', /\bcruis(e|es|ing)\b/], ['all_inclusive_resort', /\b(all[- ]inclusive|resorts?)\b/], ['beach_hotel', /\b(beach hotels?|hotels?|flight (and|\+) hotel)\b/]];
 const TYPE_TEXT = { cruise: 'cruises', all_inclusive_resort: 'all-inclusive resorts', beach_hotel: 'beach hotels' };
@@ -24,7 +25,7 @@ function skip(p, field) {
   p.skipped = [...new Set([...(p.skipped || []), field])];
 }
 
-const NUM = { one: 1, two: 2, three: 3, a: 1, an: 1 };
+const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, a: 1, an: 1 };
 
 function clone(x) {
   return JSON.parse(JSON.stringify(x));
@@ -49,6 +50,62 @@ function interpret(text, report) {
   if (skipped) {
     const field = skipped[1].trim().replace(' ', '_');
     return { kind: 'skip', apply: (p) => { skip(p, field); return [{ field: 'question', from: field.replace('_', ' '), to: 'skipped (not asked again)' }]; } };
+  }
+
+  // Beta test 2026-12-07 (F02, F03, F07): "make it 3 people", exact new dates and "per person"
+  // budgets were ignored in the trip chat.
+  const PER_PERSON = /\b(per person|per head|each|pp|a head|apiece)\b/;
+  const TOTAL = /\b(total|for (all of us|everyone|both of us|the group)|altogether|combined|in all)\b/;
+  const hasAmountWords = /\$\s?\d|\b\d{3,6}\b/.test(t);
+  if (!hasAmountWords && /\bbudget\b/.test(t) && (PER_PERSON.test(t) || TOTAL.test(t))) {
+    const perPerson = PER_PERSON.test(t) && !/\bnot (per person|each)\b/.test(t);
+    return {
+      kind: 'budget_scope',
+      apply: (p) => {
+        const from = p.budget.scope === 'per_person' ? 'per person' : 'total for everyone';
+        p.budget.scope = perPerson ? 'per_person' : 'total_for_all_travelers';
+        const amount = p.budget.amount == null ? '' : ` (${money(p.budget.amount)}${perPerson ? ' each' : ''})`;
+        return [{ field: 'budget', from, to: `${perPerson ? 'per person' : 'total for everyone'}${amount}` }];
+      },
+    };
+  }
+
+  const WORD_N = '(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)';
+  const people = new RegExp(`\\b(?:make it|now|change (?:it )?to|we(?:'re| are| will be)|there (?:are|will be)|it'?s|for)?\\s*${WORD_N}\\s+(?:people|persons|travell?ers|guests|of us|in total|total)\\b`).exec(t)
+    || new RegExp(`\\b(?:make it|we(?:'re| are| will be) now)\\s+${WORD_N}\\b(?!\\s*(?:nights?|days?|weeks?|%|\\$))`).exec(t);
+  const onePlus = /\b(?:add|plus|bring(?:ing)?)\s+(?:one|a|1)\s+(?:more\s+)?(?:person|adult|traveller|traveler|friend|guest)\b|\bone more (?:person|adult|traveller|traveler)\b/.test(t);
+  if ((people || onePlus) && !/\badults?\b|\b(child|children|kids?)\b/.test(t)) {
+    return {
+      kind: 'travelers', research: true,
+      apply: (p) => {
+        const from = `${p.travelers.adults} adults, ${p.travelers.children} children`;
+        const children = p.travelers.children || 0;
+        const total = people ? (NUM[people[1]] || Number(people[1])) : (p.travelers.adults || 0) + children + 1;
+        if (total >= 1 && total <= 20) p.travelers.adults = Math.max(1, total - children);
+        return [{ field: 'travelers', from, to: `${p.travelers.adults} adults, ${p.travelers.children} children` }];
+      },
+    };
+  }
+
+  const exactDates = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?\s*(?:-|–|to|through|until)\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?\d{1,2}\b|\b\d{1,2}\s*(?:-|–|to)\s*\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/.exec(t);
+  if (exactDates) {
+    const parsed = parseWithRules(text, { today: new Date() });
+    const d = parsed.dates || {};
+    const past = (parsed.conflicts || []).find((c) => c.code === 'DATES_IN_PAST');
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (past || (d.latestReturn && d.latestReturn < todayIso) || !d.month) {
+      const inPast = past || (d.latestReturn && d.latestReturn < todayIso);
+      return { kind: inPast ? 'dates_past' : 'dates_unclear', answer: () => (inPast ? 'Those dates are in the past, so I kept your trip dates as they were. Which dates would you like instead? For example "February 8 to 13, 2027".' : 'I could not read those dates. Please write them like "February 8 to 13, 2027".') };
+    }
+    return {
+      kind: 'dates', research: true,
+      apply: (p) => {
+        const from = p.dates.label || 'not set';
+        p.dates = { ...p.dates, ...d };
+        if (d.nights) p.dates.nights = d.nights;
+        return [{ field: 'dates', from, to: p.dates.label }];
+      },
+    };
   }
 
   if (/\bno (fixed |set |real )?budget\b/.test(t)) {
@@ -121,7 +178,10 @@ function interpret(text, report) {
         p.budget.amount = amount;
         const flex = budgetFlex(text);
         if (flex !== 'unknown') p.budget.flex = flex;
-        return [{ field: 'budget', from: from == null ? 'not set' : money(from), to: money(amount) }];
+        if (/\b(per person|per head|each|pp|apiece)\b/.test(t)) p.budget.scope = 'per_person';
+        else if (/\b(total|for (all of us|everyone|both of us)|altogether|combined)\b/.test(t)) p.budget.scope = 'total_for_all_travelers';
+        const each = p.budget.scope === 'per_person' ? ' per person' : '';
+        return [{ field: 'budget', from: from == null ? 'not set' : money(from), to: `${money(amount)}${each}` }];
       },
     };
   }
@@ -265,7 +325,10 @@ function snapshot(report) {
  * Returns { trip (updated copy), reply, change }.
  */
 async function handleMessage(trip, text, { fetchImpl = fetch } = {}) {
-  const message = String(text || '').slice(0, 500).trim();
+  // Personal numbers are removed before anything is read, saved or shown back (beta test 2026-12-07, T50).
+  const redacted = redactPersonal(String(text || '').slice(0, 500).trim());
+  const message = redacted.text;
+  const privacy = redacted.removed.length || hasRemovedPlaceholder(message) ? PRIVACY_NOTE : '';
   const intent = interpret(message, trip.report);
   const updated = clone(trip);
   updated.history = updated.history || [];
@@ -300,6 +363,7 @@ async function handleMessage(trip, text, { fetchImpl = fetch } = {}) {
     reply = ai.ok ? ai.text : 'I can change the budget, dates ("one week later", "in February"), nights, travelers, room type ("show me balcony cabins"), find cheaper options, compare two trips, or answer questions about food, beaches and first cruises. I could not answer that one from verified data.';
   }
 
+  if (privacy) reply = intent.kind === 'unknown' ? privacy : `${privacy} ${reply}`;
   // One question at a time: after each answer, the next thing worth asking (never a repeat).
   const next = nextQuestion(updated.profile, updated.report);
   if (next && intent.apply) reply = `${reply} Next question: ${next.question}`;

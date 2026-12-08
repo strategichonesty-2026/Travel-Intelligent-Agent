@@ -37,7 +37,7 @@ const CATEGORIES = [
     climate: 'cool',
     label: 'Colorado',
     blurb: 'Rocky Mountain road trips, scenic drives and hiking.',
-    signals: [/\b(colorado|denver|rocky mountains?|rockies|estes park|aspen|vail|boulder)\b/i],
+    signals: [/\b(colorado|denver|rocky mountains?|rockies|estes park|aspen|vail|boulder|breckenridge|keystone|steamboat springs|winter park|telluride|copper mountain|crested butte|beaver creek|glenwood springs|durango)\b/i],
     advisorTypes: [],
     service: 'destinationDiscovery (curated catalog with seasonal fit)',
   },

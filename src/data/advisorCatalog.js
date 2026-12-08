@@ -158,7 +158,7 @@ const OPTIONS = [
       },
     ],
     bookingLinks: [
-      { label: 'MSC Seaside itineraries (official)', url: 'https://www.msccruisesusa.com/cruise/ships/msc-seaside/itineraries', official: true },
+      { label: 'MSC Seaside ship page (official)', url: 'https://www.msccruisesusa.com/cruise/ships/msc-seaside', official: true },
     ],
     images: [
       { source: 'commons', commonsCategory: 'MSC Seaside (ship, 2017)', category: 'ship_exterior', match: 'EXACT_SUBJECT', caption: 'MSC Seaside', limit: 3 },
