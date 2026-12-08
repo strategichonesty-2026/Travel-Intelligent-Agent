@@ -149,6 +149,12 @@ function requestPanel(run, { saveAction = null, style = '', today = null, cabin 
   const back = `/?q=${encodeURIComponent(u.request)}`;
   // On the winter towns page the towns answer "Do you have a mountain place in mind?".
   const followUps = [...(result?.followUps || [])].filter((q) => !(winter && /mountain place in mind/.test(q)));
+  // "My pick" (owner review 2026-12-08): one clear pick at the top, from the page's own first option.
+  const { myPickHtml } = require('./myPick');
+  const pick = !result ? null
+    : winter ? mountain.mountainPick(run, { style })
+      : cruiseTrip ? cruise.cruisePick(run, { cabin, port, today: today || new Date() })
+        : regionCamping ? camping.campingPick(run, result) : null;
   return `
   <section class="req-panel" aria-labelledby="req-h">
     <div class="req-top">
@@ -157,6 +163,7 @@ function requestPanel(run, { saveAction = null, style = '', today = null, cabin 
     </div>
     <blockquote class="req-quote">${esc(u.request)}</blockquote>
     <div class="facts">${facts.map(([k, v]) => `<span class="fact fact-unk"><b>${esc(k)}:</b> ${esc(v)}</span>`).join('')}</div>
+    ${myPickHtml(pick, esc)}
     ${u.assumptions.length ? `<p class="disclaimer">Assumed: ${u.assumptions.map(esc).join(' ')}</p>` : ''}
     <p class="sub">${esc(u.routing.explanation)}</p>
     ${followUps.length ? `<p class="req-follow"><b>To make this exact:</b> ${followUps.map(esc).join(' ')}</p>` : ''}
@@ -258,6 +265,7 @@ const PANEL_CSS = `
   }
 ${require('./campingTrip').CSS}
 ${require('./cruiseTrip').CSS}
+${require('./myPick').CSS}
   @media (max-width: 600px) { main { padding: 0 16px !important; } .masthead { padding: 24px 16px 0 !important; } .grid { grid-template-columns: 1fr !important; } }
 `;
 

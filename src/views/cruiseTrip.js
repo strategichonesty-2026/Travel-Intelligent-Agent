@@ -370,6 +370,50 @@ function searchLinksHtml(w, esc) {
   return `<div class="ui-links req-links cr-search">${lines}<a class="ui-link-out" href="${esc(g)}" target="_blank" rel="noopener">Search all cruise lines</a></div>`;
 }
 
+/** The matching sailings in the order the page shows them: cheapest known total first. */
+function rankSailings(run, w, matches, today) {
+  const shown = w.port && w.port !== 'any' ? matches.filter((s) => s.port === w.port) : matches;
+  const cabinKey = w.cabin || 'inside';
+  // Cheapest known total first; sailings whose fare may have changed go after the others.
+  const ranked = shown.map((s) => ({ s, b: sailingBudget(s, run, { cabin: cabinKey, today }) }))
+    .sort((a, b) => Number(b.b.fresh) - Number(a.b.fresh) || a.b.total.low - b.b.total.low || a.s.depart.localeCompare(b.s.depart))
+    .map((x) => x.s);
+  return { shown, ranked };
+}
+
+/**
+ * "My pick" for the cruise page (owner review 2026-12-08): the first sailing the page shows, with
+ * why, cost and the next step in three short lines. Null when no sailing matches.
+ */
+function cruisePick(run, { cabin = '', port = '', today = new Date() } = {}) {
+  const { whoText } = require('./myPick');
+  const p = run.understanding?.profile || {};
+  const w = wantedFrom(run, { cabin, port });
+  const { matches } = matchSailings(w, today);
+  if (!matches.length) return null;
+  const { ranked } = rankSailings(run, w, matches, today);
+  const s = ranked[0];
+  if (!s) return null;
+  const b = sailingBudget(s, run, { cabin: w.cabin || 'inside', today });
+  const dep = parseDay(s.depart);
+  const where = data.PORTS[s.port].short;
+  const stops = s.stops.filter((x) => !/private/i.test(x)).map((x) => String(x).split(/[,(]/)[0].trim()).slice(0, 2);
+  const n = ranked.length;
+  const why = `${n > 1 ? `The lowest cost of the ${n} cruises that match.` : 'The one cruise that matches your month and nights.'}${stops.length ? ` It stops in ${stops.join(' and ')}.` : ''}`;
+  const who = whoText(travelers(p));
+  let cost;
+  if (!b.fresh) cost = 'Our saved fare is too old to show. Check the live price.';
+  else {
+    const range = Math.round(b.total.low) === Math.round(b.total.high) ? `About ${money(b.total.low)}` : `About ${money(b.total.low)} to ${money(b.total.high)}`;
+    const left = b.budget != null ? b.budget - b.total.high : null;
+    cost = `${range} for ${who}, plus taxes and port fees.${left == null ? '' : left > 0 ? ` That leaves about ${money(left)} of your budget for them.` : ` That is already over your ${money(b.budget)} budget.`}`;
+  }
+  const next = w.cabin
+    ? `Check the live fare on the ${s.line} site, then book there. Fly in the day before.`
+    : `Choose a cabin type below. Then check the live fare on the ${s.line} site.`;
+  return { id: s.id, name: `${s.ship}, ${fmtShort(dep, false)} from ${where}`, why, cost, next };
+}
+
 /** Is this a cruise request on the Cruise page? */
 function isCruiseRequest(run) {
   return run?.results?.[0]?.categoryId === 'cruise';
@@ -397,12 +441,7 @@ function cruiseTripHtml(run, { cabin = '', port = '', today = new Date() } = {},
     </section>`;
   }
   const ports = [...new Set(matches.map((s) => s.port))];
-  const shown = w.port && w.port !== 'any' ? matches.filter((s) => s.port === w.port) : matches;
-  const cabinKey = w.cabin || 'inside';
-  // Cheapest known total first; sailings whose fare may have changed go after the others.
-  const ranked = shown.map((s) => ({ s, b: sailingBudget(s, run, { cabin: cabinKey, today }) }))
-    .sort((a, b) => Number(b.b.fresh) - Number(a.b.fresh) || a.b.total.low - b.b.total.low || a.s.depart.localeCompare(b.s.depart))
-    .map((x) => x.s);
+  const { shown, ranked } = rankSailings(run, w, matches, today);
   const top = ranked.slice(0, 6);
   const more = ranked.slice(6);
   return `<section class="cr-trip" id="cr-trip" aria-labelledby="cr-h">
@@ -435,4 +474,4 @@ const CSS = `
   .req-actions .submit-btn:hover, .req-actions .submit-btn:focus-visible { background: #8f4129; }
 `;
 
-module.exports = { easterSunday, nthWeekday, busyPeriods, busyFor, regionOf, wantedFrom, matchSailings, fareFresh, ageDays, sailingBudget, isCruiseRequest, cruiseTripHtml, CSS, CABINS };
+module.exports = { cruisePick, rankSailings, easterSunday, nthWeekday, busyPeriods, busyFor, regionOf, wantedFrom, matchSailings, fareFresh, ageDays, sailingBudget, isCruiseRequest, cruiseTripHtml, CSS, CABINS };

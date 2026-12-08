@@ -362,3 +362,8 @@ button.bt-info:focus-visible { outline: 2px solid #1f5fbf; outline-offset: 2px; 
   .budget-table .bt .bt-tag { white-space: normal; padding: 1px 6px; font-size: .74rem; text-align: left; }
   .bt-link { white-space: normal; }
 }
+
+/* "My pick" (owner review 2026-12-08): one clear pick at the top of the trip report. */
+.my-pick { background: #fff7e0; border: 2px solid #e8b931; border-radius: 10px; padding: 14px 16px; margin: 0 0 16px; }
+.my-pick .my-pick-h { font-size: 1.25rem; line-height: 1.25; margin: 0 0 6px; }
+.my-pick .my-pick-line { margin: 4px 0; font-size: 1rem; line-height: 1.45; }

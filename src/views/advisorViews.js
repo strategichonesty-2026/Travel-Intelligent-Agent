@@ -869,12 +869,15 @@ function simpleFirstScreen(trip, report, { readOnly = false, dreams = [] } = {})
   // "Good news: within budget" is only said when the main prices are confirmed.
   const fs = buildFirstScreen(clarity.diverseReport(report), { question });
   fs.headline = clarity.plainBudgetLine(report, fs.headline) || fs.headline;
+  // "My pick" (owner review 2026-12-08): one clear pick in three short lines, above everything else.
+  const pick = require('./myPick').reportPick(fs);
   return `<section class="first-screen" id="first-screen" aria-labelledby="fs-title">
+  ${require('./myPick').myPickHtml(pick, esc)}
   <h2 id="fs-title" class="section-title">Your trip</h2>
   <p class="fs-request">${esc(fs.request)}</p>
   <p class="fs-budget"><strong>${esc(fs.budgetText)}</strong></p>
-  <p class="fs-headline${fs.nothingFits ? ' fs-nofit' : ''}">${esc(fs.headline)}</p>
-  <div class="simple-options">${fs.options.map((x) => simpleOptionCard(x, report, { dreams })).join('')}</div>
+  ${pick && pick.title === 'My pick so far' ? '' : `<p class="fs-headline${fs.nothingFits ? ' fs-nofit' : ''}">${esc(fs.headline)}</p>`}
+  <div class="simple-options">${fs.options.map((x, i) => simpleOptionCard(i === 0 ? { ...x, reasons: x.reasons.slice(1) } : x, report, { dreams })).join('')}</div>
   ${clarity.otherBeachPlacesHtml(report, esc)}
   ${nextStepHtml(trip, fs, readOnly)}
   </section>`;
@@ -892,7 +895,7 @@ function chatPanel(trip, { readOnly }) {
       <input id="chat-input" name="message" maxlength="500" autocomplete="off" placeholder="What if our budget increases to $2,300?">
       <button type="submit" class="btn-primary">Send</button>
     </form>
-    <div class="chat-suggest">${['Show me balcony cabins', 'What if we travel one week later?', 'Find a cheaper option', 'Is this beach good for swimming?'].map((q) => `<button type="button" data-ask="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+    <div class="chat-suggest">${['Which one do you recommend?', 'Show me balcony cabins', 'What if we travel one week later?', 'Find a cheaper option'].map((q) => `<button type="button" data-ask="${esc(q)}">${esc(q)}</button>`).join('')}</div>
   </div>
 </aside>`;
 }

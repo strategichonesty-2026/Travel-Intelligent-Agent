@@ -214,6 +214,32 @@ function townOrder(style) {
   return main;
 }
 
+/**
+ * "My pick" for the winter mountain page (owner review 2026-12-08): the first town the page shows,
+ * with why, cost and the next step in three short lines.
+ */
+function mountainPick(run, { style: styleQuery = '' } = {}) {
+  const { whoText, firstSentence } = require('./myPick');
+  const u = run.understanding || {};
+  const p = u.profile || {};
+  const style = styleFrom(u.request, styleQuery);
+  const town = townOrder(style)[0];
+  if (!town) return null;
+  const dates = sampleDates(p);
+  const b = townBudget(town, run, dates);
+  const who = whoText(travelers(p));
+  const t = b.total;
+  const range = t.high != null && Math.round(t.high) !== Math.round(t.low) ? `About ${money(t.low)} to ${money(t.high)}` : t.high != null ? `About ${money(t.low)}` : `From ${money(t.low)}`;
+  const car = t.missing.includes('car');
+  const drive = String(town.driveFromDen.text || '').replace(/^about /i, '');
+  const why = `${firstSentence(town.pitch)}${drive ? ` About ${drive} from Denver airport.` : ''}`;
+  const cost = `${range} for ${who}${car ? ', plus the rental car' : ''}.${b.fits && !b.fits.ok ? ` That is over your ${money(b.budget)} budget at the higher prices.` : ''}`;
+  const next = style
+    ? 'Check flights and hotels for your dates with the links in the budget table below.'
+    : 'Tell me below if you want to ski or enjoy the scenery. Then check the prices for your dates.';
+  return { id: town.id, name: town.name, why, cost, next };
+}
+
 /** The whole winter mountain section for the Colorado page. */
 function winterMountainHtml(run, { style: styleQuery = '' } = {}, esc) {
   const u = run.understanding;
@@ -253,4 +279,4 @@ function winterMountainHtml(run, { style: styleQuery = '' } = {}, esc) {
   </section>`;
 }
 
-module.exports = { isWinterMountain, styleFrom, sampleDates, holidayWeekend, townBudget, outline, winterMountainHtml, TOWNS };
+module.exports = { mountainPick, isWinterMountain, styleFrom, sampleDates, holidayWeekend, townBudget, outline, winterMountainHtml, TOWNS };

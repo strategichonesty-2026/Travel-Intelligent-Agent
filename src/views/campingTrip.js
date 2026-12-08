@@ -251,6 +251,34 @@ function tipsHtml(run, esc) {
   return `<div class="cs-box cs-tips" id="cs-tips"><h4>${month && TIPS[month] ? `Tips for ${esc(month)}` : 'Tips'}</h4><ul>${tips.map(([h, t]) => `<li><b>${esc(h)}:</b> ${esc(t)}</li>`).join('')}</ul></div>`;
 }
 
+/**
+ * "My pick" for camping on a named region (owner review 2026-12-08): the first campground the page
+ * shows, with why, cost and the next step (when booking opens) in three short lines.
+ */
+function campingPick(run, result) {
+  const { whoText } = require('./myPick');
+  const best = (result?.items || []).filter((i) => i.group === 'best');
+  const top = best[0];
+  if (!top) return null;
+  const p = run.understanding?.profile || {};
+  const rec = recordOf(top);
+  const hours = rec?.drivingHoursFrom55449;
+  const rate = top.price?.amount;
+  const month = p.dates?.month;
+  const bits = [month ? `Open in ${month}` : 'It matches what you asked'];
+  if (typeof hours === 'number') bits.push(`about ${hours} hours' drive from home`);
+  if (isStatePark(top) && rec?.hasOnlineReservation) bits.push('and you can book it online');
+  const why = `${bits.join(', ').replace(/, and /, ' and ')}.${rate != null ? ` Sites are ${money(rate)} a night.` : ''}`;
+  const cost = tripCost(top, run);
+  const t = cost.total;
+  const costText = t.low ? `About ${rangeText(t.low, t.high)} for ${whoText(cost.people)}${t.missing.includes('firewood') ? ', plus firewood' : ''}.` : null;
+  const first = arrivals(p)[0];
+  const next = isStatePark(top) && first
+    ? `Booking opens ${fmt(opensOn(first))} at 8 a.m. Central for a ${fmt(first, false).replace(/^\w+, /, '')} arrival. Book that morning, because summer sites go fast.`
+    : 'Check for a free site on the booking page, then book.';
+  return { id: top.id, name: top.name, why, cost: costText, next };
+}
+
 /** The planning boxes shown under the campground cards. */
 function campingPlanHtml(run, result, esc, { today = null } = {}) {
   const anyStatePark = result.items.some((i) => i.group === 'best' && isStatePark(i));
@@ -285,4 +313,4 @@ const CSS = `
   .cs-style ul { padding-left: 18px; }
 `;
 
-module.exports = { isRegionCamping, isTent, orderItems, adjustResult, arrivals, opensOn, tripCost, campingPlanHtml, CSS, FEES };
+module.exports = { campingPick, isRegionCamping, isTent, orderItems, adjustResult, arrivals, opensOn, tripCost, campingPlanHtml, CSS, FEES };
