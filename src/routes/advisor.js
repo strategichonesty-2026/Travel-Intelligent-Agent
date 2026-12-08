@@ -21,6 +21,7 @@ const { parseQuoteText } = require('../advisor/quoteText');
 const workspace = require('../advisor/tripWorkspace');
 const workspaceViews = require('../views/tripWorkspaceViews');
 const { handleMessage } = require('../advisor/coachChat');
+const { redactPersonal } = require('../advisor/privacyRedact');
 const { planFor, PLANS, limitsPaused } = require('../data/subscriptionPlans');
 const catalog = require('../data/advisorCatalog');
 const { requireSameOrigin, requireAdmin, isAdmin } = require('../middleware/adminAuth');
@@ -441,7 +442,7 @@ pages.post('/trips/:id/messages', requireSameOrigin, async (req, res, next) => {
     // Keep the results before and after a chat change as snapshots (Phase 2 history).
     if (trip.research) workspace.addSnapshot(trip, trip.snapshots.length ? 'Before change' : 'Original research');
     const { trip: updated } = await handleMessage(trip, message, { fetchImpl: providerFetch(req) });
-    if (updated.research) workspace.addSnapshot(workspace.ensure(updated), `Chat: ${message.slice(0, 80)}`);
+    if (updated.research) workspace.addSnapshot(workspace.ensure(updated), `Chat: ${redactPersonal(message).text.slice(0, 80)}`);
     accounts.saveTrip(updated);
     return res.redirect(303, `/advisor/trips/${trip.id}?tab=${encodeURIComponent(String(req.query.tab || 'overview'))}${req.query.from === 'question' ? '&answered=1#first-screen' : '#chat'}`);
   } catch (err) {

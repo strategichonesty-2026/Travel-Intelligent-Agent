@@ -170,6 +170,7 @@ function requestPanel(run, { saveAction = null, style = '', today = null, cabin 
     ${result && winter ? mountain.winterMountainHtml(run, { style }, esc) : ''}
     ${result && cruiseTrip ? cruise.cruiseTripHtml(run, { cabin, port, today: today || new Date() }, esc) : ''}
     ${result && !winter && !cruiseTrip ? `
+    ${require('./namedPlaces').unresearchedHtml(u.profile, result.items || [], esc)}
     <h3 class="req-h3">What I found in ${esc(result.label)}</h3>
     <p>${esc(result.summary)}</p>
     ${result.groups ? groupedItems(result) : `<div class="grid">${result.items.slice(0, 9).map(itemCard).join('')}</div>
@@ -189,6 +190,7 @@ function requestPanel(run, { saveAction = null, style = '', today = null, cabin 
 }
 
 const PANEL_CSS = `
+  ${require('./namedPlaces').NAMED_CSS}
   .req-panel { background: #fffdf8; border: 1px solid #e3dac8; border-radius: 6px; padding: 20px; margin: 0 0 28px; }
   .req-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
   .req-top h2 { margin: 0; }

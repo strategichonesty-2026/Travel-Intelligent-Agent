@@ -79,8 +79,8 @@ const LINES = {
 
 const SOURCE_NAME = 'Gangwaze (fare listing)';
 const shipPage = {
-  'MSC Seascape': 'https://www.msccruisesusa.com/cruise/ships/msc-seascape/itineraries',
-  'MSC World America': 'https://www.msccruisesusa.com/cruise/ships/msc-world-america/itineraries',
+  'MSC Seascape': 'https://www.msccruisesusa.com/cruise/ships/msc-seascape',
+  'MSC World America': 'https://www.msccruisesusa.com/cruise/ships/msc-world-america',
   'Symphony of the Seas': 'https://www.royalcaribbean.com/cruise-ships/symphony-of-the-seas',
   'Harmony of the Seas': 'https://www.royalcaribbean.com/cruise-ships/harmony-of-the-seas',
   'Carnival Venezia': 'https://www.carnival.com/cruise-ships/carnival-venezia',
