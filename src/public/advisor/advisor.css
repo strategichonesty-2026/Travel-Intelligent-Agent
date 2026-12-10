@@ -280,7 +280,10 @@ table { border-collapse: collapse; width: 100%; }
   .simple-option .simple-total, .simple-option .simple-fit { margin: 2px 0 !important; font-size: 11px; }
   .site-footer, footer { display: none !important; }
   .simple-option .bt-range { font-size: 11px; }
-  .panels { zoom: .72; }
+  .panels { zoom: .66; }
+  .other-beaches, .lgs-profile-note, .simple-option .simple-total + .simple-fit { display: none !important; }
+  .dash-hero { zoom: .8; }
+  .dash-hero *, .dash-hero h1 { margin-top: 0 !important; margin-bottom: 2px !important; }
   .simple-option .simple-fit { display: none !important; }
   .panels::before { content: "A short summary. Sign in to Let's Go Somewhere for details, live price links and to update your trip."; display: block; margin: 0 0 4px; font-size: 12px; color: var(--muted); }
   /* No card, row, button or link is cut in half at a page edge; the card itself may continue on the next page. */
