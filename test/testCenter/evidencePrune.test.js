@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const { Buffer } = require('buffer');
 const os = require('os');
 const path = require('path');
 const { createStore } = require('../../src/testCenter/store');
