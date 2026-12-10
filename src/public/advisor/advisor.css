@@ -252,7 +252,8 @@ table { border-collapse: collapse; width: 100%; }
   .panels > .panel:first-child, .panels > .panel[data-panel="overview"] { break-before: auto; }
   /* Long web addresses printed after links made the cost tables wider than the page, cutting off the right side. */
   .trip-card a[href^="http"]::after, .budget-table a[href^="http"]::after, .bt-link::after { display: none; }
-  .card-grid, .simple-options { display: block !important; }
+  .card-grid { display: block !important; }
+  .simple-options { display: block !important; }
   .simple-option, .trip-card { overflow: visible; break-inside: avoid; margin-bottom: 14px; }
   .next-step.lgs-ask { display: none !important; }
   .simple-option { font-size: 13px; padding: 10px 12px; }
@@ -261,6 +262,27 @@ table { border-collapse: collapse; width: 100%; }
   .simple-option table, .trip-card table { table-layout: fixed; width: 100%; }
   .simple-option a[href^="http"]::after { display: none; }
   .bt-range { display: block; white-space: normal; text-align: left; }
+  /* One-page summary (owner request 2026-12-10): title, my pick, and each option's cost table. Details are on screen after sign-in. */
+  .simple-option details, .simple-option .bt-help-row, .simple-option .simple-links, .simple-option .simple-reasons, .simple-option img, .simple-option figure,
+  .simple-option [data-bt-calc], .simple-option .bt-calc, .simple-option .bt-quick, .simple-option .bt-i, .simple-option .bt-link, .simple-option .small.muted:last-child { display: none !important; }
+  .simple-option .bt-tag { border: 0; background: none; padding: 0; }
+  @page { margin: 10mm; }
+  .panel > h2.print-only, .dash-hero .muted:last-child, .simple-option .muted.small:has(+ .budget-table) { display: none !important; }
+  .dash-hero, .dash-hero .wrap, .dash-hero .facts, main.page-dash, .panels, .panel { padding-top: 0 !important; padding-bottom: 0 !important; margin-top: 0 !important; margin-bottom: 2px !important; min-height: 0 !important; }
+  .dash-hero .facts, .dash-hero dl { gap: 2px 14px !important; row-gap: 2px !important; }
+  .dash-hero h1 { font-size: 22px !important; margin: 4px 0 !important; }
+  .first-screen, .my-pick { margin: 6px 0 !important; padding: 8px 12px !important; }
+  .first-screen h2 { font-size: 17px !important; margin: 6px 0 4px !important; }
+  .first-screen p, .my-pick p { margin: 2px 0 !important; font-size: 12px !important; }
+  .simple-option { margin-bottom: 8px; font-size: 12px; padding: 6px 10px; }
+  .simple-option h3 { font-size: 15px; margin: 2px 0; }
+  .simple-option td, .simple-option th { padding: 2px 4px !important; font-size: 11px; }
+  .simple-option .simple-total, .simple-option .simple-fit { margin: 2px 0 !important; font-size: 11px; }
+  .site-footer, footer { display: none !important; }
+  .simple-option .bt-range { font-size: 11px; }
+  .panels { zoom: .72; }
+  .simple-option .simple-fit { display: none !important; }
+  .panels::before { content: "A short summary. Sign in to Let's Go Somewhere for details, live price links and to update your trip."; display: block; margin: 0 0 4px; font-size: 12px; color: var(--muted); }
   /* No card, row, button or link is cut in half at a page edge; the card itself may continue on the next page. */
   .simple-option tr, .simple-option .bt-help-row, .simple-option a, .simple-option summary, .simple-option h3, .simple-option .bt-link, .my-pick, .first-screen h2 { break-inside: avoid; }
   .simple-option a, .simple-option .bt-link { border-radius: 8px !important; }
