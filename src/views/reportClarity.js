@@ -152,6 +152,18 @@ function totalStatus(t, o) {
   return { label, text: `This total adds up only the costs we know. It does not include ${what} yet, so your real total will be higher. Use the price links above, then add what you find.` };
 }
 
+/**
+ * A rough hotel range for a stay with no verified price (owner OK 2026-12-10, "Option A"). Display only:
+ * it is never added to a total, ranking or budget check, and it is always labelled "not a quote".
+ * One flat, easy-to-explain assumption for US hotels: $110 to $220 a night.
+ */
+const PLANNING_NIGHT = { low: 110, high: 220 };
+function planningRange(o, t) {
+  const nights = o?.cost?.nights || o?.dates?.nights;
+  if (o?.type === 'cruise' || t?.currency !== 'USD' || !(nights > 0)) return null;
+  return { low: PLANNING_NIGHT.low * nights, high: PLANNING_NIGHT.high * nights, nights };
+}
+
 function budgetTableHtml(o, esc, report = null) {
   const t = budgetTable(o);
   if (!t) return '';
@@ -160,7 +172,8 @@ function budgetTableHtml(o, esc, report = null) {
   const lines = o.cost.lines.filter((l) => !l.optional);
   for (const r of t.rows) r.lines = lines.filter(r.id === 'flights' ? isFlight : r.id === 'hotel' ? isStay : (l) => !isFlight(l) && !isStay(l));
   const linkHtml = (l, cls = '') => (l && safeHttps(l.url) ? `<a class="bt-link${cls}" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.text)} ↗</a>` : '');
-  const cell = (r) => (r.amount == null ? '<span class="muted">Not priced yet</span>' : `${r.partial || r.atLeast ? 'at least ' : r.state === 'estimate' ? 'about ' : ''}${esc(money(r.amount, t.currency))}`);
+  const range = planningRange(o, t);
+  const cell = (r) => (r.amount == null ? (r.id === 'hotel' && r.state === 'missing' && range ? `<span class="muted">Not priced yet</span><br><small class="bt-range">Planning range: about ${esc(money(range.low, t.currency))} to ${esc(money(range.high, t.currency))} for ${range.nights} night${range.nights === 1 ? '' : 's'}. A rough guide, not a quote, and not in the total.</small>` : '<span class="muted">Not priced yet</span>') : `${r.partial || r.atLeast ? 'at least ' : r.state === 'estimate' ? 'about ' : ''}${esc(money(r.amount, t.currency))}`);
   // The tag is a button that opens a help line under the row: tap on a phone, click on a computer.
   // Without JavaScript the help lines are simply shown (see .no-js in advisor.css).
   const tag = (s, label, helpId) => (helpId

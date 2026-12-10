@@ -939,3 +939,5 @@ body:not(.lgs-desk) { background: linear-gradient(180deg, #EAF6FA 0, #FFF6E4 420
 
 .lgs-geo-hint { margin: 2px 2px 6px; color: var(--teal); min-height: 1.1em; }
 .lgs-geo-hint.is-bad { color: #A33A22; font-weight: 600; }
+
+.bt-range { color: var(--teal); font-weight: 600; }
