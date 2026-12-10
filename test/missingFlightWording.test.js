@@ -20,8 +20,9 @@ test('[WORDING] when every option lacks a flight price and costs so far fit, the
   assert.ok(!/haven't found/.test(line));
 });
 
-test('[WORDING] the original line stays when the known costs already pass the budget', () => {
-  assert.equal(clarity.plainBudgetLine(report(2000, [opt('a', null, 2300), opt('b', null, 2900)]), ORIGINAL('2,000')), null);
+test('[WORDING] when the known costs already pass the budget, the line says it is over budget', () => {
+  const line = clarity.plainBudgetLine(report(2000, [opt('a', null, 2300), opt('b', null, 2900)]), ORIGINAL('2,000'));
+  assert.match(line, /already costs more than your \$2,000 budget/);
 });
 
 test('[WORDING] the original line stays when an option already has its flight price', () => {
@@ -30,4 +31,17 @@ test('[WORDING] the original line stays when an option already has its flight pr
 
 test('[WORDING] no budget given: nothing changes', () => {
   assert.equal(clarity.plainBudgetLine({ choices: {}, profile: {}, options: [opt('a', null, 2300)] }, ORIGINAL('4,000')), null);
+});
+
+test('[WORDING] every option already over budget: headline says so plainly', () => {
+  const line = clarity.plainBudgetLine(report(300, [opt('a', 600, 2300), opt('b', 700, 2900)]), ORIGINAL('300'));
+  assert.match(line, /Every option we looked at already costs more than your \$300 budget/);
+});
+
+test('[WORDING] recommendation agrees with the headline when only flight prices are missing', () => {
+  const r = report(4000, [opt('a', null, 2300), opt('b', null, 2900)]);
+  r.recommendation = { optionId: 'a', text: 'Nothing we priced fits your $4,000 budget yet, so there is no best overall choice.' };
+  assert.match(clarity.plainRecommendation(r), /none of the options has a flight price/);
+  r.recommendation.text = 'Something else.';
+  assert.equal(clarity.plainRecommendation(r), null);
 });

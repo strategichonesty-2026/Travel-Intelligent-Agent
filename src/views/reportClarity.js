@@ -273,11 +273,38 @@ function missingFlightLine(report) {
 }
 
 /**
+ * Wording only: when every option's known costs already pass the budget, say so in the headline
+ * instead of the hopeful "haven't found ... yet". Returns null when any option is still within budget.
+ */
+function overBudgetLine(report) {
+  const budget = budgetOf(report);
+  const options = report.options || [];
+  if (budget == null || !options.length) return null;
+  const tables = options.map((o) => budgetTable(o));
+  if (tables.some((t) => !t || !Number.isFinite(t.total.amount))) return null;
+  if (!tables.every((t) => t.total.amount > budget)) return null;
+  const cur = report.choices?.currency || report.profile?.budget?.currency || 'USD';
+  return `Every option we looked at already costs more than your ${money(budget, cur)} budget, even before any missing prices. Try a higher budget, a shorter trip or other dates.`;
+}
+
+/**
+ * The recommendation paragraph can say "Nothing we priced fits your budget yet" while the headline
+ * says "we can't say yet" (no flight price). Make the two agree. Returns null when no change is needed.
+ */
+function plainRecommendation(report) {
+  const text = report?.recommendation?.text;
+  if (!text || !/^Nothing we priced fits/i.test(text)) return null;
+  if (!missingFlightLine(report)) return null;
+  const top = (report.options || []).find((o) => o.id === report.recommendation.optionId) || (report.options || [])[0];
+  return `There is no best overall choice yet, because none of the options has a flight price.${top ? ` ${top.shortName} matches your request most closely.` : ''} Check a flight price and we can finish the total.`;
+}
+
+/**
  * Replacement for a "Good news ... within budget" line when the option that "fits" still has an
  * estimated or missing main price. Returns null when the original line is already accurate.
  */
 function plainBudgetLine(report, original) {
-  if (original && /^We haven't found a complete vacation/i.test(original)) return missingFlightLine(report);
+  if (original && /^We haven't found a complete vacation/i.test(original)) return missingFlightLine(report) || overBudgetLine(report);
   if (!original || !/^Good news/i.test(original)) return null;
   const budget = budgetOf(report);
   if (budget == null) return null;
@@ -389,6 +416,7 @@ function dreamMatch(o, dreams = []) {
 }
 
 module.exports = {
+  plainRecommendation,
   budgetTable, budgetTableHtml, rowHelp, totalStatus, flightsSearchUrl, stayPriceLink, plainBudgetLine, hotelLimit, hotelLimitText, mainPriceUnconfirmed,
   cardPhoto, diverseReport, isOpenWarmBeach, otherBeachPlaces, otherBeachPlacesHtml, dreamMatch, STATE_LABEL,
 };
