@@ -936,3 +936,6 @@ body:not(.lgs-desk) { background: linear-gradient(180deg, #EAF6FA 0, #FFF6E4 420
 .lgs-busy-spin { width: 44px; height: 44px; border-radius: 50%; border: 5px solid #fff; border-top-color: var(--coral-btn); animation: lgs-spin .9s linear infinite; }
 @keyframes lgs-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .lgs-busy-spin { animation-duration: 3s; } }
+
+.lgs-geo-hint { margin: 2px 2px 6px; color: var(--teal); min-height: 1.1em; }
+.lgs-geo-hint.is-bad { color: #A33A22; font-weight: 600; }

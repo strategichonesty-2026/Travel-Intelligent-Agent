@@ -47,6 +47,7 @@ function validate(input = {}) {
   if (airport && !/^[A-Z]{3}$/.test(airport)) return { ok: false, error: 'Home airport: please type the 3-letter airport code, for example MSP.' };
   const zip = cleanText(input.homeZip, 10);
   if (zip && !/^\d{5}$/.test(zip)) return { ok: false, error: 'Home ZIP: please type 5 digits, for example 55449.' };
+  if (zip && !require('../geo/usGeo').zipInfo(zip)) return { ok: false, error: `I could not find ZIP ${zip}. Please check the 5 digits, for example 55449.` };
   const raw = Array.isArray(input.dreams) ? input.dreams : [input.dream1, input.dream2, input.dream3];
   const dreams = [...new Set(raw.map((d) => cleanText(d, DREAM_MAX_LEN)).filter(Boolean))].slice(0, MAX_DREAMS);
   return { ok: true, profile: { homeAirport: airport || null, homeZip: zip || null, dreams } };

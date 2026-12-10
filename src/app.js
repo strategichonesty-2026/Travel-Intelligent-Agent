@@ -76,6 +76,7 @@ function createApp(options = {}) {
   app.use('/campgrounds', campgroundsRouter);
   app.use('/scoring', scoringRouter);
   app.use('/api/profile', profileRouter);
+  app.use('/api/geo', require('./routes/geo'));
   app.use('/getaways', getawaysRouter);
   // Short address for the privacy page linked from every footer.
   app.get('/privacy', (req, res) => res.redirect(302, '/advisor/privacy'));
