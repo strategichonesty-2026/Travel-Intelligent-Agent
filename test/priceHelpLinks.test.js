@@ -177,3 +177,18 @@ test('unit: an unsafe link from data is never shown', () => {
   const html = clarity.budgetTableHtml(o, esc, null);
   assert.doesNotMatch(html, /javascript:/);
 });
+
+test('unit: a hotel with no price shows a labelled planning range that is not added to the total', () => {
+  const o = {
+    id: 'r1', shortName: 'R', type: 'beach_hotel', dates: { nights: 4 }, bookingLinks: [],
+    cost: { currency: 'USD', total: 400, nights: 4, lines: [{ key: 'flights', label: 'F', total: 400, status: 'ESTIMATED' }, { key: 'accommodation', label: 'H', total: null, status: 'UNVERIFIED' }] },
+  };
+  const html = clarity.budgetTableHtml(o, esc, null);
+  assert.match(html, /Planning range: about \$440 to \$880 for 4 nights\. A rough guide, not a quote, and not in the total\./);
+  const t = clarity.budgetTable(o);
+  assert.equal(t.total.amount, 400, 'the total is unchanged');
+  const cruise = { ...o, id: 'r2', type: 'cruise' };
+  assert.doesNotMatch(clarity.budgetTableHtml(cruise, esc, null), /Planning range/);
+  const noNights = { ...o, id: 'r3', dates: {}, cost: { ...o.cost, nights: undefined } };
+  assert.doesNotMatch(clarity.budgetTableHtml(noNights, esc, null), /Planning range/);
+});
