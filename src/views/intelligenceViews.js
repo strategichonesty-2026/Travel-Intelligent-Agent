@@ -132,7 +132,7 @@ function uniqueDays(itinerary) {
   });
 }
 
-function requestPanel(run, { saveAction = null, style = '', today = null, cabin = '', port = '' } = {}) {
+function requestPanelRaw(run, { saveAction = null, style = '', today = null, cabin = '', port = '' } = {}) {
   const u = run.understanding;
   const camping = require('./campingTrip');
   const regionCamping = camping.isRegionCamping(run);
@@ -172,6 +172,7 @@ function requestPanel(run, { saveAction = null, style = '', today = null, cabin 
     ${result && !winter && !cruiseTrip ? `
     ${require('./namedPlaces').unresearchedHtml(u.profile, result.items || [], esc)}
     <h3 class="req-h3">What I found in ${esc(result.label)}</h3>
+    ${result.label === 'Getaways' ? '<p class="sub">Cabins and other getaways are shown as search links on partner sites, not as a full trip report, because no source gives live prices. Open a link to see real availability.</p>' : ''}
     <p>${esc(result.summary)}</p>
     ${result.groups ? groupedItems(result) : `<div class="grid">${result.items.slice(0, 9).map(itemCard).join('')}</div>
     ${result.items.length > 9 ? `<p class="sub">${result.items.length - 9} more are listed in the tab below.</p>` : ''}`}
@@ -270,5 +271,12 @@ ${require('./cruiseTrip').CSS}
 ${require('./myPick').CSS}
   @media (max-width: 600px) { main { padding: 0 16px !important; } .masthead { padding: 24px 16px 0 !important; } .grid { grid-template-columns: 1fr !important; } }
 `;
+
+/** The request panel, with drive-from wording made honest for customers who do not live near 55449. */
+function requestPanel(run, opts) {
+  const html = requestPanelRaw(run, opts);
+  const driveFrom = require('./driveFrom');
+  return driveFrom.needsNote(run) ? driveFrom.localizeText(html) : html;
+}
 
 module.exports = { requestPanel, understoodFacts, PANEL_CSS, esc };

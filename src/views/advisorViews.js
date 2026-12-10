@@ -793,7 +793,7 @@ function priceSources(o) {
 function whyThisOption(o, x, report) {
   const isRec = report.recommendation?.optionId === o.id;
   return `${x.reasons.length ? `<ul class="small">${x.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
-  ${isRec && report.recommendation?.text ? `<p class="small">${esc(report.recommendation.text)}</p>` : ''}
+  ${isRec && report.recommendation?.text ? `<p class="small">${esc(require('./reportClarity').plainRecommendation(report) || report.recommendation.text)}</p>` : ''}
   <p class="small">How well this matches your preferences: <b>${esc(o.score)} out of 100</b>. <span class="muted">This is our own measure of how well it fits what you asked for. It is not a customer rating.</span></p>
   ${(o.limitations || []).length ? `<p class="small"><b>Things to know:</b> ${esc(o.limitations.join('; '))}.</p>` : ''}
   <p class="small muted">Nothing is ranked by commission.</p>`;
@@ -920,7 +920,7 @@ function dashboardPage({ trip, user, tab = 'overview', readOnly = false, shareUr
       ${hasOptions ? `<details class="more-options full-report"><summary>See all ${report.options.length} options and the full report</summary>
       ${understoodBox(report)}
       ${choicesAtGlance(report)}
-      ${report.recommendation ? `<section class="recommend"><h2>My recommendation</h2><p>${esc(report.recommendation.text)}</p></section>` : ''}
+      ${report.recommendation ? `<section class="recommend"><h2>My recommendation</h2><p>${esc(require('./reportClarity').plainRecommendation(report) || report.recommendation.text)}</p></section>` : ''}
       ${choicesDetails(report)}
       ${unifiedComparison(report) ? `<details class="more-options"><summary>How the options were compared</summary>${unifiedComparison(report)}</details>` : ''}
       ${rec ? optionCard(rec, report, { featured: true }) : ''}
