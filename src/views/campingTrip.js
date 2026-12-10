@@ -164,11 +164,13 @@ function tripCost(item, run) {
     const daily = days ? FEES.permitDay * days : null;
     rows.push({ id: 'permit', label: 'State park vehicle permit', state: 'verified', low: daily != null ? Math.min(daily, FEES.permitYear) : FEES.permitDay, high: FEES.permitYear, help: { text: `Every car in a state park needs a permit: $${FEES.permitDay} a day, or $${FEES.permitYear} for a year-round permit good for 12 months${days ? ` (your ${days} days in the park: ${money(daily)} in daily permits)` : ''}. You can buy it when you book. Checked ${CHECKED}.`, link: { url: SRC.permit, text: 'Buy a permit (DNR)' } } });
   }
-  const hours = rec?.drivingHoursFrom55449;
+  const own = require('./driveFrom').hoursFrom(run, item.location);
+  const hours = own ? own.hours : rec?.drivingHoursFrom55449;
   if (typeof hours === 'number') {
     const miles = Math.round(hours * 2 * CAR.mph);
     const gas = (miles / CAR.mpg) * CAR.fuel;
-    rows.push({ id: 'gas', label: 'Gas from home and back', state: 'estimate', low: gas, high: gas, help: { text: `Our estimate: about ${miles} miles round trip from home (55449), at ${CAR.mpg} miles a gallon and $${CAR.fuel.toFixed(2)} a gallon. Check today's gas price.`, link: { url: SRC.gas, text: 'Minnesota gas prices (AAA)' } } });
+    const gasLabel = own ? `Gas from ${own.fromLabel.replace(/ \(\d+\)$/, '')} and back` : 'Gas from home and back';
+    rows.push({ id: 'gas', label: gasLabel, state: 'estimate', low: gas, high: gas, help: { text: `Our estimate: about ${miles} miles round trip from ${own ? own.fromLabel : 'home (55449)'}, at ${CAR.mpg} miles a gallon and $${CAR.fuel.toFixed(2)} a gallon. Check today's gas price.`, link: { url: SRC.gas, text: 'Minnesota gas prices (AAA)' } } });
   } else {
     rows.push({ id: 'gas', label: 'Gas from home and back', state: 'missing', low: null, high: null, help: { text: 'No drive time recorded for this campground.', link: null } });
   }
@@ -262,11 +264,12 @@ function campingPick(run, result) {
   if (!top) return null;
   const p = run.understanding?.profile || {};
   const rec = recordOf(top);
-  const hours = rec?.drivingHoursFrom55449;
+  const own = require('./driveFrom').hoursFrom(run, top.location);
+  const hours = own ? own.hours : rec?.drivingHoursFrom55449;
   const rate = top.price?.amount;
   const month = p.dates?.month;
   const bits = [month ? `Open in ${month}` : 'It matches what you asked'];
-  if (typeof hours === 'number') bits.push(`about ${hours} hours' drive from home`);
+  if (typeof hours === 'number') bits.push(`about ${hours} hours' drive from ${own ? own.fromLabel : 'home'}`);
   if (isStatePark(top) && rec?.hasOnlineReservation) bits.push('and you can book it online');
   const why = `${bits.join(', ').replace(/, and /, ' and ')}.${rate != null ? ` Sites are ${money(rate)} a night.` : ''}`;
   const cost = tripCost(top, run);
