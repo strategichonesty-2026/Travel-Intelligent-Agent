@@ -515,6 +515,40 @@ ${body}` });
 }
 
 /** The beta feedback form (2026-12-05). Every part is optional. */
+/** "Before you go" (owner request 2026-12-10): a friendly, optional ask when someone signs out. */
+function beforeYouGoPage({ name = '' } = {}) {
+  const who = name ? `, ${esc(name)}` : '';
+  const body = `<section class="lgs-bye">
+    <p class="lgs-bye-sun" aria-hidden="true">☀️</p>
+    <h1>Before you go${who}</h1>
+    <p class="lgs-bye-lead">This helper is still growing. A few honest words from you help me plan better trips for you next time, and for other travelers too. Thank you for being part of it.</p>
+    <form method="post" action="/advisor/signout/feedback" class="lgs-bye-form">
+      <fieldset class="lgs-bye-rate"><legend>How was your experience? <span>(1 = not great, 10 = loved it)</span></legend>
+        <div class="lgs-bye-scale">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<label><input type="radio" name="score" value="${n}"><span>${n}</span></label>`).join('')}</div>
+      </fieldset>
+      <label class="lgs-bye-say" for="bye-msg">Anything you would like to tell me? <span>(optional)</span></label>
+      <textarea id="bye-msg" name="message" rows="3" maxlength="1000" placeholder="What did you enjoy? What would make it better?"></textarea>
+      <div class="lgs-bye-actions">
+        <button type="submit" class="ui-btn ui-btn-primary">Send and sign out</button>
+        <a class="ui-btn ui-btn-ghost" href="/advisor/feedback?from=signout">Tell me more (longer survey)</a>
+      </div>
+    </form>
+    <form method="post" action="/advisor/signout" class="lgs-bye-skip"><button type="submit" class="lgs-linkbtn">Skip and sign out</button></form>
+  </section>`;
+  return page({ title: 'Before you go', body, bodyClass: 'lgs-bye-page' });
+}
+
+/** Shown after signing out from the "Before you go" page. */
+function goodbyePage({ thanked = false } = {}) {
+  const body = `<section class="lgs-bye">
+    <p class="lgs-bye-sun" aria-hidden="true">🌴</p>
+    <h1>${thanked ? 'Thank you!' : 'You are signed out'}</h1>
+    <p class="lgs-bye-lead">${thanked ? 'Your words are on their way to the site owner. They really help make this better.' : 'Come back any time. Your trips are saved.'}</p>
+    <p><a class="ui-btn ui-btn-primary" href="/advisor/signin">Sign in again</a> <a class="ui-btn ui-btn-ghost" href="/">Back to the home page</a></p>
+  </section>`;
+  return page({ title: 'See you soon', body, bodyClass: 'lgs-bye-page' });
+}
+
 function feedbackPage({ trip = null, sent = false, empty = false, features = [] }) {
   const boxes = (name, label, ph) => `<fieldset class="lgs-fb-boxes"><legend>${esc(label)}</legend>${[1, 2, 3].map((i) => `<label class="sr-only" for="${name}${i}">${esc(label)} ${i}</label><input id="${name}${i}" name="${name}${i}" maxlength="200" placeholder="${esc(`${i}. ${ph}`)}">`).join('')}</fieldset>`;
   const stars = (name, labelText) => `<fieldset class="lgs-fb-rate"><legend>${labelText}</legend>${[1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="${name}" value="${n}"> ${n}</label>`).join('')}${name === 'rating' ? '' : `<label class="lgs-fb-na"><input type="radio" name="${name}" value="na"> Did not try</label>`}</fieldset>`;
@@ -555,4 +589,4 @@ function deskDenied({ passwordSet }) {
   });
 }
 
-module.exports = { pageHead, page, helpPage, betaPublicPage, emailMyLinkButton, betaWelcomePage, betaLinkProblemPage, feedbackPage, tasksPage, companionPage, deskPage, deskDenied, betaJoinPage, profileChips, stageLabel, optionTotal, money, DESK_PAGES };
+module.exports = { beforeYouGoPage, goodbyePage, pageHead, page, helpPage, betaPublicPage, emailMyLinkButton, betaWelcomePage, betaLinkProblemPage, feedbackPage, tasksPage, companionPage, deskPage, deskDenied, betaJoinPage, profileChips, stageLabel, optionTotal, money, DESK_PAGES };

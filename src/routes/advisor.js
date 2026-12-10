@@ -821,6 +821,34 @@ pages.post('/signin', requireSameOrigin, (req, res) => {
   return res.redirect(303, '/advisor/account');
 });
 
+// "Before you go": a friendly, optional feedback ask. Owners and signed-out visitors skip it.
+pages.get('/before-you-go', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!req.user || isAdmin(req)) return res.redirect(303, '/advisor');
+  const name = String(req.user.name || '').trim().split(' ')[0];
+  return res.send(require('../views/experienceViews').beforeYouGoPage({ name }));
+});
+
+// Quick 1-10 rating plus an optional note, then sign out. The score is stored on the existing 1-5 scale
+// and the exact 1-10 figure is kept in the message text, so the Planning Desk needs no change.
+pages.post('/signout/feedback', requireSameOrigin, (req, res) => {
+  let thanked = false;
+  if (req.user) {
+    const n = Number(req.body?.score);
+    const score = Number.isInteger(n) && n >= 1 && n <= 10 ? n : null;
+    const note = String(req.body?.message || '').trim().slice(0, 1000);
+    if (score || note) {
+      const text = `${score ? `Sign-out rating: ${score}/10. ` : ''}${note}`.trim();
+      beta.addFeedback({ userId: req.user.id, tripId: null, rating: score ? Math.ceil(score / 2) : null, message: text });
+      beta.recordEvent(req.user.id, 'feedback');
+      thanked = true;
+    }
+  }
+  if (req.sessionToken) accounts.destroySession(req.sessionToken);
+  res.append('Set-Cookie', `${accounts.SESSION_COOKIE}=; ${cookieAttrs(req, 0)}`);
+  return res.send(require('../views/experienceViews').goodbyePage({ thanked }));
+});
+
 pages.post('/signout', requireSameOrigin, (req, res) => {
   accounts.destroySession(req.sessionToken);
   res.append('Set-Cookie', `${accounts.SESSION_COOKIE}=; ${cookieAttrs(req, 0)}`);
