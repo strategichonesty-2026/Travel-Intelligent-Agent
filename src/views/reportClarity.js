@@ -253,10 +253,31 @@ function mainPriceUnconfirmed(o) {
 }
 
 /**
+ * Wording only (owner review 2026-12-10): "We haven't found a complete vacation within $X" read like
+ * a "no" when the real reason was that no option has a flight price yet. When every option is
+ * missing its flight price AND the known costs so far still fit the budget, say that plainly.
+ * Returns null when the original line is already accurate (for example, over budget already).
+ */
+function missingFlightLine(report) {
+  const budget = budgetOf(report);
+  const options = report.options || [];
+  if (budget == null || !options.length) return null;
+  const cur = report.choices?.currency || report.profile?.budget?.currency || 'USD';
+  const tables = options.map((o) => budgetTable(o));
+  if (tables.some((t) => !t)) return null;
+  const flightMissing = (t) => t.rows.some((r) => r.id === 'flights' && r.state === 'missing');
+  if (!tables.every(flightMissing)) return null;
+  const stillFits = tables.some((t) => Number.isFinite(t.total.amount) && t.total.amount <= budget);
+  if (!stillFits) return null;
+  return `We can't say yet whether a trip fits your ${money(budget, cur)} budget, because none of the options has a flight price yet. Check a flight price with the link in an option and we can finish the total.`;
+}
+
+/**
  * Replacement for a "Good news ... within budget" line when the option that "fits" still has an
  * estimated or missing main price. Returns null when the original line is already accurate.
  */
 function plainBudgetLine(report, original) {
+  if (original && /^We haven't found a complete vacation/i.test(original)) return missingFlightLine(report);
   if (!original || !/^Good news/i.test(original)) return null;
   const budget = budgetOf(report);
   if (budget == null) return null;
