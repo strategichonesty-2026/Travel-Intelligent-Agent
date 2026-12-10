@@ -29,7 +29,7 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const cleanText = (x, n = 80) => String(x || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 function emptyState(original = '') {
-  return { v: 1, original: cleanText(original, 300), dest: [], unknown: '', unknownDone: false, noted: false, links: false, discovery: false, weather: '', types: [], activities: [], excl: [], month: null, year: null, flexible: false, adults: 2, adultsSaid: false, children: 0, budget: null, budgetScope: '', mode: '', nights: null, pastAsk: null, asked: [], field: '', nothing: false, note: '', askName: false, cheap: false, keep: false, origin: null, needOrigin: false };
+  return { v: 1, original: cleanText(original, 300), dest: [], unknown: '', unknownDone: false, declined: false, noted: false, links: false, discovery: false, weather: '', types: [], activities: [], excl: [], month: null, year: null, flexible: false, adults: 2, adultsSaid: false, children: 0, budget: null, budgetScope: '', mode: '', nights: null, pastAsk: null, asked: [], field: '', nothing: false, note: '', askName: false, cheap: false, keep: false, origin: null, needOrigin: false };
 }
 
 /** Re-checks a state that came back from the page: only known fields, clamped and cleaned. */
@@ -39,6 +39,7 @@ function sanitize(raw) {
   s.dest = (Array.isArray(raw.dest) ? raw.dest : []).map((d) => cleanText(d, 30).toLowerCase().replace(/[^a-z_]/g, '')).filter(Boolean).slice(0, 4);
   s.unknown = cleanText(raw.unknown, 60);
   s.unknownDone = Boolean(raw.unknownDone);
+  s.declined = Boolean(raw.declined);
   s.noted = Boolean(raw.noted);
   s.links = Boolean(raw.links);
   s.discovery = Boolean(raw.discovery);
@@ -128,6 +129,45 @@ function startState(parsedProfile, original, { now = new Date(), pastDate = null
   return s;
 }
 
+
+/**
+ * "Did you mean...?" for a place the app cannot price (owner request 2026-12-10, phone test): a state or
+ * a typo that is close to a place the app DOES cover. Words are kept as typed; only a question is added.
+ */
+const COVERED = [
+  ['southern california', 'Southern California', 'the San Diego coast and Palm Springs'],
+  ['california', 'Southern California', 'the San Diego coast and Palm Springs, the part of California I can plan'],
+  ['san diego', 'Southern California', 'the San Diego coast and Palm Springs'],
+  ['palm springs', 'Southern California', 'the San Diego coast and Palm Springs'],
+  ['colorado', 'Colorado', 'Rocky Mountain road trips and hiking'],
+  ['florida', 'Florida', 'beaches, Miami, Orlando and the Gulf Coast'],
+  ['mexico', 'Mexico', 'Cancún, Riviera Maya and Puerto Vallarta'],
+  ['cancun', 'Mexico', 'Cancún and the Riviera Maya'],
+  ['arizona', 'Arizona & Nevada', 'desert scenery, Phoenix and Las Vegas'],
+  ['nevada', 'Arizona & Nevada', 'desert scenery, Phoenix and Las Vegas'],
+  ['las vegas', 'Arizona & Nevada', 'desert scenery, Phoenix and Las Vegas'],
+  ['niagara', 'Niagara Falls & Great Lakes', 'waterfalls, lakes and waterfronts'],
+  ['minnesota', 'Minnesota', 'North Shore, lakes and campgrounds'],
+];
+
+function editDistance(a, b) {
+  const m = a.length; const n = b.length;
+  const d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+  for (let j = 1; j <= n; j += 1) d[0][j] = j;
+  for (let i = 1; i <= m; i += 1) for (let j = 1; j <= n; j += 1) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[m][n];
+}
+
+/** { label, hint } when the typed place is a covered place or a close typo of one, else null. */
+function suggestPlace(typed) {
+  const t = String(typed || '').toLowerCase().replace(/[^a-z ]/g, '').trim();
+  if (t.length < 4) return null;
+  const exact = COVERED.find(([k]) => k === t);
+  if (exact) return { label: exact[1], hint: exact[2] };
+  const near = COVERED.find(([k]) => k.length >= 6 && editDistance(t, k) <= 2);
+  return near ? { label: near[1], hint: near[2] } : null;
+}
+
 /** The single next thing to do: ask one question, or plan now. */
 function nextStep(state) {
   const s = state;
@@ -156,8 +196,13 @@ function nextStep(state) {
     return { kind: 'ask', field: 'past', text: `${lead}${p.month} ${p.year} has already passed. Did you mean ${p.month} ${p.fixedYear}?`, chips: [{ label: `Yes, ${p.month} ${p.fixedYear}`, value: 'yes' }, { label: 'A different month', value: 'different' }] };
   }
   if (s.unknown && !s.unknownDone && !s.dest.length) {
-    return { kind: 'ask', field: 'unknown', text: `${s.unknown} sounds lovely, but I don't have reliable hotel and price information for it yet, so I won't guess. I can give you search links for ${s.unknown}, note it for later, or, only if you want, suggest other places I can plan.`, chips: [{ label: `Search links for ${s.unknown}`, value: 'links' }, { label: 'Note it for later', value: 'note' }, { label: 'Suggest other places', value: 'closest' }] };
+    const sug = s.declined ? null : suggestPlace(s.unknown);
+    if (sug) {
+      return { kind: 'ask', field: 'unknown', text: `I want to be sure I get this right. Did you mean ${sug.label}? That is ${sug.hint}.`, chips: [{ label: `Yes, ${sug.label}`, value: `use ${sug.label}` }, { label: `No, I meant ${s.unknown}`, value: 'declined' }] };
+    }
+    return { kind: 'ask', field: 'unknown', text: `${s.unknown} sounds lovely! I can't check hotel prices there yet, and I never guess prices. I can still help: I can show places I can plan close to what you want, give you search links for ${s.unknown}, or save it for later.`, chips: [{ label: `Search links for ${s.unknown}`, value: 'links' }, { label: 'Save it for later', value: 'note' }, { label: 'Show places I can plan', value: 'closest' }] };
   }
+
   const hasWhere = s.dest.length || s.discovery || s.weather || s.types.length || s.activities.length || s.unknownDone;
   if (!hasWhere && s.askName) return { kind: 'ask', field: 'where', text: 'Great, where to?', chips: [{ label: 'Not sure, suggest ideas', value: 'suggest ideas' }] };
   if (!hasWhere) {
@@ -262,6 +307,9 @@ async function turn(rawState, { answer = '', edit = '' } = {}, { now = new Date(
     return finish(s);
   }
   if (field === 'unknown') {
+    const use = a.match(/^use\s+(.+)/i);
+    if (use) { await absorb(s, use[1], { now, parse }); s.field = ''; return finish(s); }
+    if (/^declined/i.test(a)) { s.declined = true; s.field = ''; return finish(s); }
     if (/^(links?|search)/i.test(a)) s.links = true;
     else if (/^(closest|show|yes|suggest)/i.test(a)) { s.unknownDone = true; s.discovery = true; } else if (/^(note|later)/i.test(a)) s.noted = true;
     s.field = '';
