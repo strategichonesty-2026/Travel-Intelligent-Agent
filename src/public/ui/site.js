@@ -360,4 +360,12 @@
       look();
     });
   })();
+
+  /* Trip pages: show /trip/<trip-name> in the address bar instead of the long code (also used in a printout's footer). */
+  (function () {
+    var m = document.querySelector('[data-trip-slug]');
+    if (!m || !window.history || !history.replaceState) return;
+    var slug = m.getAttribute('data-trip-slug');
+    if (/^[a-z0-9-]+$/.test(slug)) history.replaceState(null, '', '/trip/' + slug + window.location.search + window.location.hash);
+  })();
 })();
