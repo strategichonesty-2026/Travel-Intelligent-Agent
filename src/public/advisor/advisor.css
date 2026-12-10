@@ -248,6 +248,13 @@ table { border-collapse: collapse; width: 100%; }
   .gallery .photo { width: 32%; height: 160px; }
   a[href^="http"]::after { content: " (" attr(href) ")"; font-size: .7rem; color: var(--muted); word-break: break-all; }
   .map { display: none; }
+  /* 2026-12-10 (owner PDFs): the first panel stays on page 1 with the title instead of leaving it almost blank. */
+  :not(.panel) + .panel { break-before: auto; }
+  /* Long web addresses printed after links made the cost tables wider than the page, cutting off the right side. */
+  .trip-card a[href^="http"]::after, .budget-table a[href^="http"]::after, .bt-link::after { display: none; }
+  .trip-card { overflow: visible; break-inside: auto; }
+  .trip-card, .trip-card table, .trip-card td, .trip-card th { max-width: 100%; overflow-wrap: anywhere; }
+  .trip-card table { table-layout: fixed; width: 100%; }
 }
 
 /* Unified homepage: category cards and links (2026-12) */
