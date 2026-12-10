@@ -71,8 +71,9 @@ after(async () => {
   server.close();
 });
 
-async function newPage(viewport) {
-  const context = await browser.newContext({ viewport, httpCredentials: ADMIN });
+// asOwner: send the owner sign-in with every request, so the top-right research base shows (signed-out guests no longer get that chip).
+async function newPage(viewport, { asOwner = false } = {}) {
+  const context = await browser.newContext({ viewport, httpCredentials: ADMIN, ...(asOwner ? { extraHTTPHeaders: adminHeader } : {}) });
   await context.route('https://upload.wikimedia.org/**', (route) => (route.request().url() === GOOD_URL
     ? route.fulfill({ status: 200, contentType: 'image/png', body: PNG })
     : route.abort()));
@@ -362,7 +363,7 @@ test('[REQ-15][TC-REQ15-007] left menu except on phones, bottom bar on phones, n
   const got = { menu: {}, sections: {} };
   // Menu: a left column on tablet and desktop; on phones folded behind the Menu button, plus a 4-item bottom bar.
   for (const width of [390, 768, 1280]) {
-    const s = await newPage({ width, height: 900 });
+    const s = await newPage({ width, height: 900 }, { asOwner: true });
     try {
       await s.page.goto(`${base}/?tab=discover`);
       got.menu[width] = await s.page.evaluate(() => {
@@ -389,7 +390,7 @@ test('[REQ-15][TC-REQ15-007] left menu except on phones, bottom bar on phones, n
   const pages = [['discover', '/?tab=discover'], ['camping', '/?tab=camping'], ['getaways', '/?tab=getaways'], ['colorado', '/?tab=colorado'], ['cruise', '/?tab=cruise'], ['profile', '/?tab=profile'], ['test-center', '/test-center']];
   // My Trips follows the owner's prototype (2026-12-03): trip cards with no folded sections, so it is
   // checked by TC-REQ21-004 instead of the "every section closed" rule.
-  const s = await newPage({ width: 1280, height: 900 });
+  const s = await newPage({ width: 1280, height: 900 }, { asOwner: true });
   try {
     for (const [name, url] of pages) {
       await s.page.goto(`${base}${url}`);
