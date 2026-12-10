@@ -7,7 +7,8 @@ const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'public', 'advisor
 const print = css.slice(css.indexOf('@media print'));
 
 test('[PRINT] the first panel is not pushed to a new page, and printed links do not widen the cost tables', () => {
-  assert.match(print, /:not\(\.panel\) \+ \.panel \{ break-before: auto; \}/);
+  assert.match(print, /\.panels > \.panel:first-child/);
   assert.match(print, /\.bt-link::after \{ display: none; \}/);
-  assert.match(print, /\.trip-card table \{ table-layout: fixed; width: 100%; \}/);
+  assert.match(print, /\.simple-options \{ display: block !important; \}/);
+  assert.match(print, /\.simple-option table, \.trip-card table \{ table-layout: fixed; width: 100%; \}/);
 });

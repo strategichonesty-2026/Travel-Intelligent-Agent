@@ -249,12 +249,22 @@ table { border-collapse: collapse; width: 100%; }
   a[href^="http"]::after { content: " (" attr(href) ")"; font-size: .7rem; color: var(--muted); word-break: break-all; }
   .map { display: none; }
   /* 2026-12-10 (owner PDFs): the first panel stays on page 1 with the title instead of leaving it almost blank. */
-  :not(.panel) + .panel { break-before: auto; }
+  .panels > .panel:first-child, .panels > .panel[data-panel="overview"] { break-before: auto; }
   /* Long web addresses printed after links made the cost tables wider than the page, cutting off the right side. */
   .trip-card a[href^="http"]::after, .budget-table a[href^="http"]::after, .bt-link::after { display: none; }
-  .trip-card { overflow: visible; break-inside: auto; }
-  .trip-card, .trip-card table, .trip-card td, .trip-card th { max-width: 100%; overflow-wrap: anywhere; }
-  .trip-card table { table-layout: fixed; width: 100%; }
+  .card-grid, .simple-options { display: block !important; }
+  .simple-option, .trip-card { overflow: visible; break-inside: avoid; margin-bottom: 14px; }
+  .next-step.lgs-ask { display: none !important; }
+  .simple-option { font-size: 13px; padding: 10px 12px; }
+  .simple-option details > summary { padding: 4px 0; }
+  .simple-option, .simple-option table, .simple-option td, .simple-option th, .trip-card, .trip-card table, .trip-card td, .trip-card th { max-width: 100%; overflow-wrap: anywhere; }
+  .simple-option table, .trip-card table { table-layout: fixed; width: 100%; }
+  .simple-option a[href^="http"]::after { display: none; }
+  .bt-range { display: block; white-space: normal; text-align: left; }
+  /* No card, row, button or link is cut in half at a page edge; the card itself may continue on the next page. */
+  .simple-option tr, .simple-option .bt-help-row, .simple-option a, .simple-option summary, .simple-option h3, .simple-option .bt-link, .my-pick, .first-screen h2 { break-inside: avoid; }
+  .simple-option a, .simple-option .bt-link { border-radius: 8px !important; }
+  .simple-option details { break-inside: avoid; }
 }
 
 /* Unified homepage: category cards and links (2026-12) */
