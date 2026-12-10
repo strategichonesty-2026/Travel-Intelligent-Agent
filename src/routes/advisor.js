@@ -698,7 +698,7 @@ pages.get('/feedback', (req, res) => {
   const tripId = typeof req.query.trip === 'string' ? req.query.trip : null;
   const trip = tripId ? accounts.getTrip(tripId) : null;
   const okTrip = trip && accounts.canView(trip, { user: req.user, guestId: req.guestId }) ? trip : null;
-  res.send(require('../views/experienceViews').feedbackPage({ trip: okTrip ? { id: okTrip.id, title: okTrip.title } : null, sent: req.query.sent === '1', empty: req.query.sent === '0', features: feedbackForm.FEATURES }));
+  res.send(require('../views/experienceViews').feedbackPage({ trip: okTrip ? { id: okTrip.id, title: okTrip.title } : null, sent: req.query.sent === '1', empty: req.query.sent === '0', features: feedbackForm.FEATURES, fromSignout: req.query.from === 'signout' && Boolean(req.user) }));
 });
 
 pages.post('/feedback', requireSameOrigin, (req, res) => {
@@ -708,9 +708,17 @@ pages.post('/feedback', requireSameOrigin, (req, res) => {
   const message = String(req.body?.message || '').trim();
   const answers = feedbackForm.clean(req.body || {});
   const tripPart = okTrip ? `&trip=${encodeURIComponent(okTrip.id)}` : '';
-  if (feedbackForm.isEmpty(answers, { rating: req.body?.rating, message })) return res.redirect(303, `/advisor/feedback?sent=0${tripPart}`);
+  const leaving = req.body?.from === 'signout' && Boolean(req.user);
+  const signOutNow = (thanked) => {
+    if (req.sessionToken) accounts.destroySession(req.sessionToken);
+    res.append('Set-Cookie', `${accounts.SESSION_COOKIE}=; ${cookieAttrs(req, 0)}`);
+    return res.send(require('../views/experienceViews').goodbyePage({ thanked }));
+  };
+  if (feedbackForm.isEmpty(answers, { rating: req.body?.rating, message })) return leaving ? signOutNow(false) : res.redirect(303, `/advisor/feedback?sent=0${tripPart}`);
   beta.addFeedback({ userId: req.user?.id || null, tripId: okTrip ? okTrip.id : null, rating: req.body?.rating, message, ...answers });
   if (req.user) beta.recordEvent(req.user.id, 'feedback');
+  // Came from the sign-out ask: the long review also signs the customer out (owner test 2026-12-10).
+  if (leaving) return signOutNow(true);
   return res.redirect(303, `/advisor/feedback?sent=1${tripPart}`);
 });
 

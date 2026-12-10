@@ -5,7 +5,7 @@
  */
 const LIST = [
   ['los angeles|lax', 'LAX', 'Los Angeles'], ['san francisco|sfo', 'SFO', 'San Francisco'], ['las vegas', 'LAS', 'Las Vegas'], ['phoenix|phx', 'PHX', 'Phoenix'],
-  ['atlanta|atl', 'ATL', 'Atlanta'], ['miami|mia', 'MIA', 'Miami'], ['orlando|mco', 'MCO', 'Orlando'], ['houston|iah', 'IAH', 'Houston'], ['washington|dulles|iad|dca', 'IAD', 'Washington DC'],
+  ['atlanta|atl', 'ATL', 'Atlanta'], ['miami|mia', 'MIA', 'Miami'], ['orlando|mco', 'MCO', 'Orlando'], ['houston|iah', 'IAH', 'Houston'], ['dallas|fort worth|dfw|dallas-fort worth', 'DFW', 'Dallas–Fort Worth'], ['austin|aus', 'AUS', 'Austin'], ['nashville|bna', 'BNA', 'Nashville'], ['charlotte|clt', 'CLT', 'Charlotte'], ['san antonio|sat', 'SAT', 'San Antonio'], ['washington|dulles|iad|dca', 'IAD', 'Washington DC'],
   ['philadelphia|phl', 'PHL', 'Philadelphia'], ['detroit|dtw', 'DTW', 'Detroit'], ['portland|pdx', 'PDX', 'Portland'], ['salt lake city|slc', 'SLC', 'Salt Lake City'], ['san diego', 'SAN', 'San Diego'],
   ['minneapolis|st\\.? paul|saint paul|twin cities|msp', 'MSP', 'Minneapolis–St. Paul'], ['chicago|o\'?hare|ord', 'ORD', 'Chicago'], ['denver|den', 'DEN', 'Denver'], ['dallas|dfw', 'DFW', 'Dallas–Fort Worth'],
   ['new york|nyc|jfk', 'JFK', 'New York'], ['boston|bos', 'BOS', 'Boston'], ['seattle|sea-?tac', 'SEA', 'Seattle'],
@@ -28,4 +28,11 @@ function findAirport(text) {
   return null;
 }
 
-module.exports = { findAirport };
+/** The city name for an airport code, or '' when the list does not know it. */
+function cityForAirport(code) {
+  const c = String(code || '').toUpperCase();
+  const hit = LIST.find((o) => o.airport === c);
+  return hit ? hit.city : '';
+}
+
+module.exports = { findAirport, cityForAirport };

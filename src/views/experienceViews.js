@@ -13,8 +13,8 @@ function pageHead({ eyebrow, title, sub = '' }) {
   return `<div class="lgs-head"><p class="lgs-eyebrow">${esc(eyebrow)}</p><h1 class="lgs-h1">${esc(title)}</h1>${sub ? `<p class="lgs-sub">${esc(sub)}</p>` : ''}</div>`;
 }
 
-function page({ title, body, bodyClass = '' }) {
-  return shell.pageDocument({ title, body: `<div class="ui-page lgs-page">${body}</div>`, bodyClass: `lgs ${bodyClass}` });
+function page({ title, body, bodyClass = '', header = {} }) {
+  return shell.pageDocument({ title, body: `<div class="ui-page lgs-page">${body}</div>`, bodyClass: `lgs ${bodyClass}`, header });
 }
 
 function comingSoon({ iconName, heading, text, links = [] }) {
@@ -529,11 +529,11 @@ function beforeYouGoPage({ name = '' } = {}) {
       <label class="lgs-bye-say" for="bye-msg">Anything you would like to tell me? <span>(optional)</span></label>
       <textarea id="bye-msg" name="message" rows="3" maxlength="1000" placeholder="What did you enjoy? What would make it better?"></textarea>
       <div class="lgs-bye-actions">
-        <button type="submit" class="ui-btn ui-btn-primary">Send and sign out</button>
-        <a class="ui-btn ui-btn-ghost" href="/advisor/feedback?from=signout">Tell me more (longer survey)</a>
+        <button type="submit" class="ui-btn ui-btn-primary">Send my quick rating and sign out</button>
+        <a class="ui-btn ui-btn-primary" href="/advisor/feedback?from=signout">Share a longer review</a>
       </div>
     </form>
-    <form method="post" action="/advisor/signout" class="lgs-bye-skip"><button type="submit" class="lgs-linkbtn">Skip and sign out</button></form>
+    <form method="post" action="/advisor/signout" class="lgs-bye-skip"><button type="submit" class="lgs-linkbtn">No thanks, just sign me out</button></form>
   </section>`;
   return page({ title: 'Before you go', body, bodyClass: 'lgs-bye-page' });
 }
@@ -546,10 +546,10 @@ function goodbyePage({ thanked = false } = {}) {
     <p class="lgs-bye-lead">${thanked ? 'Your words are on their way to the site owner. They really help make this better.' : 'Come back any time. Your trips are saved.'}</p>
     <p><a class="ui-btn ui-btn-primary" href="/advisor/signin">Sign in again</a> <a class="ui-btn ui-btn-ghost" href="/">Back to the home page</a></p>
   </section>`;
-  return page({ title: 'See you soon', body, bodyClass: 'lgs-bye-page' });
+  return page({ title: 'See you soon', body, bodyClass: 'lgs-bye-page', header: { user: null, admin: false } });
 }
 
-function feedbackPage({ trip = null, sent = false, empty = false, features = [] }) {
+function feedbackPage({ trip = null, sent = false, empty = false, features = [], fromSignout = false }) {
   const boxes = (name, label, ph) => `<fieldset class="lgs-fb-boxes"><legend>${esc(label)}</legend>${[1, 2, 3].map((i) => `<label class="sr-only" for="${name}${i}">${esc(label)} ${i}</label><input id="${name}${i}" name="${name}${i}" maxlength="200" placeholder="${esc(`${i}. ${ph}`)}">`).join('')}</fieldset>`;
   const stars = (name, labelText) => `<fieldset class="lgs-fb-rate"><legend>${labelText}</legend>${[1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="${name}" value="${n}"> ${n}</label>`).join('')}${name === 'rating' ? '' : `<label class="lgs-fb-na"><input type="radio" name="${name}" value="na"> Did not try</label>`}</fieldset>`;
   const body = sent
@@ -559,6 +559,7 @@ function feedbackPage({ trip = null, sent = false, empty = false, features = [] 
 ${empty ? '<p class="error" role="alert">Please answer at least one question before sending.</p>' : ''}
 <form method="post" action="/advisor/feedback" class="lgs-panel stack lgs-fb-form">
   ${trip ? `<input type="hidden" name="trip" value="${esc(trip.id)}">` : ''}
+  ${fromSignout ? '<input type="hidden" name="from" value="signout">' : ''}
   ${stars('rating', '<b>1.</b> Overall, how is it? (1 = poor, 5 = great)')}
   ${boxes('likes', '2. Three things you like', 'Something you like')}
   ${boxes('wishes', '3. Three things that would be nice to have', 'Something you would add or change')}
@@ -566,7 +567,8 @@ ${empty ? '<p class="error" role="alert">Please answer at least one question bef
     ${features.map((f) => stars(`f_${f.key}`, esc(f.label))).join('\n    ')}
   </fieldset>
   <label><b>5.</b> Anything else?<textarea name="message" maxlength="2000" rows="3" placeholder="What worked, what was confusing, what you wish it did"></textarea></label>
-  <button class="ui-btn ui-btn-primary" type="submit">Send feedback</button>
+  <button class="ui-btn ui-btn-primary" type="submit">${fromSignout ? 'Send my review and sign out' : 'Send feedback'}</button>
+  ${fromSignout ? '<p><button class="lgs-linkbtn" type="submit" formaction="/advisor/signout" formnovalidate>No thanks, just sign me out</button></p>' : ''}
   <p class="ui-tiny ui-muted">Please leave out names, phone numbers and booking numbers. The site owner reads every answer.</p>
 </form>`;
   return page({ title: 'Beta feedback', body });

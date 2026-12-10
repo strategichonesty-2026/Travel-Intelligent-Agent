@@ -905,7 +905,7 @@ test('[REQ-22][TC-REQ22-026] sign-up asks for a name, shows it top right, and gr
   const got = {
     join: join.location, topRight: /sh-who-name">Ria Patel</.test(home.text), noGate: !/data-beta-gate/.test(home.text),
     noName: noName.status, noNameMsg: /Please tell us your first name/.test(noName.text), noNameAccount: store.read((d) => Object.values(d.users).some((u) => u.email === 'noname@example.test')),
-    again: again.location, welcomeBack: /Welcome back! You are already a beta tester/.test(againPage.text) && /href="\/advisor\/signin">Sign in</.test(againPage.text), strangerGuest: /sh-who-name">Guest</.test(strangerHome.text),
+    again: again.location, welcomeBack: /Welcome back! You are already a beta tester/.test(againPage.text) && /href="\/advisor\/signin">Sign in</.test(againPage.text), strangerGuest: !/sh-who-name">(?!Guest)/.test(strangerHome.text),
     owner: ownerTry.location, ownerMsg: /This is the site owner/.test(ownerPage.text),
   };
   recordActual(t, got);

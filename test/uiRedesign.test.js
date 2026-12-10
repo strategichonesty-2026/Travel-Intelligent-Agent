@@ -73,7 +73,8 @@ test('[REQ-15][TC-REQ15-001] every page has the one shared header with all main 
   for (const [url, , headers] of pages) {
     const { status, text } = await browser().req('GET', url, { headers });
     const headerCount = (text.match(/<header class="site-header"/g) || []).length;
-    const missing = (url.startsWith('/test-center') ? DESK_LINKS : MAIN_LINKS).filter((l) => !text.includes(l));
+    // A signed-out guest has no profile chip (owner test 2026-12-10), so no Edit-in-Profile link.
+    const missing = (url.startsWith('/test-center') ? DESK_LINKS : MAIN_LINKS).filter((l) => !text.includes(l) && !(l === 'href="/?tab=profile"' && !headers));
     const activeAttr = (text.match(/<header class="site-header" data-active="([^"]*)"/) || [])[1];
     const usesSharedCss = text.includes('href="/ui/site.css"');
     results.push({ url, status, headerCount, missing, activeAttr, usesSharedCss });

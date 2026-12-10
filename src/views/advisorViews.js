@@ -239,13 +239,22 @@ function intakeStep(intake) {
 function landingPage({ user, heroImage, recent = [], saved = [], questions = [], guide = null, intake = null, draft = '', error = null, usage = null, categories = null, action = '/plan', notice = null, gate = null, dreams = [] }) {
   const shell = require('./shell');
   const pagePhotos = require('./pagePhotos');
+  // Sample questions use the signed-in customer's own home town, not Minneapolis (owner test 2026-12-10).
+  const homeName = (() => {
+    try {
+      if (!user) return '';
+      const ap = require('../experience/travelProfile').get(user.id)?.homeAirport;
+      return ap ? (require('../routes/airports').cityForAirport(ap) || ap) : '';
+    } catch { return ''; }
+  })();
+  const mine = (t) => (homeName ? String(t).replace(/Minneapolis/g, homeName) : t);
   const heroPhoto = heroImage && heroImage.url
     ? `<img class="lgs-hero-photo" src="${esc(heroImage.url)}" alt="" loading="eager" decoding="async">`
     : '';
   const starters = STARTERS.map((st) => `<article class="lgs-card">
       ${shell.mediaFigure(pagePhotos.pagePhoto(st.page), { theme: st.theme, iconName: st.icon })}
       <div class="lgs-card-pad"><h3>${esc(st.title)}</h3><p class="ui-muted ui-small">${esc(st.blurb)}</p>
-      <form method="post" action="${esc(action)}"><input type="hidden" name="request" value="${esc(st.request)}"><button type="submit" class="lgs-textbtn">${esc(st.cta)} ${shell.icon('arrowRight')}</button></form></div>
+      <form method="post" action="${esc(action)}"><input type="hidden" name="request" value="${esc(mine(st.request))}"><button type="submit" class="lgs-textbtn">${esc(st.cta)} ${shell.icon('arrowRight')}</button></form></div>
     </article>`).join('');
   const body = `
 <main class="landing lgs-discover"${gate ? ' data-beta-gate' : ''}>
@@ -281,7 +290,7 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
       </form>`}
       ${notice && !gate ? `<p class="clarify" role="status">${esc(notice)} <a href="/beta/register">See what it does and join the beta</a>.</p>` : ''}
       ${error && !gate ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
-      ${gate ? '' : `<div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
+      ${gate ? '' : `<div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(mine(text))}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
       ${user && dreams.length ? `<div class="lgs-chips lgs-dreams" aria-label="Your dream vacations"><span class="ui-small ui-muted">Your dream vacations:</span>${dreams.map((d) => `<button type="button" class="lgs-chip" data-example="${esc(`I dream of this: ${d}.`)}">${shell.icon('heart')}${esc(d)}</button>`).join('')} <a class="ui-small" href="/advisor/account#travel-profile">Edit</a></div>` : ''}
       ${user && !dreams.length ? '<p class="lgs-hero-note"><a href="/advisor/account#travel-profile">Add your dream vacations</a> (optional): up to 3, so we ask fewer questions.</p>' : ''}
       <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>`}
@@ -314,7 +323,7 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
   <section class="lgs-section examples" id="more-examples">
     <h2>More examples</h2>
     <p class="ui-muted lgs-examples-hint">Click any box.</p>
-    <div class="example-list">${EXAMPLES.map((e) => `<button type="button" class="example" data-example="${esc(e)}">${esc(e)}</button>`).join('')}</div>
+    <div class="example-list">${EXAMPLES.map((e) => `<button type="button" class="example" data-example="${esc(mine(e))}">${esc(mine(e))}</button>`).join('')}</div>
   </section>
   ${recent.length ? `<section class="lgs-section recent"><h2>Recent searches</h2><ul>${recent.map((r) => `<li><a href="/advisor/trips/${esc(r.tripId)}">${esc(r.text)}</a> <span class="muted small">${esc(r.at.slice(0, 10))}</span></li>`).join('')}</ul></section>` : ''}
   ${!user ? '<p class="center muted">Create a free account to save trips, share them and see your search history. <a href="/advisor/signup">Create an account</a></p>' : ''}
