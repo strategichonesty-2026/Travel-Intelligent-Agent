@@ -311,6 +311,7 @@ test('[REQ-22][TC-REQ22-017] beta activity summary and journey match the stored 
 test('[REQ-22][TC-REQ22-006] one free trip per tester; reopening, chatting and saving do not use another', async (t) => {
   recordCase(t, { input: 'A tester plans one trip, reopens it, sends a chat message, saves it, then tries a second new trip; the owner sets the limit to 2', expected: 'First trip created; reopen, chat and save work and do not count; second new trip refused (429, "used your free trip"); after the owner sets 2, one more trip is allowed', mode: 'MOCKED' });
   resetBeta();
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '1', maxTesters: '15', inviteOnly: 'on' } });
   const { c, userId } = await newTester('Eve', 'eve@example.test');
   const first = await plan(c);
   const tripUrl = first.location.split('?')[0];
@@ -376,7 +377,7 @@ test('[REQ-22][TC-REQ22-008] owner tools stay Super Admin only (pages, direct li
   const ownerLinks = [];
   for (const p of pages) if (/href="\/(planning-desk|test-center|advisor\/admin)/.test((await tester.c.req('GET', p)).text)) ownerLinks.push(p);
   const ownerPage = await owner().req('GET', '/planning-desk/testers');
-  const got = { refused: Object.values(out).every((s) => s === 401 || s === 403), out, ownerLinks, ownerPage: ownerPage.status, settingsUnchanged: beta.settings().tripLimit === 1, stillActive: beta.testerRecord(tester.userId).status === 'active' };
+  const got = { refused: Object.values(out).every((s) => s === 401 || s === 403), out, ownerLinks, ownerPage: ownerPage.status, settingsUnchanged: beta.settings().tripLimit === 10, stillActive: beta.testerRecord(tester.userId).status === 'active' };
   recordActual(t, got);
   assert.ok(got.refused, JSON.stringify(out));
   assert.deepEqual(ownerLinks, []);
@@ -685,11 +686,11 @@ test('[REQ-22][TC-REQ22-021] public beta page: screenshots, helper wording, emai
   const v = client();
   const pageRes = await v.req('GET', '/beta/register');
   await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: 1, maxTesters: 15, inviteOnly: 'on', signupsPerDay: 10 } });
-  const one = await v.req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'Tess', email: 'pat@example.test' } });
-  const two = await v.req('POST', '/beta/notify', { form: { password: 'tester-pass-12345', firstName: 'Tess', email: 'PAT@example.test' } });
-  const bad = await v.req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'Tess', email: 'not-an-email' } });
-  await v.req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'Tess', email: 'bot@example.test', website: 'http://spam' } });
-  await client().req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'Tess', email: 'quin@example.test' } });
+  const one = await v.req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'Tess', email: 'pat@example.test' } });
+  const two = await v.req('POST', '/beta/notify', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'Tess', email: 'PAT@example.test' } });
+  const bad = await v.req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'Tess', email: 'not-an-email' } });
+  await v.req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'Tess', email: 'bot@example.test', website: 'http://spam' } });
+  await client().req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'Tess', email: 'quin@example.test' } });
   const list = store.read((d) => d.beta.waitlist.map((w) => ({ ...w })));
   const desk = (await owner().req('GET', '/planning-desk/testers')).text;
   const inviteFromList = await owner().req('POST', '/planning-desk/testers/invite', { form: { nickname: 'Pat', email: 'pat@example.test' } });
@@ -698,7 +699,7 @@ test('[REQ-22][TC-REQ22-021] public beta page: screenshots, helper wording, emai
   const imgs = [...pageRes.text.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]);
   const imgStatus = await Promise.all(imgs.map(async (src) => (await fetch(`${base}${src}`)).status));
   const got = {
-    status: pageRes.status, helper: /never sell trips, take bookings or take payments/.test(pageRes.text), emailOnly: (() => { const f = (pageRes.text.match(/<form method="post" action="\/beta\/register"[\s\S]*?<\/form>/) || [''])[0]; return [...f.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).join(',') === 'firstName,lastName,email,password,website'; })(),
+    status: pageRes.status, helper: /never sell trips, take bookings or take payments/.test(pageRes.text), emailOnly: (() => { const f = (pageRes.text.match(/<form method="post" action="\/beta\/register"[\s\S]*?<\/form>/) || [''])[0]; return [...f.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).join(',') === 'firstName,lastName,email,password,homeAirport,homeZip,website'; })(),
     imgs: imgs.length, imgStatus, noOwnerPages: !/planning-desk|privacy\.jpg|account\.jpg|admin/.test(imgs.join(' ')),
     one: one.location, two: two.location, bad: bad.status, botStored: list.some((w) => w.email === 'bot@example.test'),
     stored: list.map((w) => w.email).sort(), keys: Object.keys(list[0]).sort(), accounts: store.read((d) => Object.values(d.users).filter((u) => /pat@|quin@/.test(u.email)).length),
@@ -737,7 +738,7 @@ test('[REQ-22][TC-REQ22-022] the shared /beta link opens Discover; planning asks
   const tedRegister = await ted.c.req('GET', '/beta/register');
   const got = {
     status: page.status, discover: /lgs-discover/.test(page.text) && /data-beta-gate/.test(page.text), banner: /Thank you for stopping by/.test(page.text),
-    emailBox: (() => { const f = (page.text.match(/<form class="ask lgs-composer lgs-signup-composer" method="post" action="\/beta\/register"[\s\S]*?<\/form>/) || [''])[0]; return [...f.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).join(',') === 'firstName,lastName,email,password,website' && />Sign me up/.test(f) && /placeholder="Your email address"/.test(f); })(),
+    emailBox: (() => { const f = (page.text.match(/<form class="ask lgs-composer lgs-signup-composer" method="post" action="\/beta\/register"[\s\S]*?<\/form>/) || [''])[0]; return [...f.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).join(',') === 'firstName,lastName,email,password,homeAirport,homeZip,website' && />Sign me up/.test(f) && /placeholder="Your email address"/.test(f); })(),
     noTripBox: !/id="request"/.test(page.text), hiddenMsg: /data-gate-msg hidden/.test(page.text) && /Please sign up as a beta tester first/.test(page.text),
     plan: tryPlan.status, planMsg: /Please sign up as a beta tester first/.test(tryPlan.text) && !/data-gate-msg hidden/.test(tryPlan.text), trips: store.read((d) => Object.keys(d.trips).length) - before,
     tester: tedBeta.status, testerGate: /data-beta-gate/.test(tedBeta.text), testerRegister: tedRegister.location,
@@ -759,7 +760,7 @@ test('[REQ-22][TC-REQ22-023] sign up with just an email, get a personal link, co
   recordCase(t, { input: 'Visitor Zoe signs up on /beta/register with only her email, plans a trip, then comes back on another device with her personal link; a stranger types Zoe\'s email on the sign-up page and on sign-in; Zoe adds a password; the owner makes a new personal link', expected: 'Zoe is signed in at once (no password, no email check), sees her personal link on the welcome and account pages, and her device remembers her for 90 days; she can plan; her personal link signs her in elsewhere and Discover offers "Continue where you left off" with her trip; the stranger is never signed in; the link is stored only as a hash plus an encrypted copy; after a new link is made the old one stops working; a revoked tester\'s link does not work', mode: 'MOCKED' });
   resetBeta();
   const zoe = client();
-  const join = await zoe.req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'Zoe', lastName: 'Lake', email: 'Zoe.Lake@example.test' } });
+  const join = await zoe.req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'Zoe', lastName: 'Lake', email: 'Zoe.Lake@example.test' } });
   const welcome = await zoe.req('GET', '/beta/welcome');
   const m = welcome.text.match(/value="(https?:\/\/[^"]+\/beta\/me\/([^"]+))"/);
   const sess = store.read((d) => Object.values(d.sessions).find((x) => d.users[x.userId]?.email === 'zoe.lake@example.test'));
@@ -770,7 +771,7 @@ test('[REQ-22][TC-REQ22-023] sign up with just an email, get a personal link, co
   const viaLink = await other.req('GET', new URL(m[1]).pathname);
   const home = await other.req('GET', '/');
   const stranger = client();
-  const again = await stranger.req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'Tess', email: 'zoe.lake@example.test' } });
+  const again = await stranger.req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'Tess', email: 'zoe.lake@example.test' } });
   const strangerAccount = await stranger.req('GET', '/advisor/account');
   const signinNoPw = await client().req('POST', '/advisor/signin', { form: { email: 'zoe.lake@example.test', password: '' } });
   const setPw = await zoe.req('POST', '/advisor/account/password', { form: { password: 'zoe-password-123' } });
@@ -823,12 +824,12 @@ test('[REQ-22][TC-REQ22-024] when the beta is full or today\'s limit is reached,
   recordCase(t, { input: 'Maximum testers 2 and 1 sign-up per day: three people sign up on /beta/register; the owner raises the daily limit; then the beta fills', expected: 'The first joins; the second goes on the waiting list ("Lots of people joined today"); after raising the daily limit the next joins; once 2 places are used the next goes on the waiting list ("The beta is full"); waiting people get no account; the owner sees them under Waiting list', mode: 'MOCKED' });
   resetBeta();
   await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: 1, maxTesters: 2, inviteOnly: 'on', publicSignup: 'on', signupsPerDay: 1 } });
-  const a = await client().req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'Tess', email: 'amy.w@example.test' } });
-  const b = await client().req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'Tess', email: 'bo.w@example.test' } });
+  const a = await client().req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'Tess', email: 'amy.w@example.test' } });
+  const b = await client().req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'Tess', email: 'bo.w@example.test' } });
   const bPage = await client().req('GET', b.location);
   await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: 1, maxTesters: 2, inviteOnly: 'on', publicSignup: 'on', signupsPerDay: 10 } });
-  const c = await client().req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'Tess', email: 'cal.w@example.test' } });
-  const d = await client().req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'Tess', email: 'dot.w@example.test' } });
+  const c = await client().req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'Tess', email: 'cal.w@example.test' } });
+  const d = await client().req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'Tess', email: 'dot.w@example.test' } });
   const dPage = await client().req('GET', d.location);
   const desk = (await owner().req('GET', '/planning-desk/testers')).text;
   const got = {
@@ -892,14 +893,14 @@ test('[REQ-22][TC-REQ22-026] sign-up asks for a name, shows it top right, and gr
   recordCase(t, { input: 'A visitor signs up with first name "Ria", last name "Patel" and an email; another visitor leaves the name empty; a stranger types Ria\'s email; someone types the owner\'s email', expected: 'Ria is in and "Ria Patel" is shown top right on Discover (not Guest); no name: refused with "Please tell us your first name"; Ria\'s email again: a "Welcome back" message with Sign in, and nobody is signed in; the owner\'s email: a "site owner" message asking to sign in with the password', mode: 'MOCKED' });
   resetBeta();
   const ria = client();
-  const join = await ria.req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'Ria', lastName: 'Patel', email: 'ria.p@example.test' } });
+  const join = await ria.req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'Ria', lastName: 'Patel', email: 'ria.p@example.test' } });
   const home = await ria.req('GET', '/');
-  const noName = await client().req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: ' ', email: 'noname@example.test' } });
+  const noName = await client().req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: ' ', email: 'noname@example.test' } });
   const stranger = client();
-  const again = await stranger.req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'X', email: 'ria.p@example.test' } });
+  const again = await stranger.req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'X', email: 'ria.p@example.test' } });
   const againPage = await stranger.req('GET', again.location);
   const strangerHome = await stranger.req('GET', '/');
-  const ownerTry = await client().req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'O', email: 'owner@example.test' } });
+  const ownerTry = await client().req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'O', email: 'owner@example.test' } });
   const ownerPage = await client().req('GET', ownerTry.location || '/');
   const got = {
     join: join.location, topRight: /sh-who-name">Ria Patel</.test(home.text), noGate: !/data-beta-gate/.test(home.text),
@@ -988,9 +989,9 @@ test('[TC-BETA-SAVELINK] the welcome page offers Copy link and Email it to mysel
   resetBeta();
   await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '10', maxTesters: '50', inviteOnly: 'on', publicSignup: 'on', signupsPerDay: '100' } });
   const c = client();
-  const join = await c.req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'Sam', lastName: 'Lee', email: 'sam-save@example.test' } });
+  const join = await c.req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'Sam', lastName: 'Lee', email: 'sam-save@example.test' } });
   const welcome = await c.req('GET', '/beta/welcome');
-  const again = await client().req('POST', '/beta/register', { form: { password: 'tester-pass-12345', firstName: 'Sam', lastName: 'Lee', email: 'sam-save@example.test' } });
+  const again = await client().req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', password: 'tester-pass-12345', firstName: 'Sam', lastName: 'Lee', email: 'sam-save@example.test' } });
   const againPage = await client().req('GET', again.location || '/beta/register');
   const got = {
     join: join.status, welcome: welcome.status,
@@ -1009,14 +1010,14 @@ test('[TC-BETA-PASSWORD] sign-up asks for a password; without one no account is 
   recordCase(t, { input: 'Join with no password; join with a 5-letter password; join with a good password; sign out; sign in with the email and password; type the email into the sign-up box again', expected: 'The first two are refused (400) and make no account; the third joins and signs in; later sign-in with the password works; the sign-up box still never signs anyone in', mode: 'MOCKED' });
   resetBeta();
   await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '10', maxTesters: '50', inviteOnly: 'on', publicSignup: 'on', signupsPerDay: '100' } });
-  const none = await client().req('POST', '/beta/register', { form: { firstName: 'Pia', email: 'pia-pw@example.test' } });
-  const short = await client().req('POST', '/beta/register', { form: { firstName: 'Pia', email: 'pia-pw@example.test', password: 'short' } });
+  const none = await client().req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', firstName: 'Pia', email: 'pia-pw@example.test' } });
+  const short = await client().req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', firstName: 'Pia', email: 'pia-pw@example.test', password: 'short' } });
   const accountsBefore = store.read((d) => Object.values(d.users).filter((u) => u.email === 'pia-pw@example.test').length);
   const c = client();
-  const ok = await c.req('POST', '/beta/register', { form: { firstName: 'Pia', email: 'pia-pw@example.test', password: 'a-good-password-1' } });
+  const ok = await c.req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', firstName: 'Pia', email: 'pia-pw@example.test', password: 'a-good-password-1' } });
   const back = await client().req('POST', '/advisor/signin', { form: { email: 'pia-pw@example.test', password: 'a-good-password-1' } });
   const wrong = await client().req('POST', '/advisor/signin', { form: { email: 'pia-pw@example.test', password: 'not-the-password' } });
-  const again = await client().req('POST', '/beta/register', { form: { firstName: 'Pia', email: 'pia-pw@example.test', password: 'a-good-password-1' } });
+  const again = await client().req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', firstName: 'Pia', email: 'pia-pw@example.test', password: 'a-good-password-1' } });
   const got = { none: none.status, short: short.status, accountsBefore, ok: ok.status, okTo: ok.location, back: back.status, wrong: wrong.status, againState: again.location };
   recordActual(t, got);
   assert.equal(got.none, 400);
@@ -1061,14 +1062,14 @@ test('[TC-BETA-OWNER-DELETE] the owner can delete a tester so the same email can
   resetBeta();
   await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '10', maxTesters: '50', inviteOnly: 'on', publicSignup: 'on', signupsPerDay: '100' } });
   const c = client();
-  await c.req('POST', '/beta/register', { form: { firstName: 'Ned', lastName: 'Fox', email: 'ned-del@example.test', password: 'ned-password-123' } });
+  await c.req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', firstName: 'Ned', lastName: 'Fox', email: 'ned-del@example.test', password: 'ned-password-123' } });
   const userId = store.read((d) => Object.values(d.users).find((u) => u.email === 'ned-del@example.test').id);
   await plan(c);
   beta.addFeedback({ userId, tripId: null, rating: 4, message: 'Loved the questions', likes: [], wishes: [], features: {} });
   const del = await owner().req('POST', `/planning-desk/testers/${userId}/delete`, { form: {} });
   const after = store.read((d) => ({ user: Boolean(d.users[userId]), trips: Object.values(d.trips).filter((x) => x.ownerKey === `user:${userId}`).length, sessions: Object.values(d.sessions).filter((x) => x.userId === userId).length, feedback: d.feedback.filter((f) => /Loved the questions/.test(f.message || '')).length, tester: Boolean(d.beta.testers[userId]) }));
   const desk = await owner().req('GET', '/planning-desk/testers');
-  const again = await client().req('POST', '/beta/register', { form: { firstName: 'Ned', email: 'ned-del@example.test', password: 'ned-password-456' } });
+  const again = await client().req('POST', '/beta/register', { form: { homeAirport: 'MSP', homeZip: '55449', firstName: 'Ned', email: 'ned-del@example.test', password: 'ned-password-456' } });
   const ownerAcct = require('../src/advisor/accounts').register({ email: 'owner@example.test', password: 'owner-password-123', name: 'Owner' });
   const ownerTry = beta.ownerDeleteTester(ownerAcct.user.id);
   const ownerUser = ownerAcct.user;
@@ -1232,4 +1233,28 @@ test('[TC-BETA-ORIGIN] a tester is asked where they leave from (anywhere in the 
   assert.equal(done.status, 303);
   assert.match(decodeURIComponent(String(trip)), /KTM/);
   assert.equal(got.ownerAsked, false);
+});
+
+test('[TC-BETA-HOME] sign-up requires a home airport and ZIP, keeps them on the account, and the form says it is an AI-assisted beta', async (t) => {
+  recordCase(t, { input: 'Sign up with no airport, a bad airport, a bad ZIP, then with both', expected: 'First three refused (400) with a plain message and what was typed kept; the last joins and the profile holds MSP and 55449', mode: 'NONE' });
+  resetBeta();
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '10', maxTesters: '50', inviteOnly: 'on', publicSignup: 'on', signupsPerDay: '100' } });
+  const base = { firstName: 'Hana', email: 'hana-home@example.test', password: 'hana-password-123' };
+  const none = await client().req('POST', '/beta/register', { form: base });
+  const badAirport = await client().req('POST', '/beta/register', { form: { ...base, homeAirport: 'MINNEAPOLIS', homeZip: '55449' } });
+  const badZip = await client().req('POST', '/beta/register', { form: { ...base, homeAirport: 'msp', homeZip: '5544' } });
+  const ok = await client().req('POST', '/beta/register', { form: { ...base, homeAirport: 'msp', homeZip: '55449' } });
+  const prof = store.read((d) => Object.values(d.users).find((u) => u.email === base.email)?.travelProfile);
+  const page = await client().req('GET', '/beta/register');
+  const got = { none: none.status, noneText: /home airport/i.test(none.text), badAirport: badAirport.status, badZip: badZip.status, keptName: /value="Hana"/.test(none.text), ok: ok.status, airport: prof?.homeAirport, zip: prof?.homeZip, ai: /AI-assisted helper/.test(page.text) && /commission/.test(page.text) };
+  recordActual(t, got);
+  assert.equal(got.none, 400);
+  assert.ok(got.noneText);
+  assert.equal(got.badAirport, 400);
+  assert.equal(got.badZip, 400);
+  assert.ok(got.keptName);
+  assert.equal(got.ok, 303);
+  assert.equal(got.airport, 'MSP');
+  assert.equal(got.zip, '55449');
+  assert.ok(got.ai);
 });

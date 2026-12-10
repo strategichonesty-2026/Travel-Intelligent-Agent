@@ -396,7 +396,7 @@ const BETA_SHOTS = [
  * Private beta page (/beta/register, 2026-12-05): what the site does, screenshots, and one email box.
  * Joining starts at once while there are places; otherwise the email goes on the waiting list.
  */
-function betaPublicPage({ state = null, email = '', firstName = '', lastName = '', signedInEmail = null } = {}) {
+function betaPublicPage({ state = null, email = '', firstName = '', lastName = '', homeAirport = '', homeZip = '', homeError = '', signedInEmail = null } = {}) {
   const msg = {
     full: ['flash', 'Thank you! The beta is full right now, so you are on the waiting list. We will let you in as soon as a place opens.'],
     daily: ['flash', 'Thank you! Lots of people joined today, so you are on the waiting list. We will let you in very soon.'],
@@ -404,6 +404,8 @@ function betaPublicPage({ state = null, email = '', firstName = '', lastName = '
     bad: ['error', 'Please enter a valid email address.'],
     noname: ['error', 'Please tell us your first name, so we know what to call you.'],
     nopass: ['error', 'Please choose a password of at least 10 characters. You will use it with your email to sign in again.'],
+    nohome: ['error', 'Please add your home airport (3 letters, like MSP) and your home ZIP code (5 digits, like 55449). Every search starts from them.'],
+    badhome: ['error', homeError || 'Please check your home airport and ZIP code.'],
     1: ['flash', 'Thank you! You are on the list.'],
     again: ['flash', 'You are already on the list.'],
   }[state];
@@ -417,7 +419,7 @@ function betaPublicPage({ state = null, email = '', firstName = '', lastName = '
 ${back}
 <section class="lgs-panel lgs-beta-signup" id="signup" aria-labelledby="signup-title">
   <h2 id="signup-title" class="lgs-panel-h">Join the beta</h2>
-  <p>Your name, email and a password (at least 10 characters). No email to check: you start straight away. We show your name at the top of the page and use your email only for your tester account. No newsletters, no selling, and you can delete your account at any time.</p>
+  <p>Your name, email, a password (at least 10 characters), and your home airport and ZIP code. No email to check: you start straight away. We show your name at the top of the page and use your email only for your tester account. No newsletters, no selling, and you can delete your account at any time.</p>
   ${msg ? `<p class="${msg[0]}" role="${msg[0] === 'error' ? 'alert' : 'status'}">${esc(msg[1])}</p>` : ''}
   <form method="post" action="/beta/register" class="lgs-addtask lgs-signup-fields">
     ${signedInEmail ? `<p class="ui-small">You are signed in as <b>${esc(signedInEmail)}</b>. Join with this account.</p><input type="hidden" name="email" value="${esc(signedInEmail)}">` : `<label for="beta-first" class="sr-only">First name</label>
@@ -428,6 +430,11 @@ ${back}
     <input id="beta-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" value="${esc(email)}">
     <label for="beta-pass" class="sr-only">Choose a password</label>
     <input id="beta-pass" name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" placeholder="Choose a password (10+ characters)">`}
+    <label for="beta-airport" class="sr-only">Home airport</label>
+    <input id="beta-airport" name="homeAirport" required maxlength="3" minlength="3" pattern="[A-Za-z]{3}" title="3 letters, for example MSP" autocomplete="off" placeholder="Home airport (3 letters, like MSP)" value="${esc(homeAirport)}">
+    <label for="beta-zip" class="sr-only">Home ZIP code</label>
+    <input id="beta-zip" name="homeZip" required maxlength="5" minlength="5" pattern="[0-9]{5}" title="5 digits, for example 55449" inputmode="numeric" autocomplete="postal-code" placeholder="Home ZIP code (US, 5 digits)" value="${esc(homeZip)}">
+    <p class="ui-tiny ui-muted">Every search starts from your home airport and ZIP. You can change them later on your account page.</p>
     <div class="lgs-hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
     <button type="submit" class="ui-btn ui-btn-primary">Join and start planning</button>
   </form>
@@ -438,6 +445,7 @@ ${back}
     <li><b>A helper, not a shop.</b> We never sell trips, take bookings or take payments. When you are ready, you book with the provider yourself.</li>
     <li><b>Honest numbers.</b> Every price says if it is confirmed, advertised or an estimate, and where it came from.</li>
     <li><b>Free while in beta.</b> No subscription and no card needed.</li>
+    <li><b>An AI-assisted helper, still being tested.</b> It can get things wrong, so check every price with the provider before you book. Some partner links may earn us a small commission at no cost to you. It never changes what we recommend.</li>
   </ul>
 </section>
 <section aria-label="What it looks like" class="lgs-beta-shots">

@@ -282,9 +282,9 @@ test('travel profile: people without one are not changed (no profile, no dream c
   const { c } = await signedIn('profile-d@example.test');
   const home = (await c.req('GET', '/')).text;
   assert.ok(!/Your dream vacations:/.test(home));
-  assert.match(home, /Add your travel profile/);
+  assert.match(home, /Add your dream vacations/);
   const guestHome = (await client().req('GET', '/')).text;
-  assert.ok(!/Add your travel profile/.test(guestHome), 'guests are not asked');
+  assert.ok(!/Add your dream vacations/.test(guestHome), 'guests are not asked');
 });
 
 /* ---------------- the owner's earlier reports, through the same homepage ---------------- */

@@ -50,7 +50,7 @@ const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
 
 /** Default settings. Invite-only is on unless BETA_INVITE_ONLY=off (the automated tests use that). */
 function defaultSettings(env = process.env) {
-  return { inviteOnly: String(env.BETA_INVITE_ONLY || '').toLowerCase() !== 'off', tripLimit: 1, maxTesters: DEFAULT_MAX_TESTERS, publicSignup: true, signupsPerDay: DEFAULT_SIGNUPS_PER_DAY };
+  return { inviteOnly: String(env.BETA_INVITE_ONLY || '').toLowerCase() !== 'off', tripLimit: 10, maxTesters: DEFAULT_MAX_TESTERS, publicSignup: true, signupsPerDay: DEFAULT_SIGNUPS_PER_DAY };
 }
 
 function hashToken(token) {
