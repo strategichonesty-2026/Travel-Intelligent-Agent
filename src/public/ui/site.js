@@ -325,4 +325,39 @@
       setTimeout(function () { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150);
     }
   })();
+
+  /* Home ZIP helper (owner request 2026-12-10): type a ZIP, see the city and the nearest airport, and fill
+     the airport box if it is empty. Helps on a phone, where a wrong digit is easy to make. */
+  (function () {
+    var zips = document.querySelectorAll('input[name="homeZip"]');
+    zips.forEach(function (zip) {
+      var form = zip.form;
+      var airport = form && form.querySelector('input[name="homeAirport"]');
+      var hint = document.createElement('p');
+      hint.className = 'lgs-geo-hint ui-tiny';
+      hint.setAttribute('aria-live', 'polite');
+      zip.insertAdjacentElement('afterend', hint);
+      var last = '';
+      function look() {
+        var v = zip.value.trim();
+        if (!/^\d{5}$/.test(v)) { hint.textContent = ''; last = ''; return; }
+        if (v === last) return;
+        last = v;
+        fetch('/api/geo/zip/' + v).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); }).then(function (x) {
+          if (x.s === 200 && x.j.ok) {
+            var a = x.j.airports[0];
+            hint.textContent = 'That is ' + x.j.city + ', ' + x.j.state + (a ? '. Nearest airport: ' + a.code + ' (' + a.city + ').' : '.');
+            hint.classList.remove('is-bad');
+            if (airport && !airport.value.trim() && a) airport.value = a.code;
+          } else {
+            hint.textContent = 'I could not find that ZIP. Please check the digits.';
+            hint.classList.add('is-bad');
+          }
+        }).catch(function () { hint.textContent = ''; });
+      }
+      zip.addEventListener('input', look);
+      zip.addEventListener('blur', look);
+      look();
+    });
+  })();
 })();

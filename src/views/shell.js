@@ -197,7 +197,7 @@ function whoBox({ profile, user, passwordAdmin, profileHref }) {
       <summary class="sh-who-btn" title="Your research base. Select to change it."><span class="sh-avatar" aria-hidden="true">${esc(initial)}</span><span class="sh-who-text"><strong class="sh-who-name">${esc(name)}</strong><span class="sh-who-base">${base}</span><span class="sh-who-short" aria-hidden="true">${short}</span></span><span class="chev" aria-hidden="true"></span></summary>
       <div class="sh-who-pop">
         <p class="sh-who-h">Your research base</p>
-        <p class="sh-who-note">Every search starts from here.${profile ? ` Now: <span class="sh-profile-text">Home ${esc(profile.homeZip)} · ${travelersText(profile.travelers)} · ${esc(profile.airport)}</span>` : ''}</p>
+        <p class="sh-who-note">Every search starts from here.${profile ? ` Now: <span class="sh-profile-text">Home ${esc(profile.homeZip)}${(() => { try { const l = require('../geo/usGeo').placeLabel(profile.homeZip); return l ? ` (${esc(l)})` : ''; } catch { return ''; } })()} · ${travelersText(profile.travelers)} · ${esc(profile.airport)}</span>` : ''}</p>
         ${editor}
         ${user && !passwordAdmin ? (() => { try { const me = require('../experience/beta').myBeta(user.id); if (!me || me.tripLimit == null) return ''; const left = Math.max(0, me.tripLimit - me.tripsCreated); return `<p class="sh-who-trips"><strong>${left} of ${me.tripLimit}</strong> free trips left</p>`; } catch { return ''; } })() : ''}
         ${user ? `<p class="sh-who-note sh-who-acct"><a href="/advisor/account">Account</a> · signed in as ${esc(user.email || '')}</p>` : ''}
@@ -361,7 +361,7 @@ function siteFooter() {
     <p>Let's Go Somewhere is an independent travel advisor. We do not take bookings or payments: booking links go to the provider. Rankings come only from your preferences and the evidence shown; no commissions or paid placement affect them.</p>
     <p id="affiliate-disclosure">Affiliate disclosure: some links to Aviasales (through Travelpayouts) and Viator are partner links. If you book through them, we may earn a small commission at no extra cost to you. Commissions never change which trips we recommend, how they are ranked, or which prices we show.</p>
     <p><a href="/privacy">Privacy and your data</a> · what we store, how long we keep it, and how to download or delete it.</p>
-    <p>Photos: Wikimedia Commons contributors and other credited photographers, under the licenses shown on each photo. Destination photos show the area, not a specific hotel, resort or campsite. Map data © OpenStreetMap contributors. Weather data by <a href="https://open-meteo.com/" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>).</p>
+    <p>Photos: Wikimedia Commons contributors and other credited photographers, under the licenses shown on each photo. Destination photos show the area, not a specific hotel, resort or campsite. Map data © OpenStreetMap contributors. ZIP code places: GeoNames (CC BY 4.0). Airports: OurAirports (public domain). Weather data by <a href="https://open-meteo.com/" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>).</p>
   </div>
 </footer>`;
 }
