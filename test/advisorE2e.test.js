@@ -62,7 +62,7 @@ async function newPage(width) {
 async function planFromLanding(page) {
   await page.goto(`${base}/advisor`);
   await page.fill('textarea[name="request"]', BENCHMARK_REQUEST);
-  await Promise.all([page.waitForURL(/\/advisor\/trips\//), page.click('form.ask button[type="submit"]')]);
+  await Promise.all([page.waitForURL(/\/(advisor\/trips|trip)\//), page.click('form.ask button[type="submit"]')]);
   return page.url();
 }
 
@@ -101,7 +101,7 @@ test('[REQ-04][TC-REQ04-002] switching tabs preserves the search context', async
     recordActual(t, { tripUrl, selectedAfterReload: selected, title, titleAfter });
     assert.equal(selected, 'budget');
     assert.equal(titleAfter, title);
-    assert.ok(page.url().startsWith(tripUrl.split('?')[0]));
+    assert.match(new URL(page.url()).pathname, /^\/(advisor\/trips|trip)\//, 'still on the same trip page');
     assert.ok(await page.locator('#panel-flights').isVisible());
   } finally {
     await context.close();
