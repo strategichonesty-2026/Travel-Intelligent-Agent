@@ -192,7 +192,7 @@ function whoBox({ profile, user, passwordAdmin, profileHref }) {
         </div>
         <div class="sh-who-actions"><button type="submit" class="ui-btn ui-btn-primary ui-btn-sm">Save</button><a class="ui-btn ui-btn-ghost ui-btn-sm" href="${esc(profileHref)}">Full profile</a></div>
       </form>`
-    : `<div class="sh-who-actions"><a class="ui-btn ui-btn-primary ui-btn-sm" href="${esc(profileHref)}">Edit in Profile</a></div>${passwordAdmin ? '' : '<p class="sh-who-note">Changing the base needs the site owner sign-in.</p>'}`;
+    : `<div class="sh-who-actions"><a class="ui-btn ui-btn-primary ui-btn-sm" href="${esc(profileHref)}">Edit in Profile</a></div>${passwordAdmin ? '' : (user ? '' : '<p class="sh-who-note">Changing the base needs the site owner sign-in.</p>')}`;
   return `<details class="sh-who">
       <summary class="sh-who-btn" title="Your research base. Select to change it."><span class="sh-avatar" aria-hidden="true">${esc(initial)}</span><span class="sh-who-text"><strong class="sh-who-name">${esc(name)}</strong><span class="sh-who-base">${base}</span><span class="sh-who-short" aria-hidden="true">${short}</span></span><span class="chev" aria-hidden="true"></span></summary>
       <div class="sh-who-pop">
@@ -235,7 +235,18 @@ function siteHeader(opts = {}) {
     const h = opts.hrefFor ? opts.hrefFor(id) : defaultHref(id);
     return h.startsWith('?') ? `/${h}` : h;
   };
-  const profile = opts.profile !== undefined ? opts.profile : profileSummary();
+  let profile = opts.profile !== undefined ? opts.profile : profileSummary();
+  // A signed-in customer sees THEIR home airport and ZIP here, not the site's default base.
+  let accountHref = null;
+  if (user && !passwordAdmin && profile) {
+    try {
+      const mine = require('../experience/travelProfile').get(user.id);
+      profile = { ...profile, ...(mine.homeAirport ? { airport: mine.homeAirport } : {}), ...(mine.homeZip ? { homeZip: mine.homeZip } : {}) };
+      accountHref = '/advisor/account';
+    } catch {
+      // keep the site base
+    }
+  }
   // The Planning Desk menu is shown only to the site owner, and only on owner pages.
   const desk = Boolean(admin) && DESK_IDS.includes(active);
   const cur = (id) => (active === id ? ' aria-current="page"' : '');
@@ -278,7 +289,7 @@ function siteHeader(opts = {}) {
     <a class="sh-brand" href="/" aria-label="Let's Go Somewhere, home"><span class="sh-mark" aria-hidden="true">${icon('compass')}</span><span class="sh-brand-text">Let's Go Somewhere<small>${desk ? 'Planning Desk' : 'Your travel sidekick'}</small></span></a>
     <div class="sh-tools">
       ${modeSwitch}
-      ${whoBox({ profile, user, passwordAdmin, profileHref: hrefFor('profile') })}
+      ${whoBox({ profile, user, passwordAdmin, profileHref: accountHref || hrefFor('profile') })}
       <span class="sh-desktop-only">${user
     ? `<form class="sh-account-form" method="post" action="/advisor/signout"><button type="submit">Sign out</button></form>`
     : '<a class="sh-account" href="/advisor/signin">Sign in</a>'}</span>

@@ -18,6 +18,7 @@ const views = require('../views/experienceViews');
 const { identify, startSession } = require('./advisor');
 const { renderDiscover } = require('./home');
 const beta = require('../experience/beta');
+const travelProfile = require('../experience/travelProfile');
 const tasks = require('../experience/tripTasks');
 const help = require('../experience/helpKnowledge');
 const desk = require('../experience/planningDesk');
@@ -199,9 +200,17 @@ function registerHandler(req, res) {
   noStore(res);
   // A hidden "website" box: people never fill it, simple bots do. Pretend it worked.
   if (req.body?.website) return res.redirect(303, '/beta/register?joined=full#signup');
+  const keep = () => ({ email: String(req.body?.email || '').slice(0, 254), firstName: String(req.body?.firstName || '').slice(0, 40), lastName: String(req.body?.lastName || '').slice(0, 40), homeAirport: String(req.body?.homeAirport || '').slice(0, 10), homeZip: String(req.body?.homeZip || '').slice(0, 10) });
+  // Home airport and ZIP are required (owner request 2026-12-10): every search starts from them.
+  const home = travelProfile.validate({ homeAirport: req.body?.homeAirport, homeZip: req.body?.homeZip });
+  if (!home.ok) return res.status(400).send(views.betaPublicPage({ state: 'badhome', homeError: home.error, signedInEmail: req.user?.email || null, ...keep() }));
+  if (!home.profile.homeAirport || !home.profile.homeZip) {
+    return res.status(400).send(views.betaPublicPage({ state: 'nohome', signedInEmail: req.user?.email || null, ...keep() }));
+  }
   const r = beta.selfRegister(req.body?.email, { signedInUser: req.user || null, firstName: req.body?.firstName, lastName: req.body?.lastName, password: req.body?.password, requirePassword: true });
-  if (r.state === 'bad' || r.state === 'noname' || r.state === 'nopass') return res.status(400).send(views.betaPublicPage({ state: r.state, email: String(req.body?.email || '').slice(0, 254), firstName: String(req.body?.firstName || '').slice(0, 40), lastName: String(req.body?.lastName || '').slice(0, 40) }));
+  if (r.state === 'bad' || r.state === 'noname' || r.state === 'nopass') return res.status(400).send(views.betaPublicPage({ state: r.state, ...keep() }));
   if (r.state !== 'joined') return res.redirect(303, `/beta/register?joined=${r.state}#signup`);
+  travelProfile.save(r.user.id, { homeAirport: home.profile.homeAirport, homeZip: home.profile.homeZip });
   if (!req.user || req.user.id !== r.user.id) startSession(req, res, r.user, { long: true });
   return res.redirect(303, '/beta/welcome');
 }

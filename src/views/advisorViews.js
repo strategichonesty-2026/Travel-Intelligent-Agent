@@ -258,7 +258,7 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
       ${saved.length && user ? `<p class="lgs-resume"><a href="/advisor/trips/${esc(saved[0].id)}">${shell.icon('arrowRight')} Continue where you left off: <b>${esc(saved[0].title || 'your trip')}</b></a></p>` : ''}
       <h1>Let's find a trip<br>that feels right.</h1>
       <p class="lgs-hero-lede">You don't need to know where you want to go. Tell me what you have in mind, and I'll help you explore the possibilities.</p>
-      ${gate ? `<p class="lgs-beta-thanks" id="beta-thanks">${gate.nickname ? `<b>Hi ${esc(gate.nickname)}, thank you for joining us!</b>` : '<b>Thank you for stopping by, and for choosing to be one of our very first beta testers!</b>'} Sign up with your name and email, explore how Let's Go Somewhere looks and feels, and tell us what you think. It is free, and your ideas will shape what we build next.</p>
+      ${gate ? `<p class="lgs-beta-thanks" id="beta-thanks">${gate.nickname ? `<b>Hi ${esc(gate.nickname)}, thank you for joining us!</b>` : '<b>Thank you for stopping by, and for choosing to be one of our very first beta testers!</b>'} Sign up with your name, email, home airport and ZIP, explore how Let's Go Somewhere looks and feels, and tell us what you think. It is free, and your ideas will shape what we build next.</p>
       <form class="ask lgs-composer lgs-signup-composer" method="post" action="${esc(gate.joinAction || '/beta/register')}" id="beta-signup">
         <label for="beta-signup-email" class="sr-only">Your email</label>
         ${gate.joinAction
@@ -267,11 +267,13 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
         <label for="beta-signup-last" class="sr-only">Last name</label><input id="beta-signup-last" name="lastName" maxlength="40" autocomplete="family-name" placeholder="Last name"></span>
         <input id="beta-signup-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="Your email address">
         <input id="beta-signup-pass" name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" placeholder="Choose a password (10+ characters)" aria-label="Choose a password">
+        <span class="lgs-signup-names"><label for="beta-signup-airport" class="sr-only">Home airport</label><input id="beta-signup-airport" name="homeAirport" required minlength="3" maxlength="3" pattern="[A-Za-z]{3}" title="3 letters, for example MSP" autocomplete="off" placeholder="Home airport (like MSP)">
+        <label for="beta-signup-zip" class="sr-only">Home ZIP code</label><input id="beta-signup-zip" name="homeZip" required minlength="5" maxlength="5" pattern="[0-9]{5}" title="5 digits, for example 55449" inputmode="numeric" autocomplete="postal-code" placeholder="Home ZIP (5 digits)"></span>
         <span class="lgs-hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></span>`}
         <button type="submit" class="lgs-start">Sign me up ${shell.icon('arrowRight')}</button>
       </form>
       <p class="lgs-hero-note">Choose a password so you can sign in again. No email to check: you start right away. <a href="/beta/register">See what it does first</a> · <a href="/privacy#beta-signup">How we use your email</a>. Already a tester? <a href="/advisor/signin">Sign in</a> or open your personal link.</p>
-      <div class="lgs-gate-msg" data-gate-msg${error ? '' : ' hidden'} role="status"><p><b>Please sign up as a beta tester first</b> to plan a trip. Just your email above, then you are in.</p><a class="ui-btn ui-btn-primary" href="#beta-signup" data-register>Sign me up ${shell.icon('arrowRight')}</a></div>` : `<form class="ask lgs-composer" method="post" action="${esc(action)}">
+      <div class="lgs-gate-msg" data-gate-msg${error ? '' : ' hidden'} role="status"><p><b>Please sign up as a beta tester first</b> to plan a trip. Fill in the short form above, then you are in.</p><a class="ui-btn ui-btn-primary" href="#beta-signup" data-register>Sign me up ${shell.icon('arrowRight')}</a></div>` : `<form class="ask lgs-composer" method="post" action="${esc(action)}">
         <label for="request" class="sr-only">Describe your trip</label>
         <textarea id="request" name="request" rows="3" maxlength="2000" required placeholder="Tell me about the vacation you're imagining. For example: two of us from Minnesota, somewhere warm in January, maybe a cruise or Mexico, around $1,500.">${esc(draft)}</textarea>
         <div class="lgs-start-col"><button type="submit" class="lgs-start">Plan My Trip ${shell.icon('arrowRight')}</button>
@@ -281,7 +283,7 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
       ${error && !gate ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
       ${gate ? '' : `<div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(text)}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
       ${user && dreams.length ? `<div class="lgs-chips lgs-dreams" aria-label="Your dream vacations"><span class="ui-small ui-muted">Your dream vacations:</span>${dreams.map((d) => `<button type="button" class="lgs-chip" data-example="${esc(`I dream of this: ${d}.`)}">${shell.icon('heart')}${esc(d)}</button>`).join('')} <a class="ui-small" href="/advisor/account#travel-profile">Edit</a></div>` : ''}
-      ${user && !dreams.length ? '<p class="lgs-hero-note"><a href="/advisor/account#travel-profile">Add your travel profile</a> (optional): your home airport and up to 3 dream vacations, so we ask fewer questions.</p>' : ''}
+      ${user && !dreams.length ? '<p class="lgs-hero-note"><a href="/advisor/account#travel-profile">Add your dream vacations</a> (optional): up to 3, so we ask fewer questions.</p>' : ''}
       <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>`}
       ${questions.length && !intake && (!guide || guide.reason === 'unclear') ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul>${guide ? '' : '<p>Add it to your request above and press the button again.</p>'}</div>` : ''}
       ${intake ? intakeStep(intake) : ''}
@@ -990,7 +992,7 @@ function authPage({ mode, error = null, user = null, email = '', notice = null }
     ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
     <button class="btn-primary" type="submit">${signup ? 'Create account' : 'Sign in'}</button>
   </form>
-  <p>${signup ? 'Already have an account? <a href="/advisor/signin">Sign in</a>' : 'Joined the beta with just your email? Open your personal link instead (it is on the welcome page and your account page). New here? <a href="/beta/register">Join the private beta</a>.'}</p></main>`;
+  <p>${signup ? 'Already have an account? <a href="/advisor/signin">Sign in</a>' : '<b>Forgot your password?</b> Open your personal link (it is on your welcome page and was shown when you joined). It signs you in, and then you can choose a new password on your account page. New here? <a href="/beta/register">Join the private beta</a>.'}</p></main>`;
   return layout({ title: signup ? 'Create account' : 'Sign in', body, user });
 }
 
