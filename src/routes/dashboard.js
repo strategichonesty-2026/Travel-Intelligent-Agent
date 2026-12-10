@@ -1,6 +1,7 @@
 const express = require('express');
 const campgroundService = require('../services/campgroundService');
 const profileService = require('../services/profileService');
+const travelProfile = require('../experience/travelProfile');
 const { buildDealBoard } = require('../services/dealBoard');
 const { getDestinationsByCategory } = require('../domain/destinationDiscovery');
 const { paginate } = require('../domain/pagination');
@@ -112,7 +113,8 @@ router.post('/profile', requireSameOrigin, requireAdmin, (req, res, next) => {
 });
 
 
-router.get('/', async (req, res, next) => {
+// identify first: a signed-in customer's own home airport and ZIP drive the carried request below.
+router.get('/', (req, res, next) => require('./advisor').identify(req, res, next), async (req, res, next) => {
   try {
     const activeTab = TABS.some((t) => t.id === req.query.tab) ? req.query.tab : 'discover';
     const rawStartDate = typeof req.query.startDate === 'string' ? req.query.startDate : '';
@@ -143,7 +145,8 @@ router.get('/', async (req, res, next) => {
     if (carriedRequest && getCategory(activeTab)) {
       carried = await engine.run(carriedRequest, {
         today: req.app?.locals?.advisorToday || new Date(),
-        homeProfile: profile,
+        // A signed-in customer's own home airport and ZIP, not the site default (drive times start from there).
+        homeProfile: req.user ? travelProfile.homeProfileFor(req.user.id, profile) : profile,
         fetchImpl: req.app?.locals?.advisorFetch || fetch,
         dataMode: req.app?.locals?.advisorFetch ? 'MOCKED' : 'LIVE',
         categoryOverride: activeTab,
