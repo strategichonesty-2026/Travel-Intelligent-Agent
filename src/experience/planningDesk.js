@@ -58,6 +58,7 @@ function insights(now = Date.now()) {
     const accounts = Object.values(doc.users || {}).filter((u) => u.role !== 'admin');
     const profiles = trips.map((t) => t.profile || {});
     return {
+      unmetPlaces: require('../advisor/unmetPlaces').top(doc),
       totals: {
         accounts: accounts.length,
         requests: searches.length,

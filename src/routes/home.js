@@ -135,6 +135,7 @@ async function planFromHome(req, res, next, rawText, { assumption = null, skipIn
       // Your travel profile: the saved home airport answers "Where are you leaving from?".
       if (!state.origin && mine?.homeAirport) state.origin = { airport: mine.homeAirport, city: '' };
       const first = intake.nextStep(state, today(req));
+      if (state.unknown && !isAdmin(req)) require('../advisor/unmetPlaces').record(state.unknown);
       if (first.kind === 'ask') return res.status(200).send(views.landingPage(homeData(req, intakeView(state, first, text))));
     }
     const understanding = engine.understand(text, { today: today(req), homeProfile: homeProfileOf(req) });
