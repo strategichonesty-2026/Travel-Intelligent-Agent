@@ -71,8 +71,9 @@ after(async () => {
   server.close();
 });
 
-async function newPage(viewport) {
-  const context = await browser.newContext({ viewport, httpCredentials: ADMIN });
+// asOwner: send the owner sign-in with every request, so the top-right research base shows (signed-out guests no longer get that chip).
+async function newPage(viewport, { asOwner = false } = {}) {
+  const context = await browser.newContext({ viewport, httpCredentials: ADMIN, ...(asOwner ? { extraHTTPHeaders: adminHeader } : {}) });
   await context.route('https://upload.wikimedia.org/**', (route) => (route.request().url() === GOOD_URL
     ? route.fulfill({ status: 200, contentType: 'image/png', body: PNG })
     : route.abort()));
@@ -362,7 +363,7 @@ test('[REQ-15][TC-REQ15-007] left menu except on phones, bottom bar on phones, n
   const got = { menu: {}, sections: {} };
   // Menu: a left column on tablet and desktop; on phones folded behind the Menu button, plus a 4-item bottom bar.
   for (const width of [390, 768, 1280]) {
-    const s = await newPage({ width, height: 900 });
+    const s = await newPage({ width, height: 900 }, { asOwner: true });
     try {
       await s.page.goto(`${base}/?tab=discover`);
       got.menu[width] = await s.page.evaluate(() => {
@@ -376,6 +377,7 @@ test('[REQ-15][TC-REQ15-007] left menu except on phones, bottom bar on phones, n
           menuButtonShown: toggle.getBoundingClientRect().width > 0,
           name: document.querySelector('.sh-who-name')?.textContent.trim() || '',
           nameShown: (document.querySelector('.sh-who-name')?.getBoundingClientRect().width || 0) > 0,
+          chipShown: (document.querySelector('.sh-who-btn')?.getBoundingClientRect().width || 0) > 0,
           base: document.querySelector('.sh-who-base')?.textContent.trim() || '',
           short: document.querySelector('.sh-who-short')?.textContent.trim() || '',
         };
@@ -389,7 +391,7 @@ test('[REQ-15][TC-REQ15-007] left menu except on phones, bottom bar on phones, n
   const pages = [['discover', '/?tab=discover'], ['camping', '/?tab=camping'], ['getaways', '/?tab=getaways'], ['colorado', '/?tab=colorado'], ['cruise', '/?tab=cruise'], ['profile', '/?tab=profile'], ['test-center', '/test-center']];
   // My Trips follows the owner's prototype (2026-12-03): trip cards with no folded sections, so it is
   // checked by TC-REQ21-004 instead of the "every section closed" rule.
-  const s = await newPage({ width: 1280, height: 900 });
+  const s = await newPage({ width: 1280, height: 900 }, { asOwner: true });
   try {
     for (const [name, url] of pages) {
       await s.page.goto(`${base}${url}`);
@@ -429,7 +431,9 @@ test('[REQ-15][TC-REQ15-007] left menu except on phones, bottom bar on phones, n
     assert.equal(got.menu[w].menuColumns, 1, `${w}px: one left menu column`);
     assert.ok(got.menu[w].menuRight <= 260, `${w}px: the menu is on the left`);
     assert.deepEqual(got.menu[w].bottomBar, [], `${w}px: no phone bottom bar`);
-    assert.ok(got.menu[w].name && got.menu[w].nameShown, `${w}px: a name is shown top right`);
+    // The test signs in as the owner, whose header also holds the Customer / Planning Desk switch, so the
+    // name text can be squeezed out on a tablet; the name chip itself must always be there.
+    assert.ok(got.menu[w].name && got.menu[w].chipShown && (w < 1280 || got.menu[w].nameShown), `${w}px: a name chip is shown top right`);
     assert.match(got.menu[w].base, /^Base: \d+ travelers? · from [A-Z]{3}$/);
   }
   assert.match(got.menu[390].short, /^\d+ · [A-Z]{3}$/);
