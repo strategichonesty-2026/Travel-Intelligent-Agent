@@ -539,7 +539,7 @@ test('[REQ-21][TC-REQ21-018] customer pages work on a phone and survive refresh,
     await context.close();
   }
   recordActual(t, { got, scriptErrors: errors });
-  assert.match(got[0].url, /^\/advisor\/trips\/[A-Za-z0-9_-]+$/, 'trip started from Discover');
+  assert.match(got[0].url, /^\/(advisor\/trips|trip)\/[A-Za-z0-9_-]+$/, 'trip started from Discover');
   for (const g of got.filter((x) => x.status)) {
     assert.equal(g.status, 200, g.step);
     assert.ok(g.sw <= 390, `${g.step} scrolls sideways (${g.sw})`);

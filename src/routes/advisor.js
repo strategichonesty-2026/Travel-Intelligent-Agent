@@ -446,11 +446,25 @@ function lastDiffOf(trip) {
   return workspace.diffSnapshots(snaps[snaps.length - 2], snaps[snaps.length - 1]);
 }
 
-pages.get('/trips/:id', (req, res) => {
+function showTrip(req, res) {
   const trip = loadTripFor(req, res);
   if (!trip) return;
   const tab = String(req.query.tab || 'overview');
-  res.send(views.dashboardPage({ trip, user: req.user, canManage: dataRights.isOwner(trip, { user: req.user, guestId: req.guestId }), proposalView: proposals.compare(trip), tab, picks: queryList(req.query.pick), history: historyView(trip, req.query), lastDiff: req.query.changed ? lastDiffOf(trip) : null, dreams: req.user ? travelProfile.get(req.user.id).dreams : [], askFeedback: req.query.ask === 'feedback', flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null, shareUrl: req.query.share ? `${req.protocol}://${req.get('host')}/advisor/s/${encodeURIComponent(String(req.query.share))}` : null }));
+  const slug = req.ownerKey && trip.ownerKey === req.ownerKey ? require('../advisor/tripSlugs').slugOf(req.ownerKey, trip.id) : null;
+  const html = views.dashboardPage({ trip, user: req.user, canManage: dataRights.isOwner(trip, { user: req.user, guestId: req.guestId }), proposalView: proposals.compare(trip), tab, picks: queryList(req.query.pick), history: historyView(trip, req.query), lastDiff: req.query.changed ? lastDiffOf(trip) : null, dreams: req.user ? travelProfile.get(req.user.id).dreams : [], askFeedback: req.query.ask === 'feedback', flash: req.query.flash ? String(req.query.flash).slice(0, 120) : null, shareUrl: req.query.share ? `${req.protocol}://${req.get('host')}/advisor/s/${encodeURIComponent(String(req.query.share))}` : null });
+  // The browser bar (and a printout's footer) then shows the trip name; reloading that address works too.
+  res.send(slug ? html.replace('</body>', `<div hidden data-trip-slug="${slug}"></div></body>`) : html);
+}
+pages.get('/trips/:id', showTrip);
+
+/** Friendly address: /trip/june-2027-from-dfw opens that customer's own trip (see advisor/tripSlugs.js). */
+const alias = express.Router();
+alias.use(identify);
+alias.get('/:slug', (req, res) => {
+  const id = req.ownerKey ? require('../advisor/tripSlugs').idOf(req.ownerKey, req.params.slug) : null;
+  if (!id) return res.status(404).send(views.errorPage({ status: 404, message: 'Trip not found. Please sign in with the account that made this trip.', user: req.user }));
+  req.params.id = id;
+  return showTrip(req, res);
 });
 
 pages.post('/trips/:id/messages', requireSameOrigin, async (req, res, next) => {
@@ -1012,4 +1026,4 @@ api.post('/images/broken', requireSameOrigin, (req, res) => {
   return res.json({ ok: true });
 });
 
-module.exports = { unknownPlace, pages, api, planTrip, parseCookies, identify, landingHero, usageLine, providerFetch, loadTripFor, betaAccess, startSession, cookieAttrs };
+module.exports = { alias, unknownPlace, pages, api, planTrip, parseCookies, identify, landingHero, usageLine, providerFetch, loadTripFor, betaAccess, startSession, cookieAttrs };
