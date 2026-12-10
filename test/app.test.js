@@ -139,7 +139,7 @@ test('GET / (Discover tab) renders the deal desk table with profile summary and 
     const res = await fetch(`http://localhost:${port}/?tab=discover&startDate=2027-07-15`);
     const html = await res.text();
     assert.equal(res.status, 200);
-    assert.match(html, /Home 55449 · 2 travelers/, 'the header profile chip shows home ZIP and travelers');
+    assert.ok(!/sh-who-btn/.test(html), 'a signed-out guest does not get a profile chip (owner test 2026-12-10)');
     assert.match(html, /Find Me the Best Deal/);
     assert.match(html, /Find Camping/);
     assert.match(html, /class="deal-table"/);

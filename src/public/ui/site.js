@@ -297,4 +297,32 @@
       row.hidden = open;
     });
   });
+
+  /* "Working on it" (owner test 2026-12-10): planning takes a few seconds. Show a clear message, block
+     second clicks that could mess up the search, and bring the answer into view when the page loads. */
+  (function () {
+    var busyForms = 'form[action="/plan"], form[action="/plan/step"], form[action="/plan/guided"], form.lgs-composer';
+    var overlay = null;
+    function showBusy() {
+      if (overlay) return;
+      overlay = document.createElement('div');
+      overlay.className = 'lgs-busy';
+      overlay.setAttribute('role', 'status');
+      overlay.setAttribute('aria-live', 'polite');
+      overlay.innerHTML = '<div class="lgs-busy-card"><span class="lgs-busy-spin" aria-hidden="true"></span><strong>Working on it&hellip;</strong><span>Finding your best options. This takes a few seconds, so please stay on this page.</span></div>';
+      document.body.appendChild(overlay);
+    }
+    document.addEventListener('submit', function (e) {
+      var f = e.target;
+      if (!f || !f.matches || !f.matches(busyForms)) return;
+      if (f.classList.contains('lgs-signup-composer')) return;
+      if (overlay) { e.preventDefault(); return; }
+      setTimeout(showBusy, 0);
+    });
+    window.addEventListener('pageshow', function () { if (overlay) { overlay.remove(); overlay = null; } });
+    var target = document.getElementById('intake') || document.getElementById('guided');
+    if (target && target.scrollIntoView) {
+      setTimeout(function () { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150);
+    }
+  })();
 })();

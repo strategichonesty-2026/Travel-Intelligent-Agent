@@ -290,7 +290,7 @@ function siteHeader(opts = {}) {
     <a class="sh-brand" href="/" aria-label="Let's Go Somewhere, home"><span class="sh-mark" aria-hidden="true">${icon('compass')}</span><span class="sh-brand-text">Let's Go Somewhere<small>${desk ? 'Planning Desk' : 'Your travel sidekick'}</small></span></a>
     <div class="sh-tools">
       ${modeSwitch}
-      ${whoBox({ profile, user, passwordAdmin, profileHref: accountHref || hrefFor('profile') })}
+      ${user || passwordAdmin ? whoBox({ profile, user, passwordAdmin, profileHref: accountHref || hrefFor('profile') }) : ''}
       <span class="sh-desktop-only">${user
     ? `<form class="sh-account-form" method="get" action="/advisor/before-you-go"><button type="submit">Sign out</button></form>`
     : '<a class="sh-join" href="/beta/register">New here? <strong>Join the beta</strong></a><a class="sh-account" href="/advisor/signin">Sign in</a>'}</span>

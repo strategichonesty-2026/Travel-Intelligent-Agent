@@ -35,7 +35,7 @@ test('[TC-SIGNOUT-ASK] signing out asks first; a 1-10 score and note are saved, 
   const askHtml = await ask.text();
   assert.equal(ask.status, 200);
   assert.match(askHtml, /Before you go, Tess/);
-  assert.match(askHtml, /Skip and sign out/);
+  assert.match(askHtml, /No thanks, just sign me out/);
   const sent = await fetch(`${base}/advisor/signout/feedback`, { ...form({ score: '8', message: 'Loved the beach ideas' }), headers: { 'content-type': 'application/x-www-form-urlencoded', origin: base, cookie } });
   const sentHtml = await sent.text();
   assert.equal(sent.status, 200);
@@ -66,4 +66,33 @@ test('[TC-SIGNOUT-ASK] a signed-out visitor is not shown the ask', async () => {
   const r = await fetch(`${base}/advisor/before-you-go`, { redirect: 'manual' });
   close();
   assert.equal(r.status, 303);
+});
+
+test('[TC-SIGNOUT-ASK] the long review from the sign-out ask also signs the customer out; the goodbye page looks signed out', async () => {
+  const { close, base, form } = await boot();
+  const cookie = cookieOf(await fetch(`${base}/beta/register`, form(SIGNUP)));
+  const ask = await (await fetch(`${base}/advisor/before-you-go`, { headers: { cookie } })).text();
+  assert.match(ask, /Share a longer review/);
+  assert.match(ask, /Send my quick rating and sign out/);
+  const page = await (await fetch(`${base}/advisor/feedback?from=signout`, { headers: { cookie } })).text();
+  assert.match(page, /name="from" value="signout"/);
+  const send = await fetch(`${base}/advisor/feedback`, { ...form({ from: 'signout', rating: '4', message: 'Nice' }), headers: { 'content-type': 'application/x-www-form-urlencoded', origin: base, cookie } });
+  const html = await send.text();
+  assert.equal(send.status, 200);
+  assert.match(html, /Thank you!/);
+  assert.ok(!/Tess Tester|tess@example\.test/.test(html), 'the goodbye page must not show the customer as signed in');
+  const after = await fetch(`${base}/advisor/account`, { headers: { cookie }, redirect: 'manual' });
+  close();
+  assert.equal(after.status, 303);
+});
+
+test('[TC-SIGNOUT-ASK] a guest sees no profile chip, and sample questions use the customer\'s own city', async () => {
+  const { close, base, form } = await boot();
+  const guest = await (await fetch(`${base}/`)).text();
+  assert.ok(!/sh-who-btn/.test(guest), 'guests get no base chip');
+  const cookie = cookieOf(await fetch(`${base}/beta/register`, form({ ...SIGNUP, homeAirport: 'DFW', homeZip: '75201' })));
+  const home = await (await fetch(`${base}/`, { headers: { cookie } })).text();
+  close();
+  assert.ok(!/within 90 minutes of Minneapolis/.test(home), 'no Minneapolis in the samples for a Dallas customer');
+  assert.match(home, /within 90 minutes of Dallas/);
 });
