@@ -278,3 +278,18 @@ test('regression: warm beach, Colorado, North Shore camping, Utah and San Franci
     assert.ok(!(u.routing.categories || []).some((c) => c.id === 'cruise'), `${q} is not sent to the Cruise page`);
   }
 });
+
+test('plain-English fix 3 (2026-12-08): 3 cruises first, the rest under "Show N more cruises", short busy-week lines', async () => {
+  const { html } = await gopuPage();
+  const open = html.slice(html.indexOf('class="grid cr-grid"'), html.indexOf('class="simple-more cr-more"'));
+  assert.equal((open.match(/data-sailing="/g) || []).length, 3, '3 sailings shown first');
+  const all = sailingIds(html).length;
+  assert.match(html, new RegExp(`<summary>Show ${all - 3} more cruises</summary>`));
+  const t = text(html);
+  assert.match(t, new RegExp(`I found ${all} cruises that match your month and 7 nights\\. Here are the 3 with the lowest cost\\.`));
+  assert.match(t, /Busy week: spring break\. Ships are fuller and fares are often higher\./);
+  assert.ok(!/Only sailings that match are shown/.test(t), 'old long intro gone');
+  // The full spring-break and Easter explanation is said once, in the tips.
+  assert.equal((t.match(/Spring break season \(about/g) || []).length, 1);
+  assert.match(t, /Bring a passport\./);
+});

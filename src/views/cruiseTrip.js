@@ -319,6 +319,19 @@ function questionHtml(request, w, ports, esc) {
   return doneHtml;
 }
 
+/** One short busy-week line for a sailing card; the full explanation is in the tips once. */
+function busyShort(periods) {
+  const names = periods.map((p) => (p.kind === 'spring-break' ? 'spring break' : p.name));
+  return `Busy ${names.length > 1 ? 'weeks' : 'week'}: ${names.join(' and ')}. Ships are fuller and fares are often higher.`;
+}
+
+/** The plain line above the sailings. */
+function introText(matched, shown, top, w, esc) {
+  const from = shown !== matched ? ` ${shown} leave from ${esc(data.PORTS[w.port].short)}.` : '';
+  const first = shown > top ? ` Here are the ${top} with the lowest cost.` : '';
+  return `I found ${matched} cruise${matched === 1 ? '' : 's'} that match${matched === 1 ? 'es' : ''} your month and ${w.nights ? `${w.nights} nights` : 'trip length'}.${from}${first} Prices are from cruise listings and may change, so check before you book.`;
+}
+
 function sailingCard(s, i, run, w, today, esc) {
   const cabin = w.cabin || 'inside';
   const b = sailingBudget(s, run, { cabin, today });
@@ -337,7 +350,7 @@ function sailingCard(s, i, run, w, today, esc) {
     <p class="cr-when"><b>${esc(fmt(dep))} to ${esc(fmt(back, true))}</b> · ${s.nights} nights from ${esc(port.short)} · ${esc(s.line)}</p>
     <p class="small"><b>${esc(s.route)}:</b> ${esc(s.stops.join(' · '))} · ${s.seaDays} days at sea</p>
     <p class="small">${b.fresh && Number.isFinite(fare) ? `<b>${esc(CABINS[cabin])} cabin from ${money(fare)} per person</b> (advertised, before taxes and port fees).` : `<b class="cr-stale">Fare may have changed: check the live price.</b>`} <a href="${esc(s.official || s.source.url)}" target="_blank" rel="noopener">${esc(s.line)} (official) ↗</a> · <a href="${esc(s.source.url)}" target="_blank" rel="noopener">Fare source ↗</a></p>
-    ${busy.map((p) => `<p class="small co-warn">${esc(busyText(p))}</p>`).join('')}
+    ${busy.length ? `<p class="small co-warn">${esc(busyShort(busy))}</p>` : ''}
     <details class="cr-budget"${i === 0 ? ' open' : ''}><summary>Budget for this cruise</summary>${budgetTableHtml(s, b, esc)}</details>
     <details class="cr-plan"><summary>Key dates for this sailing</summary><ul class="co-things">
       <li><b>Fly in ${esc(fmt(flyIn, true))}</b>, the day before the ship leaves, and stay near ${esc(port.short)}.</li>
@@ -352,11 +365,11 @@ function tipsHtml(w, people, nights, esc) {
   const pk = data.EXTRAS.drinkPackagePerDay;
   const monthBusy = w.monthIdx >= 0 && w.year ? busyFor(utc(w.year, w.monthIdx, 1), utc(w.year, w.monthIdx + 1, 0)) : [];
   const items = [
-    `<b>Drink packages are the biggest budget trap.</b> The main alcohol packages cost about ${money(pk.low)} to ${money(pk.high)} per person per day with the service charge, so about ${money(pk.low * n)} to ${money(pk.high * n)} each for ${n} nights, and most lines require both adults in a cabin to buy it. Water, tea, basic coffee and the main restaurants are included. <a href="${esc(pk.source)}" target="_blank" rel="noopener">Package prices ↗</a>`,
+    `<b>Drink packages are the biggest budget trap.</b> They cost about ${money(pk.low)} to ${money(pk.high)} per person a day, so about ${money(pk.low * n)} to ${money(pk.high * n)} each for ${n} nights. Most lines make both adults in a cabin buy one. Water, tea, basic coffee and the main restaurants are included. <a href="${esc(pk.source)}" target="_blank" rel="noopener">Package prices ↗</a>`,
     `<b>Wi-Fi is extra:</b> plan about ${money(data.EXTRAS.wifiPerPersonPerDay)} per person per day (about ${money(data.EXTRAS.wifiPerPersonPerDay * n * people)} for ${people} for ${n} nights) if you both want to be online. Not in the total above.`,
     '<b>Gratuities are added to your onboard bill every day</b> unless you prepay them. They are in the table above.',
     '<b>Fly in the day before.</b> If a flight is late on sailing day, the ship will not wait. One hotel night is cheaper than a missed cruise.',
-    '<b>Passport:</b> on a cruise that starts and ends at the same US port, a birth certificate and photo ID may be accepted, but a passport book is strongly advised in case you must fly home from another country. <a href="https://www.cbp.gov/travel/us-citizens/western-hemisphere-travel-initiative" target="_blank" rel="noopener">US rules ↗</a>',
+    '<b>Bring a passport.</b> You may not need one on a cruise that starts and ends at the same US port, but you will if you ever have to fly home from another country. <a href="https://www.cbp.gov/travel/us-citizens/western-hemisphere-travel-initiative" target="_blank" rel="noopener">US rules ↗</a>',
     '<b>Travel insurance</b> covers missed sailings and medical care at sea, which your health plan may not.',
   ];
   return `<div class="cr-tips"><h3 class="req-h3">Traps and timing tips</h3>
@@ -442,14 +455,16 @@ function cruiseTripHtml(run, { cabin = '', port = '', today = new Date() } = {},
   }
   const ports = [...new Set(matches.map((s) => s.port))];
   const { shown, ranked } = rankSailings(run, w, matches, today);
-  const top = ranked.slice(0, 6);
-  const more = ranked.slice(6);
+  // Owner review 2026-12-08 (plain-English report card, fix 3): the 3 lowest-cost sailings first;
+  // the rest stay one tap away under "Show N more cruises".
+  const top = ranked.slice(0, 3);
+  const more = ranked.slice(3);
   return `<section class="cr-trip" id="cr-trip" aria-labelledby="cr-h">
     <h3 class="req-h3" id="cr-h">${esc(what)}</h3>
-    <p>${matches.length} sailing${matches.length === 1 ? '' : 's'} match${matches.length === 1 ? 'es' : ''} your month and ${w.nights ? `${w.nights} nights` : 'trip length'}${shown.length !== matches.length ? ` (${shown.length} from ${esc(data.PORTS[w.port].short)})` : ''}. Only sailings that match are shown, lowest estimated total first. Fares are advertised prices from a public fare listing, not live prices: each one says when it was checked.</p>
+    <p>${introText(matches.length, shown.length, top.length, w, esc)}</p>
     ${questionHtml(u.request, w, ports, esc)}
     ${shown.length ? `<div class="grid cr-grid">${top.map((s, i) => sailingCard(s, i, run, w, today, esc)).join('')}</div>` : `<p>No matching sailing leaves from ${esc(data.PORTS[w.port].short)}. <a href="${esc(hrefWith(u.request, { cabin: w.cabin || '', port: 'any' }))}">Show all ports</a>.</p>`}
-    ${more.length ? `<details class="simple-more"><summary>${more.length} more matching sailing${more.length === 1 ? '' : 's'}</summary><div class="grid cr-grid">${more.map((s, i) => sailingCard(s, i + top.length, run, w, today, esc)).join('')}</div></details>` : ''}
+    ${more.length ? `<details class="simple-more cr-more"><summary>Show ${more.length} more cruise${more.length === 1 ? '' : 's'}</summary><div class="grid cr-grid">${more.map((s, i) => sailingCard(s, i + top.length, run, w, today, esc)).join('')}</div></details>` : ''}
     <p class="small">Not seeing the right one? ${searchLinksHtml(w, esc)}</p>
     ${tipsHtml(w, people, w.nights, esc)}
     <details class="simple-more"><summary>What do Advertised, Estimate and Missing mean?</summary><p class="small">Advertised: a published fare we read on the linked page on the date shown, not a live price. Estimate: our planning figure, not a price you can book. Missing: no price yet. A fare older than ${data.FARE_MAX_AGE_DAYS} days is not shown as a price. Tap a label in a table to see why, and where to check the live price for free.</p></details>
@@ -466,6 +481,9 @@ const CSS = `
   .cr-lbl-stale { background: #fde6e6; color: #9b1c1c; }
   .bt-advertised { background: #e3eef7; color: #1d4f7a; }
   .cr-q-sub { display: block; font-size: 11px; font-weight: 400; }
+  .cr-more { margin: 12px 0; }
+  .cr-more > summary { display: inline-block; cursor: pointer; font-weight: 700; color: #1d4f7a; border: 2px solid #1d4f7a; border-radius: 999px; padding: 10px 18px; min-height: 44px; }
+  .cr-more[open] > summary { margin-bottom: 10px; }
   .cr-tips { margin-top: 14px; }
   .cr-tips .co-dates p { font-size: 14px; }
   .cr-tip-list li { margin: 6px 0; }
