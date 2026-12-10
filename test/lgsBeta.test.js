@@ -1258,3 +1258,17 @@ test('[TC-BETA-HOME] sign-up requires a home airport and ZIP, keeps them on the 
   assert.equal(got.zip, '55449');
   assert.ok(got.ai);
 });
+
+test('[TC-BETA-HOMEZIP] a signed-in customer\'s own ZIP is used for drive times on the Getaways page', async (t) => {
+  recordCase(t, { input: 'Sign up with ZIP 80202, then open the Getaways page with a cabin request that gives no starting place', expected: 'Drive times are from 80202, never the site default 55449', mode: 'NONE' });
+  resetBeta();
+  await owner().req('POST', '/planning-desk/testers/settings', { form: { tripLimit: '10', maxTesters: '50', inviteOnly: 'on', publicSignup: 'on', signupsPerDay: '100' } });
+  const c = client();
+  await c.req('POST', '/beta/register', { form: { homeAirport: 'DEN', homeZip: '80202', firstName: 'Zed', email: 'zed-zip@example.test', password: 'zed-password-123' } });
+  const page = await c.req('GET', `/?tab=getaways&q=${encodeURIComponent('A cozy cabin weekend within a few hours drive in February 2027.')}`);
+  const got = { status: page.status, own: /80202/.test(page.text), site: /55449/.test(page.text) };
+  recordActual(t, got);
+  assert.equal(got.status, 200);
+  assert.ok(got.own, 'drive times start from the customer ZIP');
+  assert.ok(!got.site, 'the site default ZIP is not shown');
+});

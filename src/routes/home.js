@@ -242,7 +242,7 @@ router.post('/api/intelligence/plan', identify, requireSameOrigin, async (req, r
     const injected = req.app?.locals?.advisorFetch;
     const r = await engine.run(text, {
       today: today(req),
-      homeProfile: profileService.getProfile(),
+      homeProfile: homeProfileOf(req),
       fetchImpl: providerFetch(req),
       dataMode: injected ? 'MOCKED' : 'LIVE',
     });

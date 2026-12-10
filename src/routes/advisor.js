@@ -374,7 +374,7 @@ pages.post('/trips/from-category', requireSameOrigin, async (req, res, next) => 
     if (!access.ok) return res.status(access.status).send(views.errorPage({ status: access.status, message: access.message, user: req.user }));
     const injected = req.app?.locals?.advisorFetch;
     const run = await engine.run(request, {
-      categoryOverride: category, today: req.app?.locals?.advisorToday || new Date(), homeProfile: profileService.getProfile(),
+      categoryOverride: category, today: req.app?.locals?.advisorToday || new Date(), homeProfile: req.user ? travelProfile.homeProfileFor(req.user.id, profileService.getProfile()) : profileService.getProfile(),
       fetchImpl: providerFetch(req), dataMode: injected ? 'MOCKED' : 'LIVE',
     });
     const result = run.results[0];
