@@ -284,7 +284,7 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
       <p class="lgs-hero-note">Choose a password so you can sign in again. No email to check: you start right away. <a href="/beta/register">See what it does first</a> · <a href="/privacy#beta-signup">How we use your email</a>. Already a tester? <a href="/advisor/signin">Sign in</a> or open your personal link.</p>
       <div class="lgs-gate-msg" data-gate-msg${error ? '' : ' hidden'} role="status"><p><b>Please sign up as a beta tester first</b> to plan a trip. Fill in the short form above, then you are in.</p><a class="ui-btn ui-btn-primary" href="#beta-signup" data-register>Sign me up ${shell.icon('arrowRight')}</a></div>` : `<form class="ask lgs-composer" method="post" action="${esc(action)}">
         <label for="request" class="sr-only">Describe your trip</label>
-        <textarea id="request" name="request" rows="3" maxlength="2000" required placeholder="Tell me about the vacation you're imagining. For example: two of us from Minnesota, somewhere warm in January, maybe a cruise or Mexico, around $1,500.">${esc(draft)}</textarea>
+        <textarea id="request" name="request" rows="3" maxlength="2000" required placeholder="Tell me about the vacation you're imagining. For example: two of us from ${esc(homeName || "Minnesota")}, somewhere warm in January, maybe a cruise or Mexico, around $1,500.">${esc(draft)}</textarea>
         <div class="lgs-start-col"><button type="submit" class="lgs-start">Plan My Trip ${shell.icon('arrowRight')}</button>
         <a class="lgs-sample-link" href="#more-examples">${shell.icon('sparkle')}Sample of questions</a></div>
       </form>`}
