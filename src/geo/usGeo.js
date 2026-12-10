@@ -10,6 +10,7 @@ const path = require('path');
 const DIR = path.join(__dirname, '..', 'data', 'geo');
 let zips = null;
 let airports = null;
+let cities = null;
 
 function load() {
   if (zips) return;
@@ -80,4 +81,17 @@ function driveHoursEstimate(zipA, zipB) {
   return Math.round(((miles(a, b) * 1.25) / 55) * 10) / 10;
 }
 
-module.exports = { zipInfo, nearestAirports, isUsAirport, placeLabel, driveHoursEstimate, miles };
+/** First ZIP record for a "City, ST" (any ZIP of that city; good enough for a town-to-town estimate). */
+function cityInfo(city, state) {
+  load();
+  if (!cities) {
+    cities = new Map();
+    for (const z of zips.values()) {
+      const k = `${z.city.toLowerCase()}|${z.state}`;
+      if (!cities.has(k)) cities.set(k, z);
+    }
+  }
+  return cities.get(`${String(city || '').trim().toLowerCase()}|${String(state || '').trim().toUpperCase()}`) || null;
+}
+
+module.exports = { cityInfo, zipInfo, nearestAirports, isUsAirport, placeLabel, driveHoursEstimate, miles };

@@ -274,8 +274,8 @@ ${require('./myPick').CSS}
 
 /** The request panel, with drive-from wording made honest for customers who do not live near 55449. */
 function requestPanel(run, opts) {
-  const html = requestPanelRaw(run, opts);
   const driveFrom = require('./driveFrom');
+  const html = requestPanelRaw(driveFrom.withOwnDriveTimes(run), opts);
   return driveFrom.needsNote(run) ? driveFrom.localizeText(html) : html;
 }
 
