@@ -2,8 +2,10 @@
  * Backup and recovery for the advisor data file (2026-12, pre-launch Phase B). Free, no new
  * service: see docs/BACKUP_AND_RECOVERY.md.
  *
- * - Daily snapshot: a copy of advisor.local.json in DATA_DIR/backups/, written only after the file
- *   is checked to be readable JSON with the expected collections. The newest 7 are kept. These
+ * - Daily snapshot: a gzip-compressed copy (about 10x smaller) of advisor.local.json in
+ *   DATA_DIR/backups/, written only after the file is checked to be readable JSON with the
+ *   expected collections. The newest 7 are kept. Older uncompressed copies are compressed the
+ *   next time a snapshot runs. These
  *   live on the same Railway volume, so they protect against a corrupted or wrongly changed file,
  *   not against losing the volume itself. For that, the owner downloads a copy (admin page).
  * - Recovery: restore() checks the chosen copy first, sets the current file aside (never deletes
@@ -13,13 +15,21 @@
  */
 
 const fs = require('fs');
+const zlib = require('zlib');
 const { Buffer } = require('buffer');
 const path = require('path');
 const store = require('./store');
 
 const KEEP = 7;
 const PREFIX = 'advisor-';
+const NAME_RE = /^advisor-.*\.json(\.gz)?$/;
 const REQUIRED = ['users', 'trips', 'sessions', 'shares', 'searches'];
+
+/** Text of a backup file, whether plain .json or compressed .json.gz. */
+function readBackupText(file) {
+  const buf = fs.readFileSync(file);
+  return String(file).endsWith('.gz') ? zlib.gunzipSync(buf).toString('utf8') : buf.toString('utf8');
+}
 
 function backupDir() {
   return path.join(store.dataDir(), 'backups');
@@ -49,12 +59,30 @@ function listBackups() {
   } catch {
     return [];
   }
-  return names.filter((n) => n.startsWith(PREFIX) && n.endsWith('.json')).sort().reverse()
+  return names.filter((n) => n.startsWith(PREFIX) && NAME_RE.test(n)).sort().reverse()
     .map((name) => {
       const file = path.join(backupDir(), name);
       const st = fs.statSync(file);
       return { name, file, bytes: st.size, modifiedAt: st.mtime.toISOString() };
     });
+}
+
+/** Compresses older plain .json snapshots in place. Each is checked after compressing before the original goes. */
+function compressOldCopies() {
+  for (const old of listBackups()) {
+    if (old.name.endsWith('.gz')) continue;
+    try {
+      const raw = fs.readFileSync(old.file);
+      const gz = `${old.file}.gz`;
+      const tmp = `${gz}.tmp`;
+      fs.writeFileSync(tmp, zlib.gzipSync(raw));
+      if (!zlib.gunzipSync(fs.readFileSync(tmp)).equals(raw)) { fs.unlinkSync(tmp); continue; }
+      fs.renameSync(tmp, gz);
+      fs.unlinkSync(old.file);
+    } catch {
+      // leave the original alone; try again next time
+    }
+  }
 }
 
 /** Writes a checked snapshot of the current data file and keeps the newest `keep`. */
@@ -69,11 +97,12 @@ function snapshot({ keep = KEEP, now = new Date() } = {}) {
   const problem = problemWith(raw);
   if (problem) return { ok: false, error: `current data file is ${problem}; snapshot not taken` };
   fs.mkdirSync(backupDir(), { recursive: true });
-  const name = `${PREFIX}${stamp(now)}.json`;
+  const name = `${PREFIX}${stamp(now)}.json.gz`;
   const file = path.join(backupDir(), name);
   const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, raw);
+  fs.writeFileSync(tmp, zlib.gzipSync(raw));
   fs.renameSync(tmp, file);
+  compressOldCopies();
   const pruned = [];
   for (const old of listBackups().slice(keep)) {
     fs.unlinkSync(old.file);
@@ -86,7 +115,7 @@ function snapshot({ keep = KEEP, now = new Date() } = {}) {
 function latestGoodBackup() {
   for (const b of listBackups()) {
     try {
-      if (!problemWith(fs.readFileSync(b.file, 'utf8'))) return b;
+      if (!problemWith(readBackupText(b.file))) return b;
     } catch {
       // unreadable copy: try the next one
     }
@@ -104,7 +133,7 @@ function restore({ from = null } = {}) {
   else if (/^[\w.-]+$/.test(from) && fs.existsSync(path.join(backupDir(), from))) source = path.join(backupDir(), from);
   else if (fs.existsSync(from)) source = from;
   if (!source) return { ok: false, error: 'no usable backup found' };
-  const raw = fs.readFileSync(source, 'utf8');
+  const raw = readBackupText(source);
   const problem = problemWith(raw);
   if (problem) return { ok: false, error: `backup is ${problem}; nothing changed` };
   const target = store.storePath();
@@ -136,4 +165,4 @@ function readAdminAccess(limit = 50) {
   }
 }
 
-module.exports = { KEEP, backupDir, problemWith, listBackups, snapshot, latestGoodBackup, restore, logAdminAccess, readAdminAccess };
+module.exports = { KEEP, readBackupText, backupDir, problemWith, listBackups, snapshot, latestGoodBackup, restore, logAdminAccess, readAdminAccess };

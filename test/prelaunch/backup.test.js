@@ -39,12 +39,12 @@ test('[REQ-48][TC-BAK-001] A daily backup is a checked copy and only the newest 
   const results = [];
   for (let day = 1; day <= 9; day += 1) results.push(backup.snapshot({ now: new Date(Date.UTC(2027, 0, day, 3)) }));
   const list = backup.listBackups();
-  const same = fs.readFileSync(list[0].file, 'utf8') === fs.readFileSync(dataFile(), 'utf8');
+  const same = backup.readBackupText(list[0].file) === fs.readFileSync(dataFile(), 'utf8');
   recordActual(t, { ok: results.every((r) => r.ok), kept: list.map((b) => b.name), newestMatchesFile: same });
   assert.ok(results.every((r) => r.ok));
   assert.equal(list.length, 7);
-  assert.equal(list[0].name, 'advisor-20270109T030000Z.json');
-  assert.equal(list[6].name, 'advisor-20270103T030000Z.json');
+  assert.equal(list[0].name, 'advisor-20270109T030000Z.json.gz');
+  assert.equal(list[6].name, 'advisor-20270103T030000Z.json.gz');
   assert.equal(same, true);
 });
 
@@ -80,7 +80,7 @@ test('[REQ-48][TC-BAK-003] A corrupted data file is recovered from the newest go
   assert.deepEqual(recovered, expected);
   assert.ok(aside.length >= 1, 'unreadable file kept aside');
   assert.match(fs.readFileSync(path.join(path.dirname(dataFile()), aside[aside.length - 1]), 'utf8'), /not json at all/);
-  assert.match(store.recoveryStatus().from, /^advisor-.*\.json$/);
+  assert.match(store.recoveryStatus().from, /^advisor-.*\.json\.gz$/);
   assert.ok(admin.text.includes('could not be read'));
   JSON.parse(fs.readFileSync(dataFile(), 'utf8')); // the recovered file on disk is valid again
 });
@@ -153,8 +153,8 @@ test('[REQ-48][TC-BAK-007] The restore command lists and restores backups', asyn
     failed = { code: err.status, stderr: String(err.stderr) };
   }
   recordActual(t, { list: list.split('\n')[0], out: out.trim(), failed });
-  assert.match(list, /advisor-20310101T000000Z\.json/);
-  assert.match(out, /^Restored from advisor-20310101T000000Z\.json: \d+ accounts, \d+ trips\./);
+  assert.match(list, /advisor-20310101T000000Z\.json\.gz/);
+  assert.match(out, /^Restored from advisor-20310101T000000Z\.json\.gz: \d+ accounts, \d+ trips\./);
   assert.equal(failed.code, 1);
   assert.match(failed.stderr, /no usable backup found/);
 });

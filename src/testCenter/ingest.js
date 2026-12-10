@@ -110,6 +110,27 @@ function validateReport(report) {
   });
 }
 
+const KEEP_EVIDENCE_RUNS = 10;
+
+/**
+ * Keeps the disk from filling up: evidence FILES (screenshots, logs) are kept only for the newest
+ * `keepRuns` runs. Run, result and evidence records are never touched; an old record whose file
+ * was removed shows "Evidence file missing from storage". Returns what was removed.
+ */
+function pruneOldEvidenceFiles(store, { keepRuns = KEEP_EVIDENCE_RUNS } = {}) {
+  const runs = [...store.readLog('test_runs')].sort((a, b) => (Date.parse(b.finishedAt || b.ingestedAt) || 0) - (Date.parse(a.finishedAt || a.ingestedAt) || 0));
+  const newest = new Set(runs.slice(0, keepRuns).map((r) => r.id));
+  const keep = new Set(store.readLog('evidence').filter((e) => newest.has(e.runId)).map((e) => e.storedFile));
+  let files = 0;
+  let bytes = 0;
+  for (const f of store.listEvidenceFiles()) {
+    if (keep.has(f)) continue;
+    const size = store.deleteEvidenceFile(f);
+    if (size) { files += 1; bytes += size; }
+  }
+  return { files, bytes };
+}
+
 function ingestReport(store, report, { receivedVia = 'api' } = {}) {
   validateReport(report);
   const run = report.run;
@@ -208,6 +229,11 @@ function ingestReport(store, report, { receivedVia = 'api' } = {}) {
       branch: runRecord.branch, environment: runRecord.environment, runId, seenAt: ingestedAt,
     });
   }
+  try {
+    pruneOldEvidenceFiles(store);
+  } catch {
+    // cleaning up must never fail an upload
+  }
   return { run: runRecord, resultCount: results.length, evidenceCount: evidence.length };
 }
 
@@ -228,4 +254,4 @@ function recordDeployment(store, env = process.env) {
   return rec;
 }
 
-module.exports = { ingestReport, recordDeployment, mapResults, validateReport, tagsFromName, normalizeFile, IngestError, REPORT_FORMAT };
+module.exports = { pruneOldEvidenceFiles, KEEP_EVIDENCE_RUNS, ingestReport, recordDeployment, mapResults, validateReport, tagsFromName, normalizeFile, IngestError, REPORT_FORMAT };

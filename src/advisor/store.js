@@ -48,13 +48,13 @@ function newestGoodSnapshot() {
   const dir = path.join(dataDir(), 'backups');
   let names = [];
   try {
-    names = fs.readdirSync(dir).filter((n) => /^advisor-.*\.json$/.test(n)).sort().reverse();
+    names = fs.readdirSync(dir).filter((n) => /^advisor-.*\.json(\.gz)?$/.test(n)).sort().reverse();
   } catch {
     return null;
   }
   for (const name of names) {
     try {
-      const doc = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      const doc = JSON.parse(name.endsWith('.gz') ? require('zlib').gunzipSync(fs.readFileSync(path.join(dir, name))).toString('utf8') : fs.readFileSync(path.join(dir, name), 'utf8'));
       if (doc && doc.users && doc.trips) return { name, doc };
     } catch {
       // try the next one

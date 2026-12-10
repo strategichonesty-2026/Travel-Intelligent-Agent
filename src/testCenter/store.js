@@ -119,8 +119,31 @@ function createStore({ dir } = {}) {
     return name;
   }
 
+  // Only evidence FILES (screenshots, logs) can be removed; the history records stay.
+  function listEvidenceFiles() {
+    try {
+      return fs.readdirSync(path.join(root, 'evidence'));
+    } catch {
+      return [];
+    }
+  }
+
+  function deleteEvidenceFile(storedFile) {
+    const p = evidenceFilePath(storedFile);
+    if (!p) return 0;
+    try {
+      const size = fs.statSync(p).size;
+      fs.unlinkSync(p);
+      return size;
+    } catch {
+      return 0;
+    }
+  }
+
   return {
     dir: root,
+    listEvidenceFiles,
+    deleteEvidenceFile,
     ensureDir,
     ensureTable,
     readDefinitions,
