@@ -168,6 +168,10 @@ const NOT_A_PLACE = new Set(['a', 'an', 'the', 'my', 'our', 'some', 'somewhere',
  * Never used for acceptance test runs.
  */
 function unknownPlace(profile, request) {
+  // "a quiet cabin ... within 90 minutes of Fort Worth, Texas": a short drive from home. The state names
+  // where home is; it is not a far-away destination the app cannot plan (owner phone test 2026-12-10).
+  const stays = profile?.preferences?.stayTypes || [];
+  if (/\bwithin\s+(?:about\s+)?\d+(?:\.\d+)?\s*(?:minutes?|mins?|hours?|hrs?)\b/i.test(String(request)) && (stays.length || /\b(cabin|camp|campground|rv|lake)/i.test(String(request)))) return null;
   const place = findUnknownPlace(profile, request);
   // A place one of the app's categories covers (Denver is Colorado) is not unknown.
   if (place && CATEGORIES.some((c) => c.signals.some((re) => re.test(place)))) return null;
