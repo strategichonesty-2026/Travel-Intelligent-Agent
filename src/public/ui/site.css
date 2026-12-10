@@ -868,3 +868,63 @@ input[name=homeAirport]:not(:placeholder-shown) { text-transform: uppercase; }
 .lgs-intake-type input { flex: 1; min-width: 0; font: inherit; padding: 10px 12px; border: 1.5px solid #E5E9E5; border-radius: 10px; }
 .lgs-guided-more { margin-top: 10px; }
 .lgs-guided-more summary { cursor: pointer; font-size: .9rem; color: #0B4F4A; }
+
+/* ---------- Join link, free-trips line, sign-out ask (2026-12-10) ---------- */
+.sh-join { font-size: .84rem; color: var(--ink-2) !important; text-decoration: none; margin-right: 12px; white-space: nowrap; }
+.sh-join strong { color: var(--coral-btn); text-decoration: underline; }
+.sh-who-trips { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--teal-2); color: var(--teal); font-size: .9rem; }
+.lgs-bye { max-width: 640px; margin: 28px auto; padding: 28px 26px; border-radius: 24px; text-align: center; background: linear-gradient(160deg, #FFF4DC 0%, #FFE3D1 45%, #DDF1F3 100%); box-shadow: 0 10px 30px rgba(120, 80, 40, .12); }
+.lgs-bye h1 { margin: 6px 0 8px; font-size: clamp(1.6rem, 4.5vw, 2.2rem); }
+.lgs-bye-sun { font-size: 2.6rem; margin: 0; }
+.lgs-bye-lead { color: var(--ink-2); font-size: 1.05rem; line-height: 1.5; margin: 0 auto 18px; max-width: 46ch; }
+.lgs-bye-form { display: grid; gap: 12px; text-align: left; }
+.lgs-bye-rate { border: 0; padding: 0; margin: 0; text-align: center; }
+.lgs-bye-rate legend { font-weight: 700; margin: 0 auto 8px; }
+.lgs-bye-rate legend span { font-weight: 400; color: var(--ink-3, #6b6b6b); font-size: .88rem; display: block; }
+.lgs-bye-scale { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.lgs-bye-scale label { cursor: pointer; }
+.lgs-bye-scale input { position: absolute; opacity: 0; }
+.lgs-bye-scale span { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #fff; border: 2px solid var(--sand); font-weight: 700; transition: transform .1s, background .1s; }
+.lgs-bye-scale label:hover span { transform: translateY(-2px); border-color: var(--coral); }
+.lgs-bye-scale input:checked + span { background: var(--coral-btn); border-color: var(--coral-btn); color: #fff; transform: scale(1.1); }
+.lgs-bye-scale input:focus-visible + span { outline: 3px solid var(--teal); outline-offset: 2px; }
+.lgs-bye-say { font-weight: 700; text-align: center; }
+.lgs-bye-say span { font-weight: 400; color: var(--ink-3, #6b6b6b); }
+.lgs-bye textarea { width: 100%; box-sizing: border-box; border-radius: 14px; border: 1px solid var(--sand); padding: 12px; font: inherit; }
+.lgs-bye-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.lgs-bye-skip { margin-top: 14px; }
+.lgs-linkbtn { background: none; border: 0; font: inherit; color: var(--ink-2); text-decoration: underline; cursor: pointer; padding: 8px; }
+
+/* ---------- Vacation colours (2026-12-10): a sunnier look, same content ---------- */
+body:not(.lgs-desk) { background: linear-gradient(180deg, #EAF6FA 0, #FFF6E4 420px, #FBF3E6 100%) fixed; }
+.my-pick { background: linear-gradient(135deg, #FFF1C9, #FFE0C7) !important; border: 0 !important; border-left: 6px solid var(--coral) !important; border-radius: 18px !important; box-shadow: 0 8px 22px rgba(201, 103, 72, .18); }
+.my-pick-h::before { content: "☀️ "; }
+.simple-option, .trip-card { border-top: 5px solid var(--sky); border-radius: 18px; box-shadow: 0 6px 18px rgba(40, 90, 110, .10); }
+.simple-option:nth-child(3n+2), .trip-card:nth-child(3n+2) { border-top-color: var(--coral); }
+.simple-option:nth-child(3n), .trip-card:nth-child(3n) { border-top-color: var(--teal); }
+.next-step, .first-screen .recommend { background: linear-gradient(135deg, #E4F2EE, #EAF5FB); border-radius: 18px; }
+.dash-actions .ui-btn, .dash-actions a, .dash-actions button { box-shadow: 0 4px 12px rgba(0, 0, 0, .12); }
+.panel-block { border-radius: 16px; }
+/* Less to read at first glance: the small print is quieter. */
+.small.muted, .disclaimer, .ratings-note { opacity: .85; }
+
+/* ---------- Printing: let long reports flow across pages (no blank first page) ---------- */
+@media print {
+  .ui-panel, .panel, .panels, .first-screen, .dash-hero + *, .tabs + * { break-inside: auto !important; page-break-inside: auto !important; }
+  body:not(.lgs-desk) { background: #fff !important; }
+}
+
+/* ---------- Phones (2026-12-10): the floating buttons shrink to round icons so they never cover text ---------- */
+.lgs-bye-page .feedback-launch, .lgs-bye-page .help-launch { display: none !important; }
+@media (max-width: 640px) {
+  .feedback-launch span, .help-launch span { display: none; }
+  .feedback-launch, .help-launch { width: 48px; height: 48px; padding: 0 !important; border-radius: 50% !important; display: grid !important; place-items: center; }
+  .sh-join { display: none; }
+  /* Less to read on a phone: the top of a trip is shorter. */
+  .dash-hero .lgs-profile-note, .dash-hero .dash-actions a[href$="/export"] { display: none; }
+  .dash-hero .lgs-chips-row { gap: 6px; }
+  .dash-hero .lgs-chips-row > * { font-size: .82rem; padding: 6px 10px; }
+  .lgs-bye { margin: 14px 8px; padding: 22px 16px; }
+  .lgs-bye-scale span { width: 42px; height: 42px; }
+  .lgs-bye-actions .ui-btn { width: 100%; text-align: center; }
+}

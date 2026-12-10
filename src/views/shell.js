@@ -199,6 +199,7 @@ function whoBox({ profile, user, passwordAdmin, profileHref }) {
         <p class="sh-who-h">Your research base</p>
         <p class="sh-who-note">Every search starts from here.${profile ? ` Now: <span class="sh-profile-text">Home ${esc(profile.homeZip)} · ${travelersText(profile.travelers)} · ${esc(profile.airport)}</span>` : ''}</p>
         ${editor}
+        ${user && !passwordAdmin ? (() => { try { const me = require('../experience/beta').myBeta(user.id); if (!me || me.tripLimit == null) return ''; const left = Math.max(0, me.tripLimit - me.tripsCreated); return `<p class="sh-who-trips"><strong>${left} of ${me.tripLimit}</strong> free trips left</p>`; } catch { return ''; } })() : ''}
         ${user ? `<p class="sh-who-note sh-who-acct"><a href="/advisor/account">Account</a> · signed in as ${esc(user.email || '')}</p>` : ''}
       </div>
     </details>`;
@@ -291,8 +292,8 @@ function siteHeader(opts = {}) {
       ${modeSwitch}
       ${whoBox({ profile, user, passwordAdmin, profileHref: accountHref || hrefFor('profile') })}
       <span class="sh-desktop-only">${user
-    ? `<form class="sh-account-form" method="post" action="/advisor/signout"><button type="submit">Sign out</button></form>`
-    : '<a class="sh-account" href="/advisor/signin">Sign in</a>'}</span>
+    ? `<form class="sh-account-form" method="get" action="/advisor/before-you-go"><button type="submit">Sign out</button></form>`
+    : '<a class="sh-join" href="/beta/register">New here? <strong>Join the beta</strong></a><a class="sh-account" href="/advisor/signin">Sign in</a>'}</span>
       <button class="sh-toggle" type="button" aria-expanded="false" aria-controls="site-nav"><span class="sh-burger" aria-hidden="true"></span><span class="sh-toggle-text">Menu</span></button>
     </div>
   </div>
@@ -300,7 +301,7 @@ function siteHeader(opts = {}) {
       ${desk ? deskMenu : customerMenu}
       <div class="sh-mobile-only">
         ${admin ? (desk ? `<a class="sh-link" href="/">${icon('compass')}<span>Customer view</span></a>` : `<a class="sh-link sh-admin" href="/planning-desk">${icon('lock')}<span>Planning Desk</span></a>`) : ''}
-        ${user ? `<a class="sh-link" href="/advisor/account">${icon('user')}<span>Account (${esc(user.email || '')})</span></a><form class="sh-account-form sh-link-form" method="post" action="/advisor/signout"><button type="submit" class="sh-link">${icon('arrowLeft')}<span>Sign out</span></button></form>` : `<a class="sh-link" href="/advisor/signin">${icon('lock')}<span>Sign in</span></a>`}
+        ${user ? `<a class="sh-link" href="/advisor/account">${icon('user')}<span>Account (${esc(user.email || '')})</span></a><form class="sh-account-form sh-link-form" method="get" action="/advisor/before-you-go"><button type="submit" class="sh-link">${icon('arrowLeft')}<span>Sign out</span></button></form>` : `<a class="sh-link" href="/beta/register">${icon('compass')}<span>New here? Join the beta</span></a><a class="sh-link" href="/advisor/signin">${icon('lock')}<span>Sign in</span></a>`}
       </div>
   </nav>
 </header>
