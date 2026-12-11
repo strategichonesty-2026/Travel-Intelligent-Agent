@@ -27,13 +27,15 @@ function money(n) {
   return `$${v.toLocaleString('en-US', { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: 2 })}`;
 }
 
+const PORT_NAME = { PORTMIAMI: 'Miami', GALVESTON: 'Galveston', PORTCANAVERAL: 'Port Canaveral', FORTLAUDERDALE: 'Fort Lauderdale' };
+
 function titleCase(s) {
   return String(s || '').toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 /* ---------------- labels ---------------- */
 
-const { labelFor: plainLabel, waterfrontLabel, confidenceLabel, requirementText, requirementsSentence } = require('./plainWords');
+const { labelFor: plainLabel, waterfrontLabel, confidenceLabel, requirementText, requirementsSentence, priceNote } = require('./plainWords');
 
 function lbl(text, cls = 'neutral', title = '') {
   return `<span class="ui-lbl ${esc(cls)}"${title ? ` title="${esc(title)}"` : ''}>${esc(plainLabel(text))}</span>`;
@@ -290,7 +292,7 @@ function discoverPage(d) {
 
 function amenity(label, iconName, status, detail) {
   const cls = status === 'YES' ? 'yes' : status === 'NO' ? 'no' : 'unk';
-  const word = status === 'YES' ? 'YES' : status === 'NO' ? 'NO' : 'UNKNOWN';
+  const word = status === 'YES' ? 'Yes' : status === 'NO' ? 'No' : 'Not checked yet';
   return `<div class="ui-amen-item ${cls}" title="${esc(label)}: ${esc(word)}${detail ? ` (${esc(detail)})` : ''}">${icon(iconName)}<span>${esc(label)}</span><span class="st">${status === 'YES' ? '✓' : status === 'NO' ? '✗' : '?'} ${esc(word)}</span>${detail ? `<span class="detail">${esc(detail)}</span>` : ''}</div>`;
 }
 
@@ -341,7 +343,7 @@ function campCard(c, booking, admin = false) {
       ${flags.length ? `<p class="ui-note-bad flags">${icon('alert')} ${esc(requirementsSentence(flags))}</p>` : ''}
       <div class="ui-price-row">${rate}<span class="ui-lbl neutral" title="${esc(EVIDENCE_TITLE)}">How sure we are: ${esc(confidenceLabel(c.verification?.confidence))}</span><span class="ui-note">Checked ${esc((c.verification?.verifiedAt || '').slice(0, 10) || 'date unknown')}</span></div>
       ${booking ? `<div class="ui-badges">${bookingLbl(booking.bookingStatus)}</div>
-      ${booking.priceDisclaimer ? `<p class="ui-note">${esc(booking.priceDisclaimer)}</p>` : ''}` : ''}
+      ${booking.priceDisclaimer ? `<p class="ui-note">${esc(priceNote(booking.priceDisclaimer))}</p>` : ''}` : ''}
       ${c.qualification.verdict === 'QUALIFIED' ? `<details class="ui-more ok"><summary>Why it's a good match</summary><div class="ui-more-body"><ul class="ui-checklist">${checks.map(([k, st, det]) => `<li>${checkIcon(st)} <span>${esc(k)}${det ? ` <span class="ui-muted">(${esc(det)})</span>` : ''}</span></li>`).join('')}</ul></div></details>` : ''}
       ${failed.length ? `<details class="ui-more bad"><summary>What's missing <span class="count">${failed.length}</span></summary><div class="ui-more-body"><ul>${failed.map((f) => `<li>${esc(requirementText(f))}</li>`).join('')}</ul></div></details>` : ''}
       ${unresolved.length ? `<details class="ui-more warn"><summary>Not checked yet <span class="count">${unresolved.length}</span></summary><div class="ui-more-body"><ul>${unresolved.map((u) => `<li>${esc(REQ_TEXT[u] || u)}</li>`).join('')}</ul><p class="ui-note">It stays a "Needs a check" until we confirm these.</p></div></details>` : ''}
@@ -564,7 +566,7 @@ function advisorOptionCard(o, researchedAt) {
       <p class="ui-card-sub loc">${icon(isCruise ? 'ship' : 'bed')} ${esc(o.operator || '')} &middot; ${esc(length)}</p>
       ${isCruise ? `<dl class="ui-facts">
         <div><dt>Cruise line</dt><dd>${esc(o.operator || '—')}</dd></div>
-        <div><dt>Departs from</dt><dd>${esc(o.departurePort ? titleCase(o.departurePort) : '—')}</dd></div>
+        <div><dt>Departs from</dt><dd>${esc(o.departurePort ? (PORT_NAME[o.departurePort] || titleCase(o.departurePort)) : '—')}</dd></div>
         <div><dt>Nights</dt><dd>${esc(o.nights)}</dd></div>
         <div><dt>Sailing dates</dt><dd>${esc((o.sailings || []).join(', ') || '—')}</dd></div>
       </dl>
@@ -581,7 +583,7 @@ function advisorOptionCard(o, researchedAt) {
         ${o.portsSource?.note ? `<p class="ui-note">Ports: ${esc(o.portsSource.note)}</p>` : ''}
       </div></details>
       <div class="ui-links req-links">${(o.bookingLinks || []).map((b) => (isUrl(b.url) ? `<a class="ui-link-out" href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.label)}</a>` : '')).join('')}${lowest?.sourceUrl && isUrl(lowest.sourceUrl) ? `<a class="ui-link-out" href="${esc(lowest.sourceUrl)}" target="_blank" rel="noopener">Price source</a>` : ''}</div>
-      <p class="ui-note mini">Researched ${esc(lowest?.observedAt || researchedAt)}. Full cost with flights, fees and gratuities: plan it with the Advisor on the home page.</p>
+      <p class="ui-note mini">Checked ${esc(lowest?.observedAt || researchedAt)}. Want the full price with flights and fees? Plan it on the home page.</p>
     </div>
   </article>`;
 }
@@ -643,7 +645,7 @@ function cruisePage({ options, researchedAt, request = '' }) {
   const sections = [
     shell.section({
       id: 'cruise-prices', iconName: 'info', title: 'How to read cruise prices', summary: 'What "Listed price", "Live price" and "No price yet" mean; what fares usually leave out',
-      body: `<p>${lbl('ADVERTISED', 'info', PRICE_TITLE.ADVERTISED)} a published fare we read on the linked page (your exact date and cabin not confirmed) · ${lbl('VERIFIED', 'ok', PRICE_TITLE.VERIFIED)} a live fare for your dates · ${lbl('UNVERIFIED', 'neutral', PRICE_TITLE.UNVERIFIED)} no fare confirmed. Fares usually exclude flights, gratuities, drinks and excursions.</p>`,
+      body: `<ul class="ui-checklist"><li>${lbl('ADVERTISED', 'info', PRICE_TITLE.ADVERTISED)} ${esc(PRICE_TITLE.ADVERTISED)}</li><li>${lbl('VERIFIED', 'ok', PRICE_TITLE.VERIFIED)} ${esc(PRICE_TITLE.VERIFIED)}</li><li>${lbl('UNVERIFIED', 'neutral', PRICE_TITLE.UNVERIFIED)} ${esc(PRICE_TITLE.UNVERIFIED)}</li></ul><p>Fares usually leave out flights, tips, drinks and excursions.</p>`,
     }),
   ];
   if (options.length) sections.push(advisorOptionsSection(options, researchedAt, { iconName: 'ship' }));

@@ -58,7 +58,15 @@ const STATUS_WORDS = {
 };
 
 // Whole-word swaps for text we write or pass through. Order matters: longer phrases first.
+// "Price verified at 2026-08-23T00:00:00.000Z. Final price is confirmed by the booking provider at checkout."
+function priceNote(text) {
+  return String(text || '').replace(/Price verified at (\d{4}-\d{2}-\d{2})[^ ]*\. Final price is confirmed by the booking provider at checkout\./, 'Price checked $1. The final price comes when you book.');
+}
+
 const SWAPS = [
+  [/Daily gratuities \(MSC calls this a hotel service charge\)/g, 'Tips (daily crew tips)'],
+  [/Hotel service charge \(gratuities\)/g, 'Tips (daily crew tips)'],
+  [/Daily gratuities/g, 'Daily tips'],
   [/hotel service charges?/gi, 'tips (daily crew tips)'],
   [/Gratuities \/ service charges/g, 'Tips (daily crew tips)'],
   [/Gratuities/g, 'Tips'],
@@ -135,4 +143,12 @@ const CATEGORY_BLURB = {
   cruise: 'Ships, fares and fees.',
 };
 
-module.exports = { CATEGORY_BLURB, prose, requirementText, requirementsSentence, labelFor, PRICE_LABEL, PRICE_HELP, SO_FAR_HELP, priceLabel, WATERFRONT_LABEL, waterfrontLabel, CONFIDENCE_LABEL, confidenceLabel, STATUS_WORDS, plain };
+/**
+ * Final pass over a whole page: the same swaps, applied to the words people read only.
+ * Tags, attributes, scripts and styles are left alone.
+ */
+function plainHtml(html) {
+  return String(html).replace(/<(script|style)[\s\S]*?<\/\1>|<[^>]*>|[^<]+/g, (part) => (part[0] === '<' ? part : plain(part)));
+}
+
+module.exports = { priceNote, plainHtml, CATEGORY_BLURB, prose, requirementText, requirementsSentence, labelFor, PRICE_LABEL, PRICE_HELP, SO_FAR_HELP, priceLabel, WATERFRONT_LABEL, waterfrontLabel, CONFIDENCE_LABEL, confidenceLabel, STATUS_WORDS, plain };

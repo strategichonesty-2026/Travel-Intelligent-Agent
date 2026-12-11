@@ -100,7 +100,7 @@ function adjustResult(run) {
   };
   const items = [...orderItems(groupsOf('best'), tent), ...orderItems(groupsOf('alternative'), tent)].map(decorate);
   const summary = tent
-    ? result.summary.replace(SAVED_STYLE_SUMMARY, ' Your saved camping style (hookups, waterfront, showers) is for RV trips, so it is not used to judge this tent trip.')
+    ? result.summary.replace(SAVED_STYLE_SUMMARY, ' Your saved camping style (hookups, waterfront, showers) is for RV trips. We do not use it to judge this tent trip.')
     : result.summary;
   const styleChecks = tent ? result.items.map((i) => ({ name: i.name, line: (i.why || []).find((w) => SAVED_STYLE_WHY.test(w)) })).filter((x) => x.line) : [];
   return { ...result, items, summary, tent, styleChecks };
@@ -133,7 +133,7 @@ function whenToBookHtml(run, esc, todayIn = null) {
   const monthText = p.dates?.month && p.dates?.year ? `${p.dates.month} ${p.dates.year}` : 'your dates';
   return `<div class="cs-box cs-book" id="cs-book">
     <h4>When to book</h4>
-    <p>Minnesota state park campsites open for booking <b>120 days before your arrival day, at 8:00 a.m. Central time</b>. Popular North Shore parks fill fast for summer, so book on the first morning.</p>
+    <p>State park campsites open <b>120 days before you arrive, at 8:00 a.m. Central</b>. Popular North Shore parks fill fast in summer. Book on the first morning.</p>
     ${rows ? `<ul class="cs-dates">${rows}</ul><p class="small muted">For ${esc(monthText)}, the booking day moves one day later for each later arrival day. Verify the exact day on the DNR site.</p>` : '<p class="small muted">Tell me your arrival date and I will work out the booking day.</p>'}
     <p class="small"><b>Weekdays are easier:</b> weekends, electric sites and the most popular parks book up first. Arriving Sunday to Thursday gives you a better chance. If a park is full, turn on "Notify me" on the booking site.</p>
     <p class="small"><a href="${esc(SRC.faq)}" target="_blank" rel="noopener">DNR booking rules ↗</a> · <a href="${esc(SRC.reserve)}" target="_blank" rel="noopener">ReserveMN booking site ↗</a></p>
@@ -197,7 +197,7 @@ function rangeText(low, high) {
 
 function costTableHtml(item, cost, esc) {
   const id = String(item.id).replace(/[^a-z0-9-]/g, '');
-  const LABEL = { verified: 'Verified', estimate: 'Estimate', missing: 'Missing' };
+  const LABEL = { verified: 'Listed price', estimate: 'Our estimate', missing: 'No price yet' };
   const link = (l, cls = '') => (l && /^https:\/\//.test(l.url) ? `<a class="bt-link${cls}" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.text)} ↗</a>` : '');
   const tag = (s, label, helpId) => `<button type="button" class="bt-tag bt-${esc(s)} bt-info" aria-expanded="false" aria-controls="${esc(helpId)}" title="What does this mean?">${esc(label)} <span class="bt-i" aria-hidden="true">?</span></button>`;
   const help = (helpId, text, l) => `<tr class="bt-help-row" id="${esc(helpId)}" hidden><td colspan="3"><p class="small">${esc(text)}${l ? ` ${link(l)}` : ''}</p></td></tr>`;
@@ -211,7 +211,7 @@ function costTableHtml(item, cost, esc) {
   const onlyFirewood = t.missing.length === 1 && t.missing[0] === 'firewood';
   const totalLabel = onlyFirewood ? 'Firewood not included' : t.missing.length ? 'Not complete yet' : 'Estimate';
   const totalId = `bth-cs-${id}-total`;
-  const totalText = 'This adds up the costs we can price, plus tax on the campsite. Verified rows are published official prices; Estimate rows are our figures. Some AI assistants put this kind of trip at about $300 to $450 for 2 adults and 3 nights, with more restaurant food (not checked).';
+  const totalText = 'This adds up the costs we can price, plus tax on the campsite. Listed price rows come from the official page. Our estimate rows are our best guess. Some AI assistants put this trip at about $300 to $450 for 2 adults and 3 nights, with more restaurant food. We have not checked that.';
   return `<div class="budget-table" data-budget-table="cs-${esc(id)}"><table class="simple bt" aria-label="Trip cost at ${esc(item.name)}"><thead><tr><th scope="col">Cost</th><th scope="col" class="num">Amount</th><th scope="col">Price</th></tr></thead><tbody>
   ${rows}
   <tr class="bt-total" data-row="total" data-state="${t.missing.length ? 'missing' : 'estimate'}"><th scope="row">Total for ${cost.people === 1 ? 'you' : `${cost.people} people`}</th><td class="num"><strong>${rangeText(t.low, t.high)}</strong>${onlyFirewood ? '<br><span class="small muted">plus firewood and tax</span>' : ''}</td><td>${tag(t.missing.length ? 'missing' : 'estimate', totalLabel, totalId)}</td></tr>${help(totalId, totalText, null)}
@@ -228,7 +228,7 @@ function costHtml(result, run, esc) {
     <h4>Trip cost at ${esc(top.name)}</h4>
     ${costTableHtml(top, cost, esc)}
     ${others.length ? `<p class="small">Same trip at ${others.map((x) => `${esc(x.i.name)}: ${rangeText(x.c.total.low, x.c.total.high)}`).join('; ')}.</p>` : ''}
-    <details class="simple-more"><summary>What do Verified, Estimate and Missing mean?</summary><p class="small">Verified: a published price on the official Minnesota DNR page (checked ${CHECKED}); it is not a check that a site is free. Estimate: our own figure. Missing: no price yet. Tap a label to see why and where to check.</p></details>
+    <details class="simple-more"><summary>What do Listed price, Our estimate and No price yet mean?</summary><p class="small">Listed price: the price on the official Minnesota DNR page (checked ${CHECKED}). It doesn't mean a site is free. Our estimate: our best guess. No price yet: we couldn't check this one. Tap a label to see why.</p></details>
   </div>`;
 }
 
@@ -238,12 +238,12 @@ const TIPS = {
   July: [
     ['Bugs', 'July is mosquito and biting-fly season. Pack a head net and insect repellent, and a screen tent if you have one.'],
     ['Cool nights', 'Nights next to Lake Superior can be cool even in July. Bring warm layers, a hat and a sleeping bag rated for chilly nights.'],
-    ['Offline maps and firewood', 'Phone signal is patchy along the shore and in the parks: download offline maps before you leave. Buy firewood at the park or close by, not from home.'],
+    ['Offline maps and firewood', 'Phone signal is patchy on the shore and in the parks. Download offline maps before you leave. Buy firewood at the park or close by, not from home.'],
   ],
 };
 const GENERAL_TIPS = [
   ['Weather', 'The weather by Lake Superior changes fast and is cooler than the Twin Cities. Bring rain gear and warm layers.'],
-  ['Offline maps', 'Phone signal is patchy along the shore and in the parks: download offline maps before you leave.'],
+  ['Offline maps', 'Phone signal is patchy on the shore and in the parks. Download offline maps before you leave.'],
   ['Firewood', 'Buy firewood at the park or close by, not from home.'],
 ];
 
@@ -287,7 +287,7 @@ function campingPlanHtml(run, result, esc, { today = null } = {}) {
   const anyStatePark = result.items.some((i) => i.group === 'best' && isStatePark(i));
   const region = getRegion((run.understanding?.profile?.preferences?.regions || [])[0]);
   const optional = result.styleChecks?.length
-    ? `<details class="cs-style"><summary>Optional: check against my saved camping style</summary><p class="small muted">Your Profile has an RV camping style (waterfront, hookups, flush toilets, hot showers). It does not change the results above.</p><ul class="small">${result.styleChecks.map((s) => `<li><b>${esc(s.name)}:</b> ${esc(s.line.replace(/^Your saved camping style \(Profile\):\s*/, ''))}</li>`).join('')}</ul></details>`
+    ? `<details class="cs-style"><summary>Optional: check against my saved camping style</summary><p class="small muted">Your Profile has an RV camping style (waterfront, hookups, flush toilets, hot showers). It doesn't change the results above.</p><ul class="small">${result.styleChecks.map((s) => `<li><b>${esc(s.name)}:</b> ${esc(s.line.replace(/^Your saved camping style \(Profile\):\s*/, ''))}</li>`).join('')}</ul></details>`
     : '';
   return `<section class="cs-plan" id="cs-plan" aria-labelledby="cs-h">
     <h3 class="req-h3" id="cs-h">Plan your ${esc(region?.shortLabel?.replace(/^the /, '') || 'camping')} trip</h3>
