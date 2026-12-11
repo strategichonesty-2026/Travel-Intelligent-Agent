@@ -162,8 +162,12 @@ const CATEGORY_BLURB = {
  * Final pass over a whole page: the same swaps, applied to the words people read only.
  * Tags, attributes, scripts and styles are left alone.
  */
-function plainHtml(html) {
-  return String(html).replace(/<(script|style)[\s\S]*?<\/\1>|<[^>]*>|[^<]+/g, (part) => (part[0] === '<' ? part : plain(part)));
+function plainHtml(html, { dashes = true } = {}) {
+  const fix = (part) => {
+    const t = plain(part);
+    return dashes ? t.replace(/\s+(?:\u2014|&mdash;)\s+/g, ': ') : t;
+  };
+  return String(html).replace(/<(script|style)[\s\S]*?<\/\1>|<[^>]*>|[^<]+/g, (part) => (part[0] === '<' ? part : fix(part)));
 }
 
 // The rule given to the AI helper. The prompt itself lives in a frozen file, so we hand this in with the facts.

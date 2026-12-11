@@ -66,3 +66,10 @@ test('the AI helper gets the writing rule with the facts and its answer is clean
     aiClient.setClientForTests(null);
   }
 });
+
+test('long dashes between words become colons, except on legal pages', () => {
+  assert.equal(w.plainHtml('<p>MSC Seaside — 3-night cruise</p>'), '<p>MSC Seaside: 3-night cruise</p>');
+  assert.equal(w.plainHtml('<p>A &mdash; B</p>'), '<p>A: B</p>');
+  assert.equal(w.plainHtml('<p>A — B</p>', { dashes: false }), '<p>A — B</p>');
+  assert.equal(w.plainHtml('<a title="A — B">x</a>'), '<a title="A — B">x</a>');
+});

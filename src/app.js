@@ -70,7 +70,7 @@ function createApp(options = {}) {
   app.use((req, res, next) => {
     if (/^\/(admin|test-center|testcenter|desk|planning)/.test(req.path)) return next();
     const send = res.send.bind(res);
-    res.send = (body) => (typeof body === 'string' && /html|^$/.test(String(res.get('Content-Type') || '')) ? send(plainHtml(body)) : send(body));
+    res.send = (body) => (typeof body === 'string' && /html|^$/.test(String(res.get('Content-Type') || '')) ? send(plainHtml(body, { dashes: !/\/(privacy|terms|legal)/.test(req.path) })) : send(body));
     return next();
   });
 
