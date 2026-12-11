@@ -65,8 +65,8 @@ const DOCUMENTS = {
 
 // Planning allowances: NOT quotes. Shown as ESTIMATED with this label. Amounts in USD.
 const PLANNING_ALLOWANCES = {
-  airport_transfer_per_ride: { amount: 45, basis: 'per_ride', note: 'Planning allowance for one taxi/rideshare/shuttle ride (no provider quote).' },
-  pre_cruise_hotel_per_room_night: { amount: 190, basis: 'per_room_per_night', note: 'Planning allowance for one pre-cruise night near the port (no provider quote). Flying in the day before is strongly advised.' },
+  airport_transfer_per_ride: { amount: 45, basis: 'per_ride', note: 'Planning allowance for one taxi/rideshare/shuttle ride (no quote from a travel company).' },
+  pre_cruise_hotel_per_room_night: { amount: 190, basis: 'per_room_per_night', note: 'Planning allowance for one pre-cruise night near the port (no quote from a travel company). Flying in the day before is strongly advised.' },
   resort_tips_per_person_per_night: { amount: 5, basis: 'per_person_per_night', note: 'Optional tipping allowance at an all-inclusive (app planning figure).' },
   spending_per_person_per_day: { amount: 25, basis: 'per_person_per_night', note: 'Spending money for snacks, souvenirs and extras (app planning figure).' },
   excursion_per_person: { amount: 90, basis: 'per_person', note: 'One optional excursion per person (app planning figure; prices vary widely).' },

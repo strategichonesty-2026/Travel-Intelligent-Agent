@@ -50,7 +50,7 @@ function tasksFor(trip) {
   }
   const booking = (o.bookingLinks || []).map((l) => ({ ...l, url: safeHttps(l.url) })).find((l) => l.url);
   const missing = (o.cost?.missing || []).length;
-  add({ id: 'final-price', title: 'Get a final price from the travel company', when: 'Before booking', why: missing ? `Some costs are still missing from our total (${missing}). Our prices are estimates or advertised prices, not a confirmed quote.` : 'Our prices are estimates or advertised prices, not a confirmed quote. The travel company gives the final price.', link: booking ? { href: booking.url, label: booking.label || 'Provider website', external: true } : null });
+  add({ id: 'final-price', title: 'Get a final price from the travel company', when: 'Before booking', why: missing ? `Some costs are still missing from our total (${missing}). Our prices are estimates or advertised prices, not a confirmed quote.` : 'Our prices are estimates or advertised prices, not a confirmed quote. The travel company gives the final price.', link: booking ? { href: booking.url, label: booking.label || 'Travel company website', external: true } : null });
   if (o.flight) add({ id: 'flights', title: 'Compare flight times and prices', when: 'Before booking', why: 'Flight prices change often. Check times that work for you.', link: { href: `${tripHref}?tab=flights`, label: 'See flights' } });
   if (o.documents?.text) add({ id: 'documents', title: 'Check passports and travel documents', when: 'Before booking', why: o.documents.text, link: safeHttps(o.documents.url) ? { href: safeHttps(o.documents.url), label: 'Official rules', external: true } : null });
   const advisory = (o.advisories || []).find((a) => safeHttps(a.url));
