@@ -180,7 +180,7 @@ test('[REQ-13] Cruise tab shows the Advisor\'s researched cruises instead of an 
   const { text } = await browser().req('GET', '/?tab=cruise');
   assert.match(text, /Researched by the Advisor/);
   assert.match(text, /MSC Seaside/);
-  assert.match(text, /Advertised price/);
+  assert.match(text, /Listed price/);
 });
 
 test('[REQ-13] a connected flight provider that was not asked is listed as NOT_CALLED, so estimated flights are explained', () => {

@@ -15,8 +15,8 @@ const MODE_STYLE = {
 };
 
 const MODE_TEXT = {
-  LIVE: 'LIVE', MOCKED: 'MOCKED (test data)', STORED_RESEARCH: 'STORED RESEARCH', LINKS_ONLY: 'SEARCH LINKS ONLY',
-  NOT_CONFIGURED: 'NOT CONNECTED', NOT_CALLED: 'NOT ASKED', ERROR: 'ERROR', LOCAL: 'IN APP', CACHED: 'STORED COPY',
+  LIVE: 'Live', MOCKED: 'Test data', STORED_RESEARCH: 'Saved research', LINKS_ONLY: 'Search links only',
+  NOT_CONFIGURED: 'Not connected', NOT_CALLED: 'Not asked', ERROR: 'Error', LOCAL: 'In the app', CACHED: 'Saved copy',
 };
 
 const FEATURE_TEXT = { quiet: 'quiet', waterfront: 'waterfront', near_lake: 'near a lake', comfortable_stay: 'comfortable place to stay', reasonable_stay: 'reasonably priced place to stay' };
@@ -35,9 +35,10 @@ function money(n) {
 }
 
 const { getRegion } = require('../intelligence/regions');
+const { prose } = require('./plainWords');
 
 function priceBadge(label) {
-  return `<span class="lbl ${PRICE_STYLE[label] || 'lbl-unverified'}">${esc(require('../advisor/evidence').plainLabel(label || 'UNVERIFIED'))}</span>`;
+  return `<span class="lbl ${PRICE_STYLE[label] || 'lbl-unverified'}">${esc(require('./plainWords').labelFor(label || 'UNVERIFIED'))}</span>`;
 }
 
 /** Plain-English list of what the engine understood, one chip per fact. */
@@ -84,10 +85,10 @@ function itemCard(it) {
     <div class="card-head"><h3>${esc(it.name)}</h3>${priceBadge(it.price?.label)}</div>
     ${it.location ? `<p class="loc">${esc(it.location)}</p>` : ''}
     <p class="req-price">${amount}</p>
-    ${it.price?.note ? `<p class="disclaimer">${esc(it.price.note)}</p>` : ''}
-    ${it.tripCost?.amount != null ? `<p class="disclaimer">Trip estimate: ${it.tripCost.totalLabel === 'at least' ? 'at least ' : ''}${money(it.tripCost.amount)} ${priceBadge(it.tripCost.label)} ${esc(it.tripCost.note || '')}</p>` : ''}
-    ${(it.why || []).length ? `<ul class="req-why">${it.why.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
-    ${(it.limitations || []).length ? `<ul class="req-limits">${it.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
+    ${it.price?.note ? `<p class="disclaimer">${esc(prose(it.price.note))}</p>` : ''}
+    ${it.tripCost?.amount != null ? `<p class="disclaimer">Trip estimate: ${it.tripCost.totalLabel === 'at least' ? 'at least ' : ''}${money(it.tripCost.amount)} ${priceBadge(it.tripCost.label)} ${esc(prose(it.tripCost.note || ''))}</p>` : ''}
+    ${(it.why || []).length ? `<ul class="req-why">${it.why.map((w) => `<li>${esc(prose(w))}</li>`).join('')}</ul>` : ''}
+    ${(it.limitations || []).length ? `<ul class="req-limits">${it.limitations.map((l) => `<li>${esc(prose(l))}</li>`).join('')}</ul>` : ''}
     ${(it.costLines || []).length ? `<details><summary>Cost breakdown (${it.costLines.length})</summary><table class="req-costs">${it.costLines.map((l) => `<tr><td>${esc(l.item)}</td><td class="num">${l.amount != null ? money(l.amount) : '—'}</td><td>${priceBadge(l.label)}</td></tr>`).join('')}</table></details>` : ''}
     <div class="req-links">${(it.links || []).map((l) => (safeUrl(l.url) ? `<a class="btn-sm-outline" href="${safeUrl(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>` : '')).join('')}</div>
     ${it.checkedAt ? `<p class="mini">Checked ${esc(String(it.checkedAt).slice(0, 10))}</p>` : ''}
@@ -102,8 +103,8 @@ function groupedItems(result) {
   return `
     <h3 class="req-h3">Best matches (${best.length})</h3>
     ${best.length ? `<div class="grid">${best.slice(0, 3).map(itemCard).join('')}</div>${best.length > 3 ? `<details class="req-more"><summary>${best.length - 3} more best matches</summary><div class="grid">${best.slice(3).map(itemCard).join('')}</div></details>` : ''}` : '<p class="sub">None confirmed yet. See the possible alternatives below.</p>'}
-    ${alt.length ? `<details class="req-more"${best.length ? '' : ' open'}><summary>Possible alternatives (${alt.length})</summary><p class="sub">Nothing rules these out, but something you asked is not confirmed. Each card says what.</p><div class="grid">${alt.map(itemCard).join('')}</div></details>` : ''}
-    ${notMatch.length ? `<details class="req-notmatch"><summary>Not a match (${notMatch.length})</summary><ul>${notMatch.map((n) => `<li><b>${esc(n.name)}</b>: ${esc(n.reason)}</li>`).join('')}</ul></details>` : ''}`;
+    ${alt.length ? `<details class="req-more"${best.length ? '' : ' open'}><summary>Possible alternatives (${alt.length})</summary><p class="sub">Nothing rules these out, but we couldn't confirm everything you asked for. Each card says what.</p><div class="grid">${alt.map(itemCard).join('')}</div></details>` : ''}
+    ${notMatch.length ? `<details class="req-notmatch"><summary>Not a match (${notMatch.length})</summary><ul>${notMatch.map((n) => `<li><b>${esc(n.name)}</b>: ${esc(prose(n.reason))}</li>`).join('')}</ul></details>` : ''}`;
 }
 
 function providersLine(run) {
@@ -111,7 +112,7 @@ function providersLine(run) {
     ...run.services.filter((s) => s.kind !== 'shared engine').map((s) => ({ name: s.name, mode: s.mode, detail: s.detail })),
     ...run.providers.map((p) => ({ name: p.name, mode: p.mode, detail: p.note || `${p.calls} call(s)${p.failed ? `, ${p.failed} failed` : ''}` })),
   ];
-  return `<details class="req-providers"><summary>Services and providers used (${rows.length})</summary><ul>${rows.map((r) => `<li><span class="lbl ${MODE_STYLE[r.mode] || 'lbl-unverified'}">${esc(MODE_TEXT[r.mode] || r.mode)}</span> <b>${esc(r.name)}</b> ${esc(r.detail || '')}</li>`).join('')}</ul></details>`;
+  return `<details class="req-providers"><summary>Where this came from (${rows.length})</summary><ul>${rows.map((r) => `<li><span class="lbl ${MODE_STYLE[r.mode] || 'lbl-unverified'}">${esc(MODE_TEXT[r.mode] || r.mode)}</span> <b>${esc(r.name)}</b> ${esc(r.detail || '')}</li>`).join('')}</ul></details>`;
 }
 
 /**

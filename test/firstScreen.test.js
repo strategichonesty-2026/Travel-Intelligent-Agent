@@ -196,7 +196,7 @@ test('[REQ-20][TC-REQ20-005] plain friendly wording, with no hidden facts', asyn
   recordActual(t, { unknown, summary: report.choices.summary });
   assert.ok(unknown.includes('We still need the hotel price to calculate the full cost.'));
   assert.equal(report.choices.summary, "We haven't found a complete vacation within $1,500 yet. But we have a few ideas we can explore.");
-  assert.match(page, /Price not confirmed/);
+  assert.match(page, /No price yet/);
   for (const jargon of [/UNVERIFIED/, /total vacation cost unknown/i, /known main price/i, /\bTIA\b/, /coreMissing/]) {
     assert.doesNotMatch(first, jargon, `no jargon on the first screen: ${jargon}`);
   }

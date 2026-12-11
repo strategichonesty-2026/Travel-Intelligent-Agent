@@ -105,7 +105,7 @@ ${comingSoon({ iconName: 'pin', heading: 'Nothing to show yet', text: 'Plan a tr
   const card = (ic, title, inner, tag = '') => `<section class="lgs-ccard"><div class="lgs-ccard-h">${icon(ic)}<h2>${esc(title)}</h2>${tag ? `<span class="lgs-tag gray">${esc(tag)}</span>` : ''}</div>${inner}</section>`;
   const switcher = groups.length > 1 ? `<nav class="lgs-switch" aria-label="Choose a trip">${groups.map((g) => `<a href="/companion?trip=${esc(g.trip.id)}"${g.trip.id === trip.id ? ' aria-current="page"' : ''}>${esc(g.trip.title)}</a>`).join('')}</nav>` : '';
   const total = optionTotal(option);
-  const body = `${pageHead({ eyebrow: 'Your trip, in one place', title: 'Travel Companion', sub: 'Itinerary, documents, notes and useful links for your trip. Works on your phone.' })}
+  const body = `${pageHead({ eyebrow: 'Your trip, in one place', title: 'Travel Companion', sub: 'Trip plan, documents, notes and useful links for your trip. Works on your phone.' })}
 ${switcher}
 <section class="lgs-panel lgs-trip-sum">
   <div class="lgs-row"><div><p class="lgs-eyebrow">${trip.chosenOptionId === option?.id ? 'Your choice' : 'Our suggestion so far (you have not chosen yet)'}</p><h2 class="lgs-panel-h">${esc(option?.name || trip.title)}</h2></div><span class="lgs-tag">${esc(stageLabel(trip))}</span></div>
@@ -114,7 +114,7 @@ ${switcher}
   <p class="ui-small"><a href="/advisor/trips/${esc(trip.id)}">Open the full trip</a> · <a href="/my-tasks#trip-${esc(trip.id)}">My Tasks</a></p>
 </section>
 <div class="lgs-cgrid">
-${card('calendar', 'Itinerary', days.length ? `<ol class="lgs-days">${days.map((d) => `<li><details><summary><b>${esc(d.dateLabel || d.date)}</b> · ${esc(d.title)}</summary><div class="ui-small">${(d.travel || []).map((x) => `<p>${esc(x)}</p>`).join('')}${(d.activities || []).map((x) => `<p>${esc(x)}</p>`).join('')}${d.stay ? `<p class="ui-muted">Stay: ${esc(d.stay)}</p>` : ''}</div></details></li>`).join('')}</ol>` : '<p class="ui-muted ui-small">No day-by-day plan for this trip yet.</p>', days.length ? `${days.length} days` : '')}
+${card('calendar', 'Trip plan', days.length ? `<ol class="lgs-days">${days.map((d) => `<li><details><summary><b>${esc(d.dateLabel || d.date)}</b> · ${esc(d.title)}</summary><div class="ui-small">${(d.travel || []).map((x) => `<p>${esc(x)}</p>`).join('')}${(d.activities || []).map((x) => `<p>${esc(x)}</p>`).join('')}${d.stay ? `<p class="ui-muted">Stay: ${esc(d.stay)}</p>` : ''}</div></details></li>`).join('')}</ol>` : '<p class="ui-muted ui-small">No day-by-day plan for this trip yet.</p>', days.length ? `${days.length} days` : '')}
 ${card('clipboard', 'Booking information', `<p class="ui-small ui-muted">No confirmed bookings yet. When you book with the provider, keep your confirmation numbers in the provider's email or app. We never take bookings or payments.</p>${booking.length ? `<ul class="lgs-links">${booking.map((l) => `<li><a href="${esc(safeHttps(l.url))}" target="_blank" rel="noopener">${esc(l.label || 'Provider website')} ↗</a>${l.official ? ' <span class="ui-muted ui-small">official site</span>' : ''}</li>`).join('')}</ul>` : ''}`, 'Not booked')}
 ${card('shield', 'Travel documents', option?.documents?.text ? `<p class="ui-small">${esc(option.documents.text)}</p>${safeHttps(option.documents.url) ? `<p class="ui-small"><a href="${esc(safeHttps(option.documents.url))}" target="_blank" rel="noopener">Official rules ↗</a></p>` : ''}` : '<p class="ui-small ui-muted">Check what ID you need with the provider before you book.</p>')}
 ${card('alert', 'Important notes', `${reminders.length ? `<ul class="ui-small">${reminders.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}${(option?.limitations || []).length ? `<p class="ui-small"><b>Things to know:</b> ${esc(option.limitations.slice(0, 4).join('; '))}.</p>` : ''}${!reminders.length && !(option?.limitations || []).length ? '<p class="ui-small ui-muted">No notes yet.</p>' : ''}`)}
@@ -390,7 +390,7 @@ const BETA_SHOTS = [
   { src: '/ui/beta/discover.jpg', title: 'Tell it about your trip in your own words', text: 'No long forms. Say who is going, from where, roughly when and your budget.' },
   { src: '/ui/beta/trip.jpg', title: 'See a few honest options', text: 'Cruises, resorts and beach hotels compared with the full cost for your group, including the extras.' },
   { src: '/ui/beta/tasks.jpg', title: 'A simple checklist', text: 'What to do before you book, before you pay and before you go.' },
-  { src: '/ui/beta/companion.jpg', title: 'Your trip in one place', text: 'Itinerary, documents, notes and useful links. Works on your phone.' },
+  { src: '/ui/beta/companion.jpg', title: 'Your trip in one place', text: 'Trip plan, documents, notes and useful links. Works on your phone.' },
 ];
 
 /**

@@ -135,7 +135,7 @@ const OPTIONS = [
     included: ['Cabin', 'Main dining room and buffet meals', 'Pools and onboard entertainment', 'Port stops'],
     excluded: ['Flights to Miami', 'Hotel service charge (gratuities)', 'Drinks packages', 'Specialty restaurants', 'Shore excursions', 'Wi-Fi'],
     highlights: ['Two Bahamas stops including MSC\'s own private island, Ocean Cay', 'Short first-cruise length', 'Leaves from Miami (nonstop flights from MSP are common)'],
-    limitations: ['Only 3 nights at sea; you will need a pre-cruise hotel night in Miami', 'Advertised fares were last updated by the listing in June 2026'],
+    limitations: ['Only 3 nights at sea; you will need a pre-cruise hotel night in Miami', 'Listed fares were last updated by the listing in June 2026'],
     accommodationOptions: [
       { id: 'inside', label: 'Inside cabin', tags: [], price: { amount: 269 } },
       { id: 'ocean_view', label: 'Ocean-view cabin', tags: ['ocean_view'], price: { amount: 319 } },

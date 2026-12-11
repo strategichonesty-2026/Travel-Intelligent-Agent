@@ -427,7 +427,7 @@ test('GET /?tab=getaways&startDate=...&stayTypes=FARM_STAY renders deep-link can
     assert.equal(res.status, 200);
     assert.match(html, /Harvest Hosts/);
     assert.match(html, /Farm Stay U\.S\./);
-    assert.match(html, />RESEARCH ONLY</);
+    assert.match(html, />For planning only</);
     assert.doesNotMatch(html, /No candidates matched/);
   } finally {
     server.close();

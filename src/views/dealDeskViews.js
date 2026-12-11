@@ -33,16 +33,16 @@ function titleCase(s) {
 
 /* ---------------- labels ---------------- */
 
-const { plainLabel } = require('../advisor/evidence');
+const { labelFor: plainLabel, waterfrontLabel, confidenceLabel, requirementText, requirementsSentence } = require('./plainWords');
 
 function lbl(text, cls = 'neutral', title = '') {
   return `<span class="ui-lbl ${esc(cls)}"${title ? ` title="${esc(title)}"` : ''}>${esc(plainLabel(text))}</span>`;
 }
 
 const VERDICT = {
-  QUALIFIED: { text: 'MEETS YOUR STYLE', cls: 'ok-solid', title: 'Meets every item of your saved camping style (Profile), with evidence.' },
-  CONDITIONAL_FAILED: { text: 'MISSING SOMETHING', cls: 'bad-solid', title: 'At least one item of your saved camping style is known to be missing.' },
-  INSUFFICIENT_EVIDENCE: { text: 'NOT CONFIRMED YET', cls: 'neutral', title: 'Not enough evidence yet to confirm every item of your saved camping style.' },
+  QUALIFIED: { text: 'Great match', cls: 'ok-solid', title: 'Has everything in your saved camping style.' },
+  CONDITIONAL_FAILED: { text: 'Not a match', cls: 'bad-solid', title: 'Something from your saved camping style is missing.' },
+  INSUFFICIENT_EVIDENCE: { text: 'Needs a check', cls: 'neutral', title: 'We have not confirmed every item of your saved camping style yet.' },
 };
 
 const BOOKING = {
@@ -66,12 +66,12 @@ const CANDIDATE = {
   OFF_SEASON: { cls: 'neutral', title: 'Out of season for your dates.' },
   EXCLUDED: { cls: 'bad-solid', title: 'Fails a hard limit (budget, travel time or qualification), so it is not ranked.' },
 };
-const EVIDENCE_TITLE = 'How strong the evidence is: HIGH = official or first-hand source, MEDIUM = reputable listing, LOW = third-party or unconfirmed.';
+const EVIDENCE_TITLE = 'How sure we are. High: an official source. Medium: a trusted listing. Low: not confirmed.';
 const PRICE_LABEL = { VERIFIED: 'ok', VERIFIED_LIVE: 'ok', ADVERTISED: 'info', ESTIMATED: 'warn', UNVERIFIED: 'neutral', UNAVAILABLE: 'bad' };
 const PRICE_TITLE = {
-  VERIFIED: 'A live provider price for your dates.', VERIFIED_LIVE: 'A live provider price for your dates.',
-  ADVERTISED: 'A published price we read on the linked page; your exact dates and cabin or room are not confirmed.',
-  ESTIMATED: 'A planning estimate or published policy rate, not a quote.', UNVERIFIED: 'No price could be confirmed; check the provider.',
+  VERIFIED: 'Checked with the travel company just now. Still confirmed only when you book.', VERIFIED_LIVE: 'Checked with the travel company just now. Still confirmed only when you book.',
+  ADVERTISED: 'The price the company shows. It may have changed. Taxes and fees may be extra.',
+  ESTIMATED: 'Our best guess. The real price comes at booking.', UNVERIFIED: "We couldn't check this one.",
   UNAVAILABLE: 'The provider says it is not available.',
 };
 
@@ -132,7 +132,7 @@ function dealCard(row) {
         <div><dt>Travel time</dt><dd>${lbl(row.travelTimeStatus.label, TRAVEL_TIME[row.travelTimeStatus.status] || 'neutral')}${row.travelTimeStatus.hours != null ? ` <span class="ui-tiny ui-muted">${esc(row.travelTimeStatus.hours)}h</span>` : ''}</dd></div>
       </dl>
       <div class="ui-price-row">${cost}<span class="ui-note">Budget: ${lbl(row.budgetStatus.label, BUDGET[row.budgetStatus.status] || 'neutral')}</span></div>
-      <div class="ui-badges"><span class="ui-lbl neutral" title="Value score: how well price, season and preferences line up (higher is better)">Value ${row.valueScore != null ? esc(row.valueScore) : '—'}</span><span class="ui-lbl neutral" title="${esc(EVIDENCE_TITLE)}">Evidence ${esc(row.evidenceStatus)}</span>${bookingLbl(row.bookingStatus)}</div>
+      <div class="ui-badges"><span class="ui-lbl neutral" title="Value score: how well price, season and preferences line up (higher is better)">Value ${row.valueScore != null ? esc(row.valueScore) : '—'}</span><span class="ui-lbl neutral" title="${esc(EVIDENCE_TITLE)}">How sure we are: ${esc(confidenceLabel(row.evidenceStatus))}</span>${bookingLbl(row.bookingStatus)}</div>
       <details class="ui-more"><summary>More details</summary><div class="ui-more-body">
         <ul>
           <li><b>Stay:</b> ${esc(plainLabel(row.lodging))}${row.lodgingSource && row.lodgingCheckedAt ? ` <span class="ui-muted">(source: ${esc(row.lodgingSource)}, checked ${esc(row.lodgingCheckedAt.slice(0, 16).replace('T', ' '))} UTC)</span>` : ''}</li>
@@ -153,7 +153,7 @@ function dealCard(row) {
 const SORTABLE_COLUMNS = [
   { key: null, label: 'Rank' }, { key: null, label: 'Destination' }, { key: null, label: 'Status' }, { key: null, label: 'Dates' },
   { key: null, label: 'Duration' }, { key: null, label: 'Flight' }, { key: null, label: 'Lodging/Camping' }, { key: 'cost', label: 'Total Cost' },
-  { key: null, label: 'Budget' }, { key: 'travelTime', label: 'Travel Time' }, { key: 'value', label: 'Value' }, { key: null, label: 'Evidence' },
+  { key: null, label: 'Budget' }, { key: 'travelTime', label: 'Travel Time' }, { key: 'value', label: 'Value' }, { key: null, label: 'How sure we are' },
   { key: null, label: 'Booking' }, { key: null, label: 'Action' },
 ];
 
@@ -173,7 +173,7 @@ function dealRow(row) {
     <td>${lbl(row.budgetStatus.label, BUDGET[row.budgetStatus.status] || 'neutral')}</td>
     <td>${lbl(row.travelTimeStatus.label, TRAVEL_TIME[row.travelTimeStatus.status] || 'neutral')}${row.travelTimeStatus.hours != null ? `<span class="mini">${row.travelTimeStatus.hours}h</span>` : ''}</td>
     <td class="num">${row.valueScore != null ? row.valueScore : '—'}</td>
-    <td>${esc(row.evidenceStatus)}</td>
+    <td>${esc(confidenceLabel(row.evidenceStatus))}</td>
     <td>${bookingLbl(row.bookingStatus)}</td>
     <td>${row.bookingUrl ? `<a class="ui-btn ui-btn-primary ui-btn-sm" href="${esc(row.bookingUrl)}" target="_blank" rel="noopener">Book</a>` : `<a class="ui-btn ui-btn-outline ui-btn-sm" href="${esc(row.detailHref)}">View</a>`}</td>
   </tr>`;
@@ -265,7 +265,7 @@ function discoverPage(d) {
   }));
   sections.push(shell.section({
     iconName: 'info', title: 'How this list works', summary: 'Where ideas come from, how prices are labeled, what is excluded',
-    body: `<p class="sub">No destination required &mdash; the deal desk discovers candidates across researched camping data and the curated destination catalog, scored by season, preference match, and (for camping) real computed cost. Flight prices are shown only when they come from the provider's live (real) system; test-mode or missing data reads "Price not confirmed". Hotel results show names and ratings only &mdash; no hotel prices are available. Candidates that fail a hard budget/travel-time/qualification limit are excluded from ranking below${excludedCount || includeExcluded ? ` &mdash; <a href="${href.toggleExcludedHref()}">${includeExcluded ? 'hide excluded' : `show ${excludedCount} excluded`}</a>` : ''}.</p>`,
+    body: `<p class="sub">You don't need a destination. This board looks across our camping research and our suggested places. It scores each by season, how well it matches you and, for camping, real cost. Flight prices show only when the travel company's live system gives them. Otherwise you'll see "No price yet". Hotels show names and ratings, not prices. Anything over your budget, travel time or must-haves is left out below${excludedCount || includeExcluded ? ` &mdash; <a href="${href.toggleExcludedHref()}">${includeExcluded ? 'hide excluded' : `show ${excludedCount} excluded`}</a>` : ''}.</p>`,
   }));
 
   return `
@@ -309,7 +309,7 @@ const REQ_TEXT = {
   drivingHoursFrom55449: 'Drive time from home',
 };
 
-function campCard(c, booking) {
+function campCard(c, booking, admin = false) {
   const v = VERDICT[c.qualification.verdict] || VERDICT.INSUFFICIENT_EVIDENCE;
   const failed = c.qualification.failedRequirements;
   const unresolved = c.qualification.unresolvedRequirements;
@@ -317,9 +317,9 @@ function campCard(c, booking) {
   const bath = c.bathhouse || {};
   const wf = waterfrontState(c.waterfrontStatus);
   const band = { QUALIFIED: 'theme-forest', CONDITIONAL_FAILED: 'theme-sunset', INSUFFICIENT_EVIDENCE: 'theme-sand' }[c.qualification.verdict] || 'theme-sand';
-  const rate = c.nightlyRate?.amount != null ? `<span class="ui-price">$${esc(c.nightlyRate.amount)}<small>/${esc(c.nightlyRate.unit || 'night')}</small></span>` : '<span class="ui-price"><small>RATE UNKNOWN</small></span>';
+  const rate = c.nightlyRate?.amount != null ? `<span class="ui-price">$${esc(c.nightlyRate.amount)}<small>/${esc(c.nightlyRate.unit || 'night')}</small></span>` : '<span class="ui-price"><small>No price yet</small></span>';
   const checks = [
-    ['Waterfront', wf, c.waterfrontStatus], ['Site water hookup', c.waterHookup], ['Site electric hookup', c.electricHookup, c.electricAmperage && c.electricAmperage !== 'UNKNOWN' ? c.electricAmperage : ''],
+    ['Waterfront', wf, c.waterfrontStatus ? waterfrontLabel(c.waterfrontStatus) : ''], ['Site water hookup', c.waterHookup], ['Site electric hookup', c.electricHookup, c.electricAmperage && c.electricAmperage !== 'UNKNOWN' ? c.electricAmperage : ''],
     ['Bathhouse flush toilets', bath.flushToilets], ['Bathhouse hot/cold water', bath.hotColdWater], ['Bathhouse hot showers', bath.hotShowers],
     ['Drive time known', typeof c.drivingHoursFrom55449 === 'number' ? 'YES' : 'UNKNOWN', typeof c.drivingHoursFrom55449 === 'number' ? `~${c.drivingHoursFrom55449}h` : ''],
   ];
@@ -332,20 +332,20 @@ function campCard(c, booking) {
       ${c.ambiguous ? `<p class="ui-note-warn">${icon('alert')} ${esc(c.ambiguityNote)}</p>` : ''}
       <p class="ui-card-sub">${icon('pin')} ${esc(c.location || 'location unknown')} <span>${icon('car')} ${typeof c.drivingHoursFrom55449 === 'number' ? `~${esc(c.drivingHoursFrom55449)}h from 55449` : 'distance unknown'}</span></p>
       <div class="ui-amen" aria-label="Site amenities">
-        ${amenity('Waterfront', 'wave', wf, c.waterfrontStatus && c.waterfrontStatus !== 'UNKNOWN' ? titleCase(c.waterfrontStatus) : '')}
+        ${amenity('Waterfront', 'wave', wf, c.waterfrontStatus && c.waterfrontStatus !== 'UNKNOWN' ? waterfrontLabel(c.waterfrontStatus) : '')}
         ${amenity('Water', 'drop', c.waterHookup)}
         ${amenity('Electric', 'bolt', c.electricHookup, c.electricAmperage && c.electricAmperage !== 'UNKNOWN' ? c.electricAmperage : '')}
         ${amenity('Sewer', 'pipe', c.sewerHookup)}
         ${amenity('Showers', 'shower', bath.hotShowers)}
       </div>
-      ${flags.length ? `<p class="ui-note-bad flags">${icon('alert')} Blocking: ${flags.map(esc).join(', ')}</p>` : ''}
-      <div class="ui-price-row">${rate}<span class="ui-lbl neutral" title="${esc(EVIDENCE_TITLE)}">Evidence ${esc(c.verification?.confidence || 'UNKNOWN')}</span><span class="ui-note">Checked ${esc((c.verification?.verifiedAt || '').slice(0, 10) || 'date unknown')}</span></div>
+      ${flags.length ? `<p class="ui-note-bad flags">${icon('alert')} ${esc(requirementsSentence(flags))}</p>` : ''}
+      <div class="ui-price-row">${rate}<span class="ui-lbl neutral" title="${esc(EVIDENCE_TITLE)}">How sure we are: ${esc(confidenceLabel(c.verification?.confidence))}</span><span class="ui-note">Checked ${esc((c.verification?.verifiedAt || '').slice(0, 10) || 'date unknown')}</span></div>
       ${booking ? `<div class="ui-badges">${bookingLbl(booking.bookingStatus)}</div>
       ${booking.priceDisclaimer ? `<p class="ui-note">${esc(booking.priceDisclaimer)}</p>` : ''}` : ''}
-      ${c.qualification.verdict === 'QUALIFIED' ? `<details class="ui-more ok"><summary>Why it qualified</summary><div class="ui-more-body"><ul class="ui-checklist">${checks.map(([k, st, det]) => `<li>${checkIcon(st)} <span>${esc(k)}${det ? ` <span class="ui-muted">(${esc(det)})</span>` : ''}</span></li>`).join('')}</ul></div></details>` : ''}
-      ${failed.length ? `<details class="ui-more bad"><summary>Why it failed <span class="count">${failed.length}</span></summary><div class="ui-more-body"><ul>${failed.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div></details>` : ''}
-      ${unresolved.length ? `<details class="ui-more warn"><summary>Missing evidence <span class="count">${unresolved.length}</span></summary><div class="ui-more-body"><ul>${unresolved.map((u) => `<li>${esc(REQ_TEXT[u] || u)}</li>`).join('')}</ul><p class="ui-note">Missing evidence blocks QUALIFIED status until it is confirmed.</p></div></details>` : ''}
-      <details class="ui-more"><summary>Sources (${sources.length})</summary><div class="ui-more-body"><ul>${sources.map((s) => `<li>${renderSource(s)}</li>`).join('')}</ul>${c.verification?.notes ? `<p class="ui-note notes">${esc(c.verification.notes)}</p>` : ''}</div></details>
+      ${c.qualification.verdict === 'QUALIFIED' ? `<details class="ui-more ok"><summary>Why it's a good match</summary><div class="ui-more-body"><ul class="ui-checklist">${checks.map(([k, st, det]) => `<li>${checkIcon(st)} <span>${esc(k)}${det ? ` <span class="ui-muted">(${esc(det)})</span>` : ''}</span></li>`).join('')}</ul></div></details>` : ''}
+      ${failed.length ? `<details class="ui-more bad"><summary>What's missing <span class="count">${failed.length}</span></summary><div class="ui-more-body"><ul>${failed.map((f) => `<li>${esc(requirementText(f))}</li>`).join('')}</ul></div></details>` : ''}
+      ${unresolved.length ? `<details class="ui-more warn"><summary>Not checked yet <span class="count">${unresolved.length}</span></summary><div class="ui-more-body"><ul>${unresolved.map((u) => `<li>${esc(REQ_TEXT[u] || u)}</li>`).join('')}</ul><p class="ui-note">It stays a "Needs a check" until we confirm these.</p></div></details>` : ''}
+      <details class="ui-more"><summary>Where this came from (${sources.length})</summary><div class="ui-more-body"><ul>${sources.map((s) => `<li>${renderSource(s)}</li>`).join('')}</ul>${c.verification?.notes && admin ? `<p class="ui-note notes">${esc(c.verification.notes)}</p>` : ''}</div></details>
       <div class="ui-card-foot">
         ${booking?.bookingUrl ? `<a class="ui-btn ui-btn-primary ui-btn-sm ui-ext" href="${esc(booking.bookingUrl)}" target="_blank" rel="noopener">${esc(booking.buttonLabel || 'View')}</a>` : `<span class="ui-no-link">${icon('info')} ${c.noReservationReason ? esc(c.noReservationReason) : 'No validated booking link'}</span>`}
       </div>
@@ -365,8 +365,8 @@ function campGroup(id, title, sub, cards, emptyText, { iconName = 'tent', pillCl
   });
 }
 
-function campingPage({ favorites, discoveries, qualified, ranked, rest, bookingById }) {
-  const card = (c) => campCard(c, bookingById[c.id]);
+function campingPage({ favorites, discoveries, qualified, ranked, rest, bookingById, admin = false }) {
+  const card = (c) => campCard(c, bookingById[c.id], admin);
   return `
   ${hero('camping', { eyebrow: 'Camping', title: 'Waterfront camping near home', lede: 'Campgrounds checked site by site against your saved camping style (from your Profile): waterfront, water, electric and hot showers. Nothing is called a match without evidence.', size: 'compact' })}
   <div class="ui-page" id="camp-list">
@@ -378,14 +378,14 @@ function campingPage({ favorites, discoveries, qualified, ranked, rest, bookingB
     </div>
     ${shell.sectionsBar('#camp-list', 4)}
     ${shell.section({
-    id: 'camp-filter', iconName: 'filter', title: 'Filter campgrounds', summary: 'Search by name or place; show only qualified, waterfront or bookable', attrs: 'data-filter-section hidden',
+    id: 'camp-filter', iconName: 'filter', title: 'Filter campgrounds', summary: 'Search by name or place; show only good matches, waterfront or bookable', attrs: 'data-filter-section hidden',
     body: `<div data-filter-panel="#camp-list" hidden>
         <div class="ui-form-row">
           <label class="ui-field grow">Search by name or place <input type="search" data-filter="text" placeholder="e.g. Shell Lake, Wisconsin" /></label>
         </div>
         <fieldset class="ui-fieldset"><legend>Show only</legend>
           <div class="ui-chips">
-            <label class="ui-chip"><input type="checkbox" data-filter="qualified" />${icon('check')} Qualified</label>
+            <label class="ui-chip"><input type="checkbox" data-filter="qualified" />${icon('check')} Good match</label>
             <label class="ui-chip"><input type="checkbox" data-filter="waterfront" />${icon('wave')} Waterfront</label>
             <label class="ui-chip"><input type="checkbox" data-filter="bookable" />${icon('external')} Has a booking link</label>
           </div>
@@ -393,8 +393,8 @@ function campingPage({ favorites, discoveries, qualified, ranked, rest, bookingB
         <div class="ui-form-actions"><button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" data-filter-reset>Clear filters</button><span class="ui-note" data-filter-count role="status"></span></div>
       </div>`,
   })}
-    ${campGroup('ranked', 'Ranked (qualified)', 'Every mandatory requirement is met with evidence, ranked by value.', ranked.map(card), 'Nothing currently passes every mandatory requirement.', { iconName: 'star', pillCls: 'ok', names: ranked.map((c) => c.resolvedName) })}
-    ${campGroup('favorites', 'Rest of favorite list', 'Your researched favorites that do not pass yet. Failed requirements and missing evidence are shown on each card.', rest.map(card), 'No other favorites.', { iconName: 'heart', pillCls: 'warn', names: rest.map((c) => c.resolvedName) })}
+    ${campGroup('ranked', 'Best matches', 'These have every must-have, ranked by value.', ranked.map(card), 'None of these have every must-have yet.', { iconName: 'star', pillCls: 'ok', names: ranked.map((c) => c.resolvedName) })}
+    ${campGroup('favorites', 'Rest of favorite list', 'Your saved favorites that are not a full match yet. Each card says what is missing.', rest.map(card), 'No other favorites.', { iconName: 'heart', pillCls: 'warn', names: rest.map((c) => c.resolvedName) })}
     ${campGroup('discoveries', 'Similar discoveries', 'Campgrounds found that are similar to your favorites.', discoveries.map(card), 'No similar discoveries yet.', { iconName: 'search', names: discoveries.map((c) => c.resolvedName) })}
   </div>`;
 }
@@ -440,7 +440,7 @@ function getawaysPage({ startDate, endDate, locationQuery, maxDriveHours, select
   const combo = comboStatus ? (COMBO[comboStatus] || COMBO[COMBO_STATUS.MANUAL_COORDINATION]) : null;
   const directory = GETAWAY_STAY_SOURCES.map((s) => `<article class="ui-card provider-card">
       <div class="ui-card-body">
-        <div class="ui-card-top"><h3 class="ui-card-title">${esc(s.name)}</h3>${lbl('RESEARCH ONLY', 'neutral', BOOKING.RESEARCH_ONLY.title)}</div>
+        <div class="ui-card-top"><h3 class="ui-card-title">${esc(s.name)}</h3>${lbl('For planning only', 'neutral', BOOKING.RESEARCH_ONLY.title)}</div>
         <p class="ui-card-sub">${s.stayTypes.map((t) => `${icon(STAY[t].icon)} ${esc(STAY[t].label)}`).join(' &nbsp; ')}</p>
         <p class="ui-note">${esc(API_TIER_TEXT[s.apiTier] || API_TIER_TEXT.NONE)} · ${esc(s.domain)}</p>
       </div>
@@ -532,14 +532,14 @@ function destinationCard(d, prefTags, categoryId, startDate = '') {
   return `<article class="ui-card dest-card">
     ${shell.mediaFigure(photos.destinationPhoto(d.id, categoryId), { theme: photos.themeFor(categoryId), iconName: photos.iconFor(categoryId), fallbackText: d.name })}
     <div class="ui-card-body">
-      <div class="ui-card-top"><h3 class="ui-card-title">${esc(d.name)}</h3>${snow ? '' : `<span class="ui-lbl ocean score" title="Seasonal fit score (0 to 100) for your dates">${d.seasonalFitScore}</span>`}</div>
+      <div class="ui-card-top"><h3 class="ui-card-title">${esc(d.name)}</h3>${snow ? '' : `<span class="ui-lbl ocean score" title="Best time to go: score from 0 to 100 for your dates">${d.seasonalFitScore}</span>`}</div>
       <p class="ui-card-sub">${icon('pin')} ${esc(d.region)}</p>
-      ${snow ? '' : `<div class="ui-meter" aria-label="Seasonal fit ${d.seasonalFitScore} of 100"><span style="width:${Math.max(0, Math.min(100, Number(d.seasonalFitScore) || 0))}%"></span></div>`}
+      ${snow ? '' : `<div class="ui-meter" aria-label="Best time to go: ${d.seasonalFitScore} of 100"><span style="width:${Math.max(0, Math.min(100, Number(d.seasonalFitScore) || 0))}%"></span></div>`}
       <div class="ui-badges">${lbl(fit.text, fit.cls, 'Seasonal priority for your dates')}${prefTags.length ? (matched.length ? lbl(`Matches ${matched.length} of your preferences`, 'ok', matched.join(', ')) : lbl('No preference match', 'neutral', 'None of the preferences chosen on Discover match this place')) : ''}</div>
       <p>${esc(snow ? 'Winter in the mountains: skiing, snowshoeing, hot springs and snowy scenery. Some high roads close in winter (Trail Ridge Road is closed to through travel), so check what is open. Ask the Advisor for a mountain trip to see real towns.' : d.seasonalFitScore >= 70 ? 'A good season for your dates.' : d.seasonalFitScore >= 40 ? 'A fair season for your dates.' : 'Not a strong season for your dates: check the weather and what is open.')}</p>
       <div class="ui-chips ui-tags">${d.tags.map((t) => `<span class="ui-lbl ${matched.includes(t) ? 'ok' : 'neutral'}">${esc(t)}</span>`).join('')}</div>
       ${d.hurricaneRiskNote ? `<p class="ui-notice warn">${icon('alert')}<span>${esc(d.hurricaneRiskNote)}</span></p>` : ''}
-      <details class="ui-more"><summary>About this idea</summary><div class="ui-more-body"><p class="disclaimer">Curated candidate, not independently researched like the campground list &mdash; no live flights/hotels adapter configured, so this is discovery-only, not bookable.</p>${d.airportCode ? `<p>Nearest major airport: <b>${esc(d.airportCode)}</b></p>` : ''}</div></details>
+      <details class="ui-more"><summary>About this idea</summary><div class="ui-more-body"><p class="disclaimer">Suggested place. We haven't checked it in detail. You can't book it here.</p>${d.airportCode ? `<p>Nearest major airport: <b>${esc(d.airportCode)}</b></p>` : ''}</div></details>
     </div>
   </article>`;
 }
@@ -577,7 +577,7 @@ function advisorOptionCard(o, researchedAt) {
       <details class="ui-more"><summary>Fare evidence and sources</summary><div class="ui-more-body">
         <ul>${o.accommodationOptions.map((a) => `<li>${esc(a.label)}: ${a.price?.amount != null ? `${money(a.price.amount)} ${esc(String(a.price.basis || '').replace(/_/g, ' '))}` : 'no price'} ${priceLbl(a.price?.status)}${a.price?.provider ? ` <span class="ui-muted">· ${esc(a.price.provider)}</span>` : ''}</li>`).join('')}</ul>
         ${(o.feeObservations || []).map((f) => `<p class="ui-note">${esc(f.label)}: ${money(f.amount)} ${esc(String(f.basis).replace(/_/g, ' '))} ${priceLbl(f.status)} ${esc(f.note || '')}</p>`).join('')}
-        ${o.sailingSource?.note ? `<p class="ui-note">Sailings: ${esc(o.sailingSource.note)}</p>` : ''}
+        ${o.sailingSource?.note ? `<p class="ui-note">Departure dates: ${esc(o.sailingSource.note)}</p>` : ''}
         ${o.portsSource?.note ? `<p class="ui-note">Ports: ${esc(o.portsSource.note)}</p>` : ''}
       </div></details>
       <div class="ui-links req-links">${(o.bookingLinks || []).map((b) => (isUrl(b.url) ? `<a class="ui-link-out" href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.label)}</a>` : '')).join('')}${lowest?.sourceUrl && isUrl(lowest.sourceUrl) ? `<a class="ui-link-out" href="${esc(lowest.sourceUrl)}" target="_blank" rel="noopener">Price source</a>` : ''}</div>
@@ -632,7 +632,7 @@ function destinationPage({ tabId, label, items, startDate, selectedPrefs, adviso
   return `
   ${hero(tabId, { eyebrow: 'Destination', title: label, lede: `${esc(INTRO[tabId] || '')}`, size: 'compact', actions: `<a class="ui-btn ui-btn-primary" href="#ideas">See the ideas</a><a class="ui-btn ui-btn-light" href="/?q=${encodeURIComponent(`Plan a ${label} trip for two adults`)}">Plan with the Advisor</a>` })}
   <div class="ui-page" id="dest-sections">
-    <div class="ui-notice">${icon('calendar')}<p class="sub">Seasonal fit is computed for ${esc(startDate)} &mdash; change the date on the <a href="${esc(discoverHref)}">Discover tab</a> to see how it shifts.${selectedPrefs.length ? ` Your preferences: ${esc(selectedPrefs.join(', '))}.` : ''}</p></div>
+    <div class="ui-notice">${icon('calendar')}<p class="sub">Best time to go is worked out for ${esc(startDate)} &mdash; change the date on the <a href="${esc(discoverHref)}">Discover tab</a> to see how it shifts.${selectedPrefs.length ? ` Your preferences: ${esc(selectedPrefs.join(', '))}.` : ''}</p></div>
     ${shell.sectionsBar('#dest-sections', sections.length)}
     ${sections.join('\n')}
     ${planCta(label)}
@@ -642,7 +642,7 @@ function destinationPage({ tabId, label, items, startDate, selectedPrefs, adviso
 function cruisePage({ options, researchedAt, request = '' }) {
   const sections = [
     shell.section({
-      id: 'cruise-prices', iconName: 'info', title: 'How to read cruise prices', summary: 'What "Advertised price", "Live price" and "Price not confirmed" mean; what fares usually leave out',
+      id: 'cruise-prices', iconName: 'info', title: 'How to read cruise prices', summary: 'What "Listed price", "Live price" and "No price yet" mean; what fares usually leave out',
       body: `<p>${lbl('ADVERTISED', 'info', PRICE_TITLE.ADVERTISED)} a published fare we read on the linked page (your exact date and cabin not confirmed) · ${lbl('VERIFIED', 'ok', PRICE_TITLE.VERIFIED)} a live fare for your dates · ${lbl('UNVERIFIED', 'neutral', PRICE_TITLE.UNVERIFIED)} no fare confirmed. Fares usually exclude flights, gratuities, drinks and excursions.</p>`,
     }),
   ];

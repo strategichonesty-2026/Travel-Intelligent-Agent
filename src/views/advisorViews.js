@@ -5,7 +5,7 @@
  * Every dynamic value goes through esc().
  */
 
-const { STATUS_LABEL } = require('../advisor/evidence');
+const { PRICE_LABEL: STATUS_LABEL, PRICE_HELP, priceLabel: plainPriceLabel, labelFor } = require('./plainWords');
 
 const DASHBOARD_TABS = [
   { id: 'overview', label: 'Overview' },
@@ -13,7 +13,7 @@ const DASHBOARD_TABS = [
   { id: 'compare', label: 'Compare Trips' },
   { id: 'flights', label: 'Flights' },
   { id: 'stays', label: 'Hotels & Cruises' },
-  { id: 'itinerary', label: 'Itinerary' },
+  { id: 'itinerary', label: 'Trip plan' },
   { id: 'budget', label: 'Budget' },
   { id: 'quotes', label: 'Advisor Quotes' },
   { id: 'food', label: 'Food & Experiences' },
@@ -72,7 +72,7 @@ function calcHtml(l, currency = 'USD') {
 
 function statusBadge(status, { stale = false, customer = false } = {}) {
   // A price the customer entered or pasted is CUSTOMER_PROVIDED: unverified until they confirm it.
-  const label = customer ? `Customer-provided · ${status === 'UNVERIFIED' ? 'unverified' : 'confirmed by you'}` : (STATUS_LABEL[status] || 'Unverified');
+  const label = customer ? `Customer-provided · ${status === 'UNVERIFIED' ? 'not checked yet' : 'confirmed by you'}` : (STATUS_LABEL[status] || 'No price yet');
   return `<span class="badge st-${esc(String(status || 'UNVERIFIED').toLowerCase())}" title="Price status: ${esc(label)}">${esc(label)}${stale ? ' · needs refresh' : ''}</span>`;
 }
 
@@ -317,7 +317,7 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
   <section class="lgs-section how lgs-how">
     <div><h3>1 · Tell me in your own words</h3><p>No long forms. I pick out where you leave from, dates, travelers, budget and what you love, and ask one question at a time.</p></div>
     <div><h3>2 · I do the research</h3><p>Cruises, all-inclusive resorts and beach hotels, with weather, travel documents and sources.</p></div>
-    <div><h3>3 · See the full cost</h3><p>Flights, fares, gratuities, transfers and extras for your whole group. Every price says if it is confirmed, advertised or estimated.</p></div>
+    <div><h3>3 · See the full cost</h3><p>Flights, fares, tips, transfers and extras for your whole group. Every price says if it is live, listed or our estimate.</p></div>
   </section>
 
   <section class="lgs-section examples" id="more-examples">
@@ -425,7 +425,7 @@ function cruiseEvidencePanel(report) {
   ${report.cruiseNote ? `<p>${esc(report.cruiseNote)}</p>` : ''}
   ${ev ? `<ul class="small">
     <li><b>Live cruise prices:</b> ${esc(ev.live.replace(/^Live cruise inventory: /, ''))}</li>
-    <li><b>Advertised fares we researched:</b> ${ev.advertised.length ? ev.advertised.map((a) => `${esc(a.name)} (${esc(a.cabin)}): ${a.amount == null ? 'no fare found' : money(a.amount)} ${statusBadge(a.status)}${a.customerQuote ? ' from your quote' : a.provider ? ` from ${esc(a.provider)}` : ''}${a.observedAt ? `, seen ${esc(String(a.observedAt).slice(0, 10))}` : ''}${a.sourceUrl && safeHref(a.sourceUrl) ? ` <a href="${safeHref(a.sourceUrl)}" target="_blank" rel="noopener">source</a>` : ''}`).join('; ') : 'none fit this trip'}</li>
+    <li><b>Listed fares we found:</b> ${ev.advertised.length ? ev.advertised.map((a) => `${esc(a.name)} (${esc(a.cabin)}): ${a.amount == null ? 'no fare found' : money(a.amount)} ${statusBadge(a.status)}${a.customerQuote ? ' from your quote' : a.provider ? ` from ${esc(a.provider)}` : ''}${a.observedAt ? `, seen ${esc(String(a.observedAt).slice(0, 10))}` : ''}${a.sourceUrl && safeHref(a.sourceUrl) ? ` <a href="${safeHref(a.sourceUrl)}" target="_blank" rel="noopener">source</a>` : ''}`).join('; ') : 'none fit this trip'}</li>
     <li><b>Quotes you entered for cruises:</b> ${ev.quotes ? ev.quotes : 'none yet'}. <a href="?tab=quotes#proposals">Add or paste a travel advisor's cruise quote</a> to compare it with a resort.</li>
   </ul>` : ''}</section>`;
 }
@@ -457,7 +457,7 @@ function quotesSection(report, tripId) {
   const list = report.quotes || [];
   const today = new Date().toISOString().slice(0, 10);
   return `<section class="panel-block" id="quotes"><h3>Prices you were quoted</h3>
-  <p class="small muted">Got a price from a travel agent, a cruise line or a booking site? Add it here. It is counted as an advertised quote (not a live price) and replaces a planning estimate. Only you can see this list.</p>
+  <p class="small muted">Got a price from a travel agent, a cruise line or a booking site? Add it here. It is counted as a listed price (not a live price) and replaces a planning estimate. Only you can see this list.</p>
   ${list.length ? `<ul class="small">${list.map((q) => `<li><b>${esc(q.optionName)}</b> · ${esc(q.targetLabel)}: ${unitMoney(q.amount, q.currency)} ${esc(QUOTE_BASIS[q.basis] || q.basis).toLowerCase()} from ${esc(q.provider)}, quoted ${esc(q.quotedOn)}${q.sourceUrl && safeHref(q.sourceUrl) ? ` <a href="${safeHref(q.sourceUrl)}" target="_blank" rel="noopener">link</a>` : ''}${q.note ? ` <span class="muted">— ${esc(q.note)}</span>` : ''}
     <form method="post" action="/advisor/trips/${esc(tripId)}/quotes/${esc(q.index)}/delete" class="inline"><button type="submit" class="btn-outline">Remove</button></form></li>`).join('')}</ul>` : '<p class="small">No quotes yet.</p>'}
   <details><summary>Add a quote</summary>
@@ -481,7 +481,7 @@ function budgetPanel(report) {
     const c = o.cost;
     return `<section class="panel-block" id="budget-${esc(o.id)}"><h3>${esc(o.shortName)} · ${esc(c.accommodationLabel)}</h3>
     <div class="budget-summary"><div><span class="muted small">Total for ${esc(c.party.adults + c.party.children)}</span><strong>${totalHtml(c, { badge: false })}</strong></div><div><span class="muted small">Per traveler</span><strong>${c.headline?.state === 'unknown' ? 'unknown' : money(c.perPerson)}</strong></div><div><span class="muted small">Budget</span><strong>${money(c.budget)}</strong></div><div><span class="muted small">Remaining</span><strong class="${c.remaining < 0 ? 'neg' : 'pos'}">${c.remaining == null ? '—' : `${c.remainingLabel === 'at most' && c.remaining >= 0 ? 'at most ' : ''}${money(c.remaining)}`}</strong></div></div>
-    <div class="cost-split"><span><b>Known</b> (verified or advertised): ${money(c.knownTotal)}</span> <span><b>Estimated</b>: ${money(c.estimatedTotal)}</span> <span><b>Missing</b>: ${c.missing.length ? `<span class="warn">${esc(c.missing.map((m) => m.label).join(', '))}</span>` : 'nothing'}</span></div>
+    <div class="cost-split"><span><b>Known</b> (live or listed): ${money(c.knownTotal)}</span> <span><b>Our estimate</b>: ${money(c.estimatedTotal)}</span> <span><b>No price yet</b>: ${c.missing.length ? `<span class="warn">${esc(c.missing.map((m) => m.label).join(', '))}</span>` : 'nothing'}</span></div>
     <div class="status-split">${Object.entries(c.byStatus).map(([s, v]) => `<span>${statusBadge(s)} ${money(v)}</span>`).join(' ')}</div>
     <div class="table-wrap"><table class="simple lines"><thead><tr><th>Item</th><th>How it's counted</th><th>Status</th><th class="num">Amount</th></tr></thead><tbody>
     ${c.lines.map((l) => `<tr><td>${esc(l.label)}${l.discrepancy ? `<br><span class="warn small">${esc(l.discrepancy.note)}</span>` : ''}${l.note ? `<br><span class="muted small">${esc(l.note)}</span>` : ''}${l.evidence?.sourceUrl && safeHref(l.evidence.sourceUrl) ? ` <a class="small" href="${safeHref(l.evidence.sourceUrl)}" target="_blank" rel="noopener">source</a>${l.evidence.partnerLink ? ' <a class="small muted" href="#affiliate-disclosure">(partner link)</a>' : ''}` : ''}</td><td class="small">${calcHtml(l, c.currency)}</td><td>${statusBadge(l.status, { stale: l.evidence?.stale, customer: Boolean(l.evidence?.customerProvided) })}</td><td class="num">${l.total == null ? '<span class="warn">not priced</span>' : money(l.total)}</td></tr>`).join('')}
@@ -497,7 +497,7 @@ function budgetPanel(report) {
 
 const INCLUDE_LABELS = {
   flights: 'Flights', bags: 'Checked bags', transfers: 'Airport and port transfers', port_taxes: 'Taxes and port fees',
-  service_charge: 'Gratuities / service charges', pre_cruise_hotel: 'Hotel the night before sailing', drinks: 'Drinks package',
+  service_charge: 'Tips (daily crew tips)', pre_cruise_hotel: 'Hotel the night before sailing', drinks: 'Drinks package',
   wifi: 'Wi-Fi', excursions: 'Excursions', insurance: 'Travel insurance',
 };
 
@@ -551,7 +551,7 @@ function proposalComparison(view) {
   ${row('Budget left', (c) => remainingText(c.sm))}
   ${row('Things to ask', (c) => (c.kind === 'proposal' && c.r.warnings.length ? `<ul class="small warn">${c.r.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '—'))}
   </tbody></table></div>
-  <p class="small muted">Every column uses the same cost rules. The advisor's price is customer-provided: unverified until you tick "I confirmed this price", and never a live price. Items the proposal includes cost nothing extra; everything else is added with its own label.</p>`;
+  <p class="small muted">Every column uses the same cost rules. The advisor's price is one you gave us. It is not checked until you tick "I confirmed this price", and never a live price. Items the proposal includes cost nothing extra; everything else is added with its own label.</p>`;
 }
 
 function proposalForm(report, tripId) {
@@ -576,7 +576,7 @@ function proposalForm(report, tripId) {
     <label>Date of the proposal <input type="date" name="quotedOn" value="${today}" max="${today}"></label>
     <label>Link (optional) <input name="sourceUrl" type="url" maxlength="500" placeholder="https://"></label>
     <label>Note for yourself (optional) <input name="note" maxlength="300"></label>
-    <label class="check"><input type="checkbox" name="confirmed" value="yes"> I confirmed this price with the seller (otherwise it stays customer-provided and unverified)</label>
+    <label class="check"><input type="checkbox" name="confirmed" value="yes"> I confirmed this price with the seller (otherwise it stays as a price you gave us, not checked)</label>
     <button type="submit" class="btn-primary">Compare this proposal</button>
   </form></details>`;
 }
@@ -623,11 +623,11 @@ function sourcesPanel(report) {
   ${report.excluded.length ? `<h4>Left out</h4><ul>${report.excluded.map((e) => `<li>${esc(e.name)} — ${esc(e.reason)}</li>`).join('')}</ul>` : ''}
   </section>
   <section class="panel-block"><h3>How prices are labeled</h3><ul class="legend">
-  <li>${statusBadge('VERIFIED_LIVE')} a live provider result for your dates, party and product.</li>
-  <li>${statusBadge('ADVERTISED')} a published price we read on the linked page; your exact dates and cabin/room not confirmed.</li>
-  <li>${statusBadge('ESTIMATED')} a published policy rate (like gratuities) or a planning allowance — not a quote.</li>
-  <li>${statusBadge('UNVERIFIED')} we could not establish a price; check the linked site.</li>
-  <li>${statusBadge('UNAVAILABLE')} the provider says it is not available.</li></ul></section>
+  <li>${statusBadge('VERIFIED_LIVE')} ${esc(PRICE_HELP.VERIFIED_LIVE)}</li>
+  <li>${statusBadge('ADVERTISED')} ${esc(PRICE_HELP.ADVERTISED)}</li>
+  <li>${statusBadge('ESTIMATED')} ${esc(PRICE_HELP.ESTIMATED)}</li>
+  <li>${statusBadge('UNVERIFIED')} ${esc(PRICE_HELP.UNVERIFIED)} Check the linked site.</li>
+  <li>${statusBadge('UNAVAILABLE')} ${esc(PRICE_HELP.UNAVAILABLE)}</li></ul></section>
   <section class="panel-block"><h3>How the ranking works</h3><p>${esc(report.rankingPolicy)}</p><ul class="weights">${Object.entries(report.weights).map(([k, w]) => `<li>${esc(report.factorLabels[k])}: ${esc(w)}%</li>`).join('')}</ul></section>
   <section class="panel-block"><h3>Data sources used</h3><ul class="small">${Object.entries(report.providers).map(([k, v]) => `<li><b>${esc(k)}:</b> ${esc(v)}</li>`).join('')}</ul>
   ${report.options.some((o) => (o.providerChecks || []).length) ? `<h4>Provider checks for this trip</h4><ul class="small">${report.options.flatMap((o) => (o.providerChecks || []).map((c) => `<li>${esc(o.shortName)} · ${esc(c.product)}: ${esc(c.provider)} — ${esc(c.status.replace(/_/g, ' ').toLowerCase())}${c.note ? ` <span class="muted">(${esc(c.note)})</span>` : ''}</li>`)).join('')}</ul>` : ''}
@@ -640,7 +640,7 @@ function sourcesPanel(report) {
 const LABEL_CLASS = { VERIFIED: 'st-verified_live', ADVERTISED: 'st-advertised', ESTIMATED: 'st-estimated', UNVERIFIED: 'st-unverified' };
 
 function priceLabel(label) {
-  return `<span class="badge ${LABEL_CLASS[label] || 'st-unverified'}" title="Price status">${esc(require('../advisor/evidence').plainLabel(label || 'UNVERIFIED'))}</span>`;
+  return `<span class="badge ${LABEL_CLASS[label] || 'st-unverified'}" title="Price status">${esc(labelFor(label || 'UNVERIFIED'))}</span>`;
 }
 
 function categoryResultsOf(report) {
@@ -767,7 +767,7 @@ function choicesDetails(report) {
   if (c.keep) {
     parts.push(`<details class="more-options"><summary>Keep the leading plan: what you would pay</summary><p>${esc(c.keep.name)}: ${esc(c.keep.headline || '')}</p>
     <ul class="small">${c.keep.mustPay.map((l) => `<li>${esc(l.label)}: ${money(l.total, cur)} ${statusBadge(l.status)}</li>`).join('')}</ul>
-    ${c.keep.unverified.length ? `<p class="small">Still to confirm: ${esc(c.keep.unverified.map((l) => `${l.label} (${l.status.toLowerCase().replace('_', ' ')})`).join('; '))}.</p>` : ''}</details>`);
+    ${c.keep.unverified.length ? `<p class="small">Still to confirm: ${esc(c.keep.unverified.map((l) => `${l.label} (${plainPriceLabel(l.status).toLowerCase()})`).join('; '))}.</p>` : ''}</details>`);
   }
   // Cruise lines asked about are shown on the first screen (Test 5.1).
   if (c.ratings?.asked) parts.push(`<p class="small ratings-note">${esc(c.ratings.text)}</p>`);
@@ -776,14 +776,14 @@ function choicesDetails(report) {
 
 /* ---------- Simple first screen (Test 5.1 refinement, 2026-12-03) ---------- */
 
-const FRIENDLY_STATUS = { VERIFIED_LIVE: 'Live price', ADVERTISED: 'Advertised price', ESTIMATED: 'Our estimate', UNVERIFIED: 'Price not confirmed', UNAVAILABLE: 'Not available' };
+const FRIENDLY_STATUS = STATUS_LABEL;
 
 /** "View price details": every line, exactly how it was counted, and the missing ones. */
 function priceDetails(o) {
   const c = o.cost;
   const cur = c.currency;
   return `<div class="table-wrap"><table class="simple lines"><thead><tr><th>Item</th><th>How it is counted</th><th>Price</th><th class="num">Amount</th></tr></thead><tbody>
-  ${c.lines.map((l) => `<tr><td>${esc(l.label)}</td><td class="small">${l.included ? 'Included' : calcHtml(l, cur)}</td><td>${statusBadge(l.status, { stale: l.evidence?.stale, customer: Boolean(l.evidence?.customerProvided) })}</td><td class="num">${l.total == null ? '<span class="warn">Price needed</span>' : unitMoney(l.total, cur)}</td></tr>`).join('')}
+  ${c.lines.map((l) => `<tr><td>${esc(l.label)}</td><td class="small">${l.included ? 'Included' : calcHtml(l, cur)}</td><td>${statusBadge(l.status, { stale: l.evidence?.stale, customer: Boolean(l.evidence?.customerProvided) })}</td><td class="num">${l.total == null ? '<span class="warn">No price yet</span>' : unitMoney(l.total, cur)}</td></tr>`).join('')}
   <tr class="total-row"><th scope="row" colspan="3">${c.missing.length ? 'Total so far (not the full cost yet)' : 'Total'}</th><td class="num"><strong>${unitMoney(c.total, cur)}</strong></td></tr>
   </tbody></table></div>
   ${c.missing.length ? `<p class="warn small">${esc(c.headline.state === 'unknown' ? c.headline.text : `Still needs a price: ${c.missing.map((m) => m.label).join(', ')}.`)}</p>` : ''}
@@ -796,7 +796,7 @@ function priceSources(o) {
   const seen = new Set();
   const items = rows.filter((l) => { const k = `${l.evidence.provider}|${l.evidence.sourceUrl}`; if (seen.has(k)) return false; seen.add(k); return true; });
   return `<ul class="small">${items.map((l) => `<li><b>${esc(l.label)}</b>: ${esc(FRIENDLY_STATUS[l.status] || l.status)} from ${esc(l.evidence.planningAllowance ? 'our planning figures (not a quote)' : l.evidence.provider || 'an unknown source')}${l.evidence.observedAt ? `, checked ${esc(String(l.evidence.observedAt).slice(0, 10))}` : ''}${l.evidence.stale ? ' (needs a fresh check)' : ''}${safeHref(l.evidence.sourceUrl) ? ` <a href="${safeHref(l.evidence.sourceUrl)}" target="_blank" rel="noopener">source</a>` : ''}</li>`).join('')}</ul>
-  <p class="small muted">"Our estimate" is a planning figure, not a quote. No price here is a live booking price unless it says "Live price". All sources are on the <a href="?tab=sources" data-tab-link="sources">Research &amp; Sources</a> tab.</p>`;
+  <p class="small muted">"Our estimate" is our best guess, not a quote. No price here is a live booking price unless it says "Live price". All sources are on the <a href="?tab=sources" data-tab-link="sources">Research &amp; Sources</a> tab.</p>`;
 }
 
 function whyThisOption(o, x, report) {

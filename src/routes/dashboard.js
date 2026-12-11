@@ -233,7 +233,7 @@ router.get('/', (req, res, next) => require('./advisor').identify(req, res, next
       const rankedIds = new Set(ranked.map((c) => c.id));
       const rest = favorites.filter((c) => !rankedIds.has(c.id));
 
-      body = views.campingPage({ favorites, discoveries, qualified, ranked, rest, bookingById });
+      body = views.campingPage({ favorites, discoveries, qualified, ranked, rest, bookingById, admin: isAdmin(req) });
     } else if (activeTab === 'discover') {
       const rows = await buildDealBoard({ profile, startDate: startDate || undefined, preferences: selectedPrefs, filter, sort, dir, includeExcluded });
       const excludedCount = rows.excludedCount || 0;
