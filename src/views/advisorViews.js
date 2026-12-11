@@ -1174,6 +1174,13 @@ function termsPage({ user }) {
   const legal = require('../legal/documents');
   const body = `<main class="narrow privacy-page"><h1>Terms of Service and Beta Agreement</h1>
   <p class="muted small">Version ${esc(legal.TERMS_VERSION)}. Draft for the beta, written in plain English. It has not yet been reviewed by a lawyer.</p>
+  <aside class="lgs-short" aria-label="Terms in short"><h2>In short</h2><ul>
+    <li>This is a free early-access beta. It may have bugs and may change.</li>
+    <li>We help you plan and link you to other sites. We take no bookings, payments or card details.</li>
+    <li>Prices and drive times are estimates. Always check before you book.</li>
+    <li>For adults 18 and older. You can delete your account any time.</li>
+    <li>Minnesota law applies. The full terms are below.</li>
+  </ul></aside>
   ${legal.TERMS_SECTIONS.map(([h, t]) => `<section><h2>${esc(h)}</h2><p>${esc(t)}</p></section>`).join('\n  ')}
   <p><a href="/advisor/privacy">Read the Privacy Policy</a></p>
   </main>`;
@@ -1184,6 +1191,13 @@ function privacyPage({ user, analyticsOn, gpc, flash = null, searchDays, guestDa
   const body = `<main class="narrow privacy-page"><h1>Privacy and your data</h1>
   ${flash ? `<p class="flash" role="status">${esc(flash)}</p>` : ''}
   <p class="muted small">Draft for the public beta, written in plain English. It has not yet been reviewed by a lawyer. Version ${esc(require('../legal/documents').PRIVACY_VERSION)}, effective December 11, 2026. Operated by Gopu Shrestha, an individual in Minnesota, United States. For adults 18 and older. Privacy questions or requests: <a href="mailto:${esc(require('../legal/documents').PRIVACY_CONTACT)}">${esc(require('../legal/documents').PRIVACY_CONTACT)}</a>.</p>
+  <aside class="lgs-short" aria-label="Privacy in short"><h2>In short</h2><ul>
+    <li>We keep your name, email, a hashed password, your home airport and ZIP, and the trips you type.</li>
+    <li>We never sell your data. No ad trackers. We do not use your phone's GPS.</li>
+    <li>A few service providers (hosting, AI, weather, photos and maps) handle some of it to run the site. They are listed below.</li>
+    <li>You can download or delete your data any time on My account.</li>
+    <li>Questions: ${esc(require('../legal/documents').PRIVACY_CONTACT)}. The full policy is below.</li>
+  </ul></aside>
   <section class="beta-privacy" id="private-beta" aria-labelledby="pb-title">
   <h2 id="pb-title">Private beta: the short version</h2>
   <ul>

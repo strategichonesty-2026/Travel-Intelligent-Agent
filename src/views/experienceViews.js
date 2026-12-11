@@ -417,11 +417,11 @@ function betaPublicPage({ state = null, email = '', firstName = '', lastName = '
   <p>${state === 'owner' ? 'Please sign in with your password to use the site as the owner. To try the site as a tester, sign up with a different email (for example yourname+beta1@gmail.com).' : 'Good news: your tester account is already set up with this email. To keep your trips private, we never open an account from an email alone. Please open your personal link. It is the link you saved when you joined, so look for an email to yourself called &quot;My Let&#39;s Go Somewhere link&quot;, or a note or message where you saved it. You can also sign in with your password if you added one. Can&#39;t find your link? Tell the person who shared the beta with you and they will send you a new one.'}</p>
   <p><a class="ui-btn ui-btn-primary" href="/advisor/signin">Sign in</a> <a class="ui-btn ui-btn-ghost" href="#signup">Use a different email</a></p>
 </section>` : '';
-  const body = `${pageHead({ eyebrow: 'Private beta', title: 'A friendly helper for planning your vacation', sub: 'Let\'s Go Somewhere is free while we test it. Join with your name and email and start planning right away.' })}
+  const body = `${pageHead({ eyebrow: 'Free early access', title: 'A friendly helper for planning your vacation', sub: 'Free while we test it. Join in a minute and start planning right away.' })}
 ${back}
 <section class="lgs-panel lgs-beta-signup" id="signup" aria-labelledby="signup-title">
-  <h2 id="signup-title" class="lgs-panel-h">Join the beta</h2>
-  <p>Your name, email, a password (at least 10 characters), and your home airport and ZIP code. No email to check: you start straight away. We show your name at the top of the page and use your email only for your tester account. No newsletters, no selling, and you can delete your account at any time.</p>
+  <h2 id="signup-title" class="lgs-panel-h">Join free</h2>
+  <p>Name, email, a password, and your home airport and ZIP. No email to check, no newsletters, no selling. Delete your account any time.</p>
   ${msg ? `<p class="${msg[0]}" role="${msg[0] === 'error' ? 'alert' : 'status'}">${esc(msg[1])}</p>` : ''}
   <form method="post" action="/beta/register" class="lgs-addtask lgs-signup-fields">
     ${signedInEmail ? `<p class="ui-small">You are signed in as <b>${esc(signedInEmail)}</b>. Join with this account.</p><input type="hidden" name="email" value="${esc(signedInEmail)}">` : `<label for="beta-first" class="sr-only">First name</label>
@@ -439,7 +439,7 @@ ${back}
     <p class="ui-tiny ui-muted">Every search starts from your home airport and ZIP. You can change them later on your account page.</p>
     <p class="lgs-agree"><label><input type="checkbox" name="agree" value="on" required><span>I agree to the <a href="/advisor/terms" target="_blank" rel="noopener">Terms of Service and Beta Agreement</a>, and confirm that I have read the <a href="/advisor/privacy" target="_blank" rel="noopener">Privacy Policy</a>. I am 18 or older.</span></label></p>
     <div class="lgs-hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
-    <button type="submit" class="ui-btn ui-btn-primary">Join and start planning</button>
+    <button type="submit" class="ui-btn ui-btn-primary">Join free and start planning</button>
   </form>
   <p class="ui-tiny ui-muted">Already a tester? <a href="/advisor/signin">Sign in</a> with your email and password, or open your personal link. <a href="/privacy#beta-signup">How we use your email</a>.</p>
 </section>
@@ -454,7 +454,7 @@ ${back}
 <section aria-label="What it looks like" class="lgs-beta-shots">
 ${BETA_SHOTS.map((s) => `<figure class="lgs-panel"><img src="${esc(s.src)}" alt="${esc(`Screenshot: ${s.title}`)}" loading="lazy" width="1100" height="${s.src.includes('discover') ? 859 : 773}"><figcaption><b>${esc(s.title)}</b><span>${esc(s.text)}</span></figcaption></figure>`).join('\n')}
 </section>
-<p class="lgs-center"><a class="ui-btn ui-btn-ghost" href="#signup">Join the beta</a> <a class="ui-btn ui-btn-ghost" href="/">Look around first</a></p>`;
+<p class="lgs-center"><a class="ui-btn ui-btn-ghost" href="#signup">Join free</a> <a class="ui-btn ui-btn-ghost" href="/">Look around first</a></p>`;
   return page({ title: 'Private beta', body });
 }
 
@@ -509,7 +509,7 @@ function betaJoinPage({ state, invite = null, error = null, signedInEmail = null
     <label>Email<input type="email" value="${esc(invite.email)}" readonly aria-readonly="true"></label>
     ${signedInEmail === invite.email ? '<p class="ui-small">You are signed in with this email.</p>' : '<p class="ui-small">No password needed. This device will remember you, and you get a personal link to come back any time.</p>'}
     <p class="lgs-agree"><label><input type="checkbox" name="agree" value="on" required><span>I agree to the <a href="/advisor/terms" target="_blank" rel="noopener">Terms of Service and Beta Agreement</a>, and confirm that I have read the <a href="/advisor/privacy" target="_blank" rel="noopener">Privacy Policy</a>. I am 18 or older.</span></label></p>
-    <button class="ui-btn ui-btn-primary" type="submit">Join and start planning</button>
+    <button class="ui-btn ui-btn-primary" type="submit">Join free and start planning</button>
   </form>
   <p class="ui-tiny ui-muted">We keep your nickname, email and the trips you make. <a href="/privacy#private-beta">How we use your data</a>.</p>
 </section>`;

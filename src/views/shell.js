@@ -293,7 +293,7 @@ function siteHeader(opts = {}) {
       ${user || passwordAdmin ? whoBox({ profile, user, passwordAdmin, profileHref: accountHref || hrefFor('profile') }) : ''}
       <span class="sh-desktop-only">${user
     ? `<form class="sh-account-form" method="get" action="/advisor/before-you-go"><button type="submit">Sign out</button></form>`
-    : '<a class="sh-join" href="/beta/register">New here? <strong>Join the beta</strong></a><a class="sh-account" href="/advisor/signin">Sign in</a>'}</span>
+    : '<a class="sh-join" href="/beta/register">New here? <strong>Join free</strong></a><a class="sh-account" href="/advisor/signin">Sign in</a>'}</span>
       <button class="sh-toggle" type="button" aria-expanded="false" aria-controls="site-nav"><span class="sh-burger" aria-hidden="true"></span><span class="sh-toggle-text">Menu</span></button>
     </div>
   </div>
