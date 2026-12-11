@@ -64,6 +64,21 @@ function priceNote(text) {
 }
 
 const SWAPS = [
+  [/(?:Not checked yet|Unverified)[:\s\u2014-]*flight provider is in test mode, so no real flight or price is available/g, 'No flight price yet. Flight prices are not live here yet'],
+  [/flight lookup skipped for this page \(see top candidates only\)/g, 'flights are checked for the top picks only'],
+  [/\(cached this week\)/g, '(saved this week)'],
+  [/best season fit/gi, 'best time to go'],
+  [/Best season fit first\./g, 'Best time to go comes first.'],
+  [/amount not verified by the app/gi, "we haven't checked the amount"],
+  [/not verified by the app/gi, 'not checked'],
+  [/ ?See TECH_DECISION\.md's "Flexible Getaway Finder" entry for the full provider research behind this\./g, ''],
+  [/Every candidate is an honest search link unless Recreation\.gov is sourcing it directly \(shown as CHECK AVAILABILITY, never confirmed booked\)\./g, 'Most results are search links. Recreation.gov results say "Check availability". Nothing here is booked.'],
+  [/None of these sites gives the app live availability, so they are research only: the app builds a search link and you check dates and prices on the site\./g, "These sites don't share live availability with us. We build a search link. You check dates and prices on their site."],
+  [/Who we search and what they offer \(research only, no live availability\)/g, 'Who we search and what they offer (for planning only)'],
+  [/No live availability: search link only \(affiliate feed exists, not connected\)/g, 'Search link only. No live availability.'],
+  [/No live availability: search link only/g, 'Search link only. No live availability.'],
+  [/Provider directory/g, 'Travel company directory'],
+  [/Services and providers used/g, 'Where this came from'],
   [/Daily gratuities \(MSC calls this a hotel service charge\)/g, 'Tips (daily crew tips)'],
   [/Hotel service charge \(gratuities\)/g, 'Tips (daily crew tips)'],
   [/Daily gratuities/g, 'Daily tips'],
@@ -151,4 +166,28 @@ function plainHtml(html) {
   return String(html).replace(/<(script|style)[\s\S]*?<\/\1>|<[^>]*>|[^<]+/g, (part) => (part[0] === '<' ? part : plain(part)));
 }
 
-module.exports = { priceNote, plainHtml, CATEGORY_BLURB, prose, requirementText, requirementsSentence, labelFor, PRICE_LABEL, PRICE_HELP, SO_FAR_HELP, priceLabel, WATERFRONT_LABEL, waterfrontLabel, CONFIDENCE_LABEL, confidenceLabel, STATUS_WORDS, plain };
+// The rule given to the AI helper. The prompt itself lives in a frozen file, so we hand this in with the facts.
+const WRITING_RULE = 'Write at grade 7. Short sentences. No jargon. Never show codes or internal notes.';
+
+const CONTRACTIONS = [
+  [/\bI could not\b/g, "I couldn't"], [/\bI cannot\b/g, "I can't"], [/\bI do not\b/g, "I don't"], [/\bI have not\b/g, "I haven't"],
+  [/\bdo not\b/g, "don't"], [/\bdoes not\b/g, "doesn't"], [/\bcannot\b/g, "can't"], [/\bwill not\b/g, "won't"],
+  [/\bis not\b/g, "isn't"], [/\bare not\b/g, "aren't"], [/\bdid not\b/g, "didn't"], [/\bhave not\b/g, "haven't"],
+  [/\bYou are\b/g, "You're"], [/\byou are\b/g, "you're"], [/\bwe are\b/g, "we're"], [/\bWe are\b/g, "We're"],
+];
+const CHAT_PHRASES = [
+  [/I couldn't answer that one from verified data\./, "I couldn't check that one."],
+  [/I could not answer that one from verified data\./, "I couldn't check that one."],
+  [/Those dates are in the past, so I kept your trip dates as they were\. Which dates would you like instead\?/, 'Those dates have passed, so I kept your dates. Which dates do you want instead?'],
+  [/Same recommendation as before; costs were recalculated\./, 'Same pick as before. I updated the costs.'],
+  [/exceeds the (?:specified|stated) budget/gi, 'costs more than your budget'],
+];
+
+/** A chat reply (canned or AI): plain words, contractions, no codes. */
+function plainChat(text) {
+  if (text == null) return text;
+  const t = CHAT_PHRASES.reduce((x, [re, to]) => x.replace(re, to), prose(text));
+  return CONTRACTIONS.reduce((x, [re, to]) => x.replace(re, to), t);
+}
+
+module.exports = { WRITING_RULE, plainChat, priceNote, plainHtml, CATEGORY_BLURB, prose, requirementText, requirementsSentence, labelFor, PRICE_LABEL, PRICE_HELP, SO_FAR_HELP, priceLabel, WATERFRONT_LABEL, waterfrontLabel, CONFIDENCE_LABEL, confidenceLabel, STATUS_WORDS, plain };

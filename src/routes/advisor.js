@@ -12,6 +12,7 @@ const views = require('../views/advisorViews');
 const accounts = require('../advisor/accounts');
 const usageMeter = require('../advisor/usageMeter');
 const aiClient = require('../advisor/aiClient');
+const { plainChat } = require('../views/plainWords');
 const store = require('../advisor/store');
 const { parseTravelRequest } = require('../advisor/intentParser');
 const { buildReport, assemble } = require('../advisor/planService');
@@ -1015,7 +1016,7 @@ api.post('/trips/:id/messages', requireSameOrigin, async (req, res, next) => {
     if (!message || message.length > 500) return res.status(400).json({ error: 'message must be 1–500 characters' });
     const { trip: updated, reply, change } = await handleMessage(trip, message, { fetchImpl: providerFetch(req) });
     accounts.saveTrip(updated);
-    return res.json({ reply, change, recommendation: updated.report.recommendation });
+    return res.json({ reply: plainChat(reply), change, recommendation: updated.report.recommendation });
   } catch (err) {
     return next(err);
   }
