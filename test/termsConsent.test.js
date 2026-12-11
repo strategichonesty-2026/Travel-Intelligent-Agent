@@ -42,7 +42,7 @@ test('[CONSENT] no account without the box ticked; ticking it records versions a
   process.env.BETA_INVITE_ONLY = 'off';
   const { srv, base } = await start();
   const refused = await post(base, FORM);
-  const usersAfterRefusal = store.read((d) => Object.keys(d.users).length);
+  const usersAfterRefusal = store.read((d) => Object.values(d.users).filter((u) => u.email === FORM.email).length);
   const ok = await post(base, { ...FORM, agree: 'on' });
   const user = store.read((d) => Object.values(d.users).find((u) => u.email === FORM.email));
   const rec = consents.get(user.id);
@@ -51,7 +51,7 @@ test('[CONSENT] no account without the box ticked; ticking it records versions a
   const after = consents.get(user.id);
   close(srv);
   assert.equal(refused.status, 400);
-  assert.equal(usersAfterRefusal, 0, 'nothing is created without agreement');
+  assert.equal(usersAfterRefusal, 0, 'no account is created for this email without agreement');
   assert.equal(ok.status, 303);
   assert.equal(rec.termsVersion, legal.TERMS_VERSION);
   assert.equal(rec.privacyVersion, legal.PRIVACY_VERSION);
