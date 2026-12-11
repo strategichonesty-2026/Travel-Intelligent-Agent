@@ -943,5 +943,7 @@ body:not(.lgs-desk) { background: linear-gradient(180deg, #EAF6FA 0, #FFF6E4 420
 .bt-range { color: var(--teal); font-weight: 600; }
 
 .lgs-agree { font-size: .92rem; margin: 10px 0; }
-.lgs-agree label { display: flex; gap: 10px; align-items: flex-start; }
-.lgs-agree input { margin-top: 4px; flex: none; width: 20px; height: 20px; }
+.lgs-agree label { display: grid; grid-template-columns: 22px 1fr; column-gap: 10px; align-items: start; line-height: 1.45; }
+.lgs-agree input { margin: 2px 0 0; width: 20px; height: 20px; }
+.lgs-agree span { min-width: 0; }
+.lgs-agree a { display: inline; padding: 0; }

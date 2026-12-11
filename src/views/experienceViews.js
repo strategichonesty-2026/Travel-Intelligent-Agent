@@ -437,7 +437,7 @@ ${back}
     <label for="beta-zip" class="sr-only">Home ZIP code</label>
     <input id="beta-zip" name="homeZip" required maxlength="5" minlength="5" pattern="[0-9]{5}" title="5 digits, for example 55449" inputmode="numeric" autocomplete="postal-code" placeholder="Home ZIP code (US, 5 digits)" value="${esc(homeZip)}">
     <p class="ui-tiny ui-muted">Every search starts from your home airport and ZIP. You can change them later on your account page.</p>
-    <p class="lgs-agree"><label><input type="checkbox" name="agree" value="on" required> I agree to the <a href="/advisor/terms" target="_blank" rel="noopener">Terms of Service and Beta Agreement</a>, and confirm that I have read the <a href="/advisor/privacy" target="_blank" rel="noopener">Privacy Policy</a>. I am 18 or older.</label></p>
+    <p class="lgs-agree"><label><input type="checkbox" name="agree" value="on" required><span>I agree to the <a href="/advisor/terms" target="_blank" rel="noopener">Terms of Service and Beta Agreement</a>, and confirm that I have read the <a href="/advisor/privacy" target="_blank" rel="noopener">Privacy Policy</a>. I am 18 or older.</span></label></p>
     <div class="lgs-hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
     <button type="submit" class="ui-btn ui-btn-primary">Join and start planning</button>
   </form>
@@ -508,7 +508,7 @@ function betaJoinPage({ state, invite = null, error = null, signedInEmail = null
   <form method="post" class="stack">
     <label>Email<input type="email" value="${esc(invite.email)}" readonly aria-readonly="true"></label>
     ${signedInEmail === invite.email ? '<p class="ui-small">You are signed in with this email.</p>' : '<p class="ui-small">No password needed. This device will remember you, and you get a personal link to come back any time.</p>'}
-    <p class="lgs-agree"><label><input type="checkbox" name="agree" value="on" required> I agree to the <a href="/advisor/terms" target="_blank" rel="noopener">Terms of Service and Beta Agreement</a>, and confirm that I have read the <a href="/advisor/privacy" target="_blank" rel="noopener">Privacy Policy</a>. I am 18 or older.</label></p>
+    <p class="lgs-agree"><label><input type="checkbox" name="agree" value="on" required><span>I agree to the <a href="/advisor/terms" target="_blank" rel="noopener">Terms of Service and Beta Agreement</a>, and confirm that I have read the <a href="/advisor/privacy" target="_blank" rel="noopener">Privacy Policy</a>. I am 18 or older.</span></label></p>
     <button class="ui-btn ui-btn-primary" type="submit">Join and start planning</button>
   </form>
   <p class="ui-tiny ui-muted">We keep your nickname, email and the trips you make. <a href="/privacy#private-beta">How we use your data</a>.</p>
