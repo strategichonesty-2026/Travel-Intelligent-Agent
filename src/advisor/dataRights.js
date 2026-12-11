@@ -67,6 +67,7 @@ function exportAccount(userId) {
       searchHistory: doc.searches.filter((s) => s.ownerKey === ownerKey).map((s) => ({ text: s.text, tripId: s.tripId, at: new Date(s.at).toISOString() })),
       shareLinks: Object.values(doc.shares).filter((s) => tripIds.has(s.tripId)).map((s) => ({ tripId: s.tripId, createdAt: s.createdAt, revoked: Boolean(s.revoked) })),
       feedback: doc.feedback.filter((f) => f.userId === userId),
+      agreements: doc.consents?.[userId] ? [{ ...doc.consents[userId] }] : [],
       activeSessions: Object.values(doc.sessions).filter((s) => s.userId === userId).length,
     });
   });
@@ -118,6 +119,7 @@ function deleteAccount(userId) {
     for (const month of Object.values(doc.usage || {})) {
       if (month && month.searches && month.searches[ownerKey] !== undefined) delete month.searches[ownerKey];
     }
+    if (doc.consents) delete doc.consents[userId];
     delete doc.users[userId];
     return {
       ok: true,

@@ -48,7 +48,7 @@ function client(extraHeaders = {}) {
     async req(method, url, { form, headers = {}, json } = {}) {
       const h = { ...extraHeaders, ...headers, Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') };
       let body;
-      if (form) { body = new URLSearchParams(form).toString(); h['Content-Type'] = 'application/x-www-form-urlencoded'; }
+      if (form) { body = new URLSearchParams(/^\/beta\/(register|notify|join)/.test(url) && !('agree' in form) ? { agree: 'on', ...form } : form).toString(); h['Content-Type'] = 'application/x-www-form-urlencoded'; }
       if (json) { body = JSON.stringify(json); h['Content-Type'] = 'application/json'; }
       if (method !== 'GET' && !('Origin' in h)) h.Origin = base;
       const send = () => fetch(`${base}${url}`, { method, headers: h, body, redirect: 'manual' });
@@ -699,7 +699,7 @@ test('[REQ-22][TC-REQ22-021] public beta page: screenshots, helper wording, emai
   const imgs = [...pageRes.text.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]);
   const imgStatus = await Promise.all(imgs.map(async (src) => (await fetch(`${base}${src}`)).status));
   const got = {
-    status: pageRes.status, helper: /never sell trips, take bookings or take payments/.test(pageRes.text), emailOnly: (() => { const f = (pageRes.text.match(/<form method="post" action="\/beta\/register"[\s\S]*?<\/form>/) || [''])[0]; return [...f.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).join(',') === 'firstName,lastName,email,password,homeAirport,homeZip,website'; })(),
+    status: pageRes.status, helper: /never sell trips, take bookings or take payments/.test(pageRes.text), emailOnly: (() => { const f = (pageRes.text.match(/<form method="post" action="\/beta\/register"[\s\S]*?<\/form>/) || [''])[0]; return [...f.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).join(',') === 'firstName,lastName,email,password,homeAirport,homeZip,agree,website'; })(),
     imgs: imgs.length, imgStatus, noOwnerPages: !/planning-desk|privacy\.jpg|account\.jpg|admin/.test(imgs.join(' ')),
     one: one.location, two: two.location, bad: bad.status, botStored: list.some((w) => w.email === 'bot@example.test'),
     stored: list.map((w) => w.email).sort(), keys: Object.keys(list[0]).sort(), accounts: store.read((d) => Object.values(d.users).filter((u) => /pat@|quin@/.test(u.email)).length),
