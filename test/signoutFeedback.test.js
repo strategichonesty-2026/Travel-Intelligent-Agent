@@ -14,7 +14,7 @@ async function boot() {
   return { srv, base, form, close };
 }
 const cookieOf = (r) => (r.headers.getSetCookie() || []).map((c) => c.split(';')[0]).join('; ');
-const SIGNUP = { firstName: 'Tess', lastName: 'T', email: 'tess@example.test', password: 'Tester-Pass-2026-xyz', homeAirport: 'DEN', homeZip: '80202' };
+const SIGNUP = { firstName: 'Tess', lastName: 'T', email: 'tess@example.test', password: 'Tester-Pass-2026-xyz', homeAirport: 'DEN', homeZip: '80202', agree: 'on' };
 
 test('[TC-SIGNOUT-ASK] signed-out visitors see a Join link next to Sign in', async () => {
   const { close, base } = await boot();

@@ -25,6 +25,7 @@ const desk = require('../experience/planningDesk');
 const { requireSameOrigin } = require('../middleware/adminAuth');
 const { isSiteAdmin, REALM } = require('../testCenter/access');
 
+const consents = require('../advisor/consents');
 const router = express.Router();
 
 router.get('/my-tasks', identify, (req, res) => {
@@ -201,6 +202,8 @@ function registerHandler(req, res) {
   // A hidden "website" box: people never fill it, simple bots do. Pretend it worked.
   if (req.body?.website) return res.redirect(303, '/beta/register?joined=full#signup');
   const keep = () => ({ email: String(req.body?.email || '').slice(0, 254), firstName: String(req.body?.firstName || '').slice(0, 40), lastName: String(req.body?.lastName || '').slice(0, 40), homeAirport: String(req.body?.homeAirport || '').slice(0, 10), homeZip: String(req.body?.homeZip || '').slice(0, 10) });
+  // Agreeing to the Terms and Privacy Policy is required (2026-12-11). Nothing is stored without it.
+  if (!consents.agreed(req.body)) return res.status(400).send(views.betaPublicPage({ state: 'noagree', signedInEmail: req.user?.email || null, ...keep() }));
   // Home airport and ZIP are required (owner request 2026-12-10): every search starts from them.
   const home = travelProfile.validate({ homeAirport: req.body?.homeAirport, homeZip: req.body?.homeZip });
   if (!home.ok) return res.status(400).send(views.betaPublicPage({ state: 'badhome', homeError: home.error, signedInEmail: req.user?.email || null, ...keep() }));
@@ -211,6 +214,7 @@ function registerHandler(req, res) {
   if (r.state === 'bad' || r.state === 'noname' || r.state === 'nopass') return res.status(400).send(views.betaPublicPage({ state: r.state, ...keep() }));
   if (r.state !== 'joined') return res.redirect(303, `/beta/register?joined=${r.state}#signup`);
   travelProfile.save(r.user.id, { homeAirport: home.profile.homeAirport, homeZip: home.profile.homeZip });
+  consents.record(r.user.id, { source: 'signup' });
   if (!req.user || req.user.id !== r.user.id) startSession(req, res, r.user, { long: true });
   return res.redirect(303, '/beta/welcome');
 }
@@ -250,11 +254,16 @@ router.get('/beta/join/:token', linkLimit, identify, (req, res) => {
 
 router.post('/beta/join/:token', linkLimit, identify, requireSameOrigin, (req, res) => {
   noStore(res);
+  if (!consents.agreed(req.body)) {
+    const c = beta.checkInvite(req.params.token);
+    if (c.ok) return res.status(400).send(views.betaJoinPage({ state: 'ok', invite: c.invite, error: 'noagree', signedInEmail: req.user?.email || null }));
+  }
   const r = beta.acceptInvite(req.params.token, { password: req.body?.password || null, signedInUser: req.user });
   if (!r.ok) {
     if (r.invite) return res.status(400).send(views.betaJoinPage({ state: 'ok', invite: r.invite, error: r.reason === 'signin' ? 'signin' : r.error, signedInEmail: req.user?.email || null }));
     return res.status(r.reason === 'invalid' ? 404 : 410).send(views.betaJoinPage({ state: r.reason }));
   }
+  consents.record(r.user.id, { source: 'invite' });
   if (!req.user || req.user.id !== r.user.id) startSession(req, res, r.user, { long: true });
   return res.redirect(303, '/beta/welcome');
 });

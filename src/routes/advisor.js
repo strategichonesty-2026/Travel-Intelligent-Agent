@@ -782,6 +782,10 @@ pages.post('/account/delete', requireSameOrigin, (req, res) => {
 
 /* ---------- privacy page and choices ---------- */
 
+pages.get('/terms', (req, res) => {
+  res.send(views.termsPage({ user: req.user }));
+});
+
 pages.get('/privacy', (req, res) => {
   const cookies = parseCookies(req.headers.cookie);
   res.send(views.privacyPage({

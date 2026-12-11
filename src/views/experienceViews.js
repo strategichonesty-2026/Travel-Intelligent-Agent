@@ -407,6 +407,7 @@ function betaPublicPage({ state = null, email = '', firstName = '', lastName = '
     nopass: ['error', 'Please choose a password of at least 10 characters. You will use it with your email to sign in again.'],
     nohome: ['error', 'Please add your home airport (3 letters, like MSP) and your home ZIP code (5 digits, like 55449). Every search starts from them.'],
     badhome: ['error', homeError || 'Please check your home airport and ZIP code.'],
+    noagree: ['error', 'Please tick the box to agree to the Terms and confirm you have read the Privacy Policy, so we can set up your account.'],
     1: ['flash', 'Thank you! You are on the list.'],
     again: ['flash', 'You are already on the list.'],
   }[state];
@@ -436,6 +437,7 @@ ${back}
     <label for="beta-zip" class="sr-only">Home ZIP code</label>
     <input id="beta-zip" name="homeZip" required maxlength="5" minlength="5" pattern="[0-9]{5}" title="5 digits, for example 55449" inputmode="numeric" autocomplete="postal-code" placeholder="Home ZIP code (US, 5 digits)" value="${esc(homeZip)}">
     <p class="ui-tiny ui-muted">Every search starts from your home airport and ZIP. You can change them later on your account page.</p>
+    <p class="lgs-agree"><label><input type="checkbox" name="agree" value="on" required> I agree to the <a href="/advisor/terms" target="_blank" rel="noopener">Terms of Service and Beta Agreement</a>, and confirm that I have read the <a href="/advisor/privacy" target="_blank" rel="noopener">Privacy Policy</a>. I am 18 or older.</label></p>
     <div class="lgs-hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
     <button type="submit" class="ui-btn ui-btn-primary">Join and start planning</button>
   </form>
@@ -502,10 +504,11 @@ function betaJoinPage({ state, invite = null, error = null, signedInEmail = null
     body = `<section class="lgs-panel lgs-join">
   <p>Hi ${esc(invite.nickname)}! You are invited to try <b>Let's Go Somewhere</b>, a free travel planning helper. There are no bookings, payments or subscriptions.</p>
   ${needsSignin ? `<p class="flash" role="status">There is already an account for ${esc(invite.email)}. Please <a href="/advisor/signin">sign in</a> to it, then open your invitation link again.</p>` : ''}
-  ${error && !needsSignin ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
+  ${error && !needsSignin ? `<p class="error" role="alert">${esc(error === 'noagree' ? 'Please tick the box to agree to the Terms and confirm you have read the Privacy Policy.' : error)}</p>` : ''}
   <form method="post" class="stack">
     <label>Email<input type="email" value="${esc(invite.email)}" readonly aria-readonly="true"></label>
     ${signedInEmail === invite.email ? '<p class="ui-small">You are signed in with this email.</p>' : '<p class="ui-small">No password needed. This device will remember you, and you get a personal link to come back any time.</p>'}
+    <p class="lgs-agree"><label><input type="checkbox" name="agree" value="on" required> I agree to the <a href="/advisor/terms" target="_blank" rel="noopener">Terms of Service and Beta Agreement</a>, and confirm that I have read the <a href="/advisor/privacy" target="_blank" rel="noopener">Privacy Policy</a>. I am 18 or older.</label></p>
     <button class="ui-btn ui-btn-primary" type="submit">Join and start planning</button>
   </form>
   <p class="ui-tiny ui-muted">We keep your nickname, email and the trips you make. <a href="/privacy#private-beta">How we use your data</a>.</p>

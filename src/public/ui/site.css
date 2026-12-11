@@ -941,3 +941,7 @@ body:not(.lgs-desk) { background: linear-gradient(180deg, #EAF6FA 0, #FFF6E4 420
 .lgs-geo-hint.is-bad { color: #A33A22; font-weight: 600; }
 
 .bt-range { color: var(--teal); font-weight: 600; }
+
+.lgs-agree { font-size: .92rem; margin: 10px 0; }
+.lgs-agree label { display: flex; gap: 10px; align-items: flex-start; }
+.lgs-agree input { margin-top: 4px; flex: none; width: 20px; height: 20px; }

@@ -80,6 +80,7 @@ function createApp(options = {}) {
   app.use('/getaways', getawaysRouter);
   // Short address for the privacy page linked from every footer.
   app.get('/privacy', (req, res) => res.redirect(302, '/advisor/privacy'));
+  app.get('/terms', (req, res) => res.redirect(302, '/advisor/terms'));
   app.use('/trip', advisor.alias);
   app.use('/advisor', advisor.pages);
   // Let's Go Somewhere sections (My Tasks, Travel Companion) and the owner's Planning Desk.

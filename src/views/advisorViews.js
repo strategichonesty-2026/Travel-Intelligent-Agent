@@ -1169,10 +1169,21 @@ function tripsPage({ user, trips, history, details = {} }) {
   return layout({ title: 'My trips', body, user, active: 'trips' });
 }
 
+/** The Terms of Service and Beta Agreement (draft text lives in src/legal/documents.js). */
+function termsPage({ user }) {
+  const legal = require('../legal/documents');
+  const body = `<main class="narrow privacy-page"><h1>Terms of Service and Beta Agreement</h1>
+  <p class="muted small">Version ${esc(legal.TERMS_VERSION)}. Draft for the beta, written in plain English. It has not yet been reviewed by a lawyer.</p>
+  ${legal.TERMS_SECTIONS.map(([h, t]) => `<section><h2>${esc(h)}</h2><p>${esc(t)}</p></section>`).join('\n  ')}
+  <p><a href="/advisor/privacy">Read the Privacy Policy</a></p>
+  </main>`;
+  return layout({ title: 'Terms of Service and Beta Agreement', body, user });
+}
+
 function privacyPage({ user, analyticsOn, gpc, flash = null, searchDays, guestDays }) {
   const body = `<main class="narrow privacy-page"><h1>Privacy and your data</h1>
   ${flash ? `<p class="flash" role="status">${esc(flash)}</p>` : ''}
-  <p class="muted small">Draft for the public beta, written in plain English. It has not yet been reviewed by a lawyer.</p>
+  <p class="muted small">Draft for the public beta, written in plain English. It has not yet been reviewed by a lawyer. Version ${esc(require('../legal/documents').PRIVACY_VERSION)}, effective December 11, 2026. Operated by Gopu Shrestha, an individual in Minnesota, United States. For adults 18 and older. Privacy questions or requests: <a href="mailto:${esc(require('../legal/documents').PRIVACY_CONTACT)}">${esc(require('../legal/documents').PRIVACY_CONTACT)}</a>.</p>
   <section class="beta-privacy" id="private-beta" aria-labelledby="pb-title">
   <h2 id="pb-title">Private beta: the short version</h2>
   <ul>
@@ -1194,6 +1205,18 @@ function privacyPage({ user, analyticsOn, gpc, flash = null, searchDays, guestDa
     <li><strong>How long</strong>: until the beta ends, or sooner if you delete your account or ask us to remove your email.</li>
   </ul>
   </section>
+
+  <h2 id="outside-services">Outside services that handle some of your information</h2>
+  <p>We do not sell your personal information and we do not share it for advertising. We use these service providers to run the site:</p>
+  <ul>
+    <li><strong>Hosting (Railway)</strong>: stores the site and its data.</li>
+    <li><strong>AI provider (Anthropic)</strong>: to understand a trip request and write suggestions, the text of your request, with phone, passport, ID and card numbers removed first, may be sent to the provider. We do not send your name, email or password. Please do not type sensitive details into your request.</li>
+    <li><strong>Weather (Open-Meteo)</strong>: receives trip destinations, not who you are.</li>
+    <li><strong>Photos and maps (Wikimedia, other photo hosts, OpenStreetMap)</strong>: your browser loads images and map tiles from them, so they can see your IP address and browser type, as with any website.</li>
+    <li><strong>Travel and partner links (for example Google, airlines, hotels, Aviasales through Travelpayouts, Viator)</strong>: when you click a link you leave this site and that company's own privacy policy applies. Partner links may set their own cookies and we may earn a commission.</li>
+  </ul>
+  <p>We do not use your device's precise location (GPS). We use only the home airport and ZIP code you type. We use no outside advertising or analytics trackers. Where your browser sends "Do Not Track" or "Global Privacy Control" signals, we respect the Global Privacy Control signal for analytics choices on this page.</p>
+  <p>Deleting your account also deletes the record of when you agreed to the Terms and Privacy Policy.</p>
   <h2>What we store</h2>
   <ul>
     <li><strong>Your trip request</strong>: the words you type, so we can plan the trip and show it back to you.</li>
@@ -1237,4 +1260,5 @@ function errorPage({ status, message, user }) {
   return layout({ title: `Error ${status}`, body: `<main class="narrow"><h1>${esc(message)}</h1><p><a href="/">Back to the Advisor</a></p></main>`, user });
 }
 
-module.exports = { landingPage, dashboardPage, authPage, accountPage, adminPage, errorPage, privacyPage, tripsPage, layout, tripTile, esc, money, statusBadge, safeHref, totalHtml, DASHBOARD_TABS, EXAMPLES, __test: { gallery, imageFigure } };
+module.exports = {
+  termsPage, landingPage, dashboardPage, authPage, accountPage, adminPage, errorPage, privacyPage, tripsPage, layout, tripTile, esc, money, statusBadge, safeHref, totalHtml, DASHBOARD_TABS, EXAMPLES, __test: { gallery, imageFigure } };
