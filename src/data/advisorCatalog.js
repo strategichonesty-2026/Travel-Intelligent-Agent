@@ -314,7 +314,7 @@ const OPTIONS = [
     included: ['Room', 'All meals and drinks at the resort', 'Pools and beach'],
     excluded: ['Flights', 'Airport transfers', 'Tips (optional)', 'Excursions', 'Mexico tourist fees (if charged)'],
     highlights: ['Adults-only', 'Beachfront in the Cancún Hotel Zone', 'Sea-view double rooms advertised'],
-    limitations: ['Advertised rate was for Feb 1–7, 2026, not January 2027', 'No verified photo of this exact resort available — destination photos shown'],
+    limitations: ['The listed price was for Feb 1–7, 2026, not January 2027', 'No verified photo of this exact resort available — destination photos shown'],
     accommodationOptions: [
       {
         id: 'ocean_view', label: 'Sea-view double room', tags: ['ocean_view'],
