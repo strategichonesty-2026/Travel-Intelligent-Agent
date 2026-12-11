@@ -112,7 +112,7 @@ const DESK_NAV = [
   { id: 'desk-overview', label: 'Overview', href: '/planning-desk', icon: 'list' },
   { id: 'desk-insights', label: 'Customer Insights', href: '/planning-desk/insights', icon: 'users' },
   { id: 'desk-evidence', label: 'Research & Evidence', href: '/planning-desk/evidence', icon: 'search' },
-  { id: 'desk-providers', label: 'Provider Monitoring', href: '/planning-desk/providers', icon: 'bolt' },
+  { id: 'desk-providers', label: 'Source Monitoring', href: '/planning-desk/providers', icon: 'bolt' },
   { id: 'test-center', label: 'Test Center', href: '/test-center', icon: 'check' },
   { id: 'desk-backlog', label: 'Improvement Backlog', href: '/planning-desk/backlog', icon: 'sparkle' },
   { id: 'desk-testers', label: 'Beta testers', href: '/planning-desk/testers', icon: 'users' },
@@ -423,7 +423,7 @@ function pageDocument({ title, body, headExtra = '', bodyClass = '', header = {}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · Let's Go Somewhere</title>
-<meta name="description" content="Your personal travel advisor: researched trips, honest prices and evidence, and links to book with the provider.">
+<meta name="description" content="Your personal travel advisor: researched trips, honest prices and evidence, and links to book with the travel company.">
 ${headAssets()}
 ${headExtra}
 </head>

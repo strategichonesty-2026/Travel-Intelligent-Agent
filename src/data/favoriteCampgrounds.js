@@ -886,7 +886,7 @@ const SIMILAR_CAMPGROUND_DISCOVERY = [
     drivingHoursFrom55449: 3,
     officialWebsiteUrl: null,
     officialReservationUrl: null,
-    noReservationReason: 'Aggregator listings (RoverPass via AAA Trip Canvas) describe instant online booking from $60/night, but no direct reservation URL for this specific property was surfaced in search results this pass — only phone numbers ((320) 839-3701 / (800) 936-7386) and third-party aggregator pages were found.',
+    noReservationReason: 'Third-party sites (RoverPass via AAA Trip Canvas) say you can book online from $60/night. We found no direct booking link for this campground. Call (320) 839-3701 or (800) 936-7386.',
     seasonOfOperation: 'Conflicting: one aggregator gives closed dates Sept 11 - April 14 (i.e. open mid-April - early September), another gives April 1 - October 31 — not independently confirmed.',
     siteTypes: ['6 full-hookup RV sites (per one aggregator) or ~94 total sites (per another, inconsistent counts)', '2 cabins', '4 tent sites'],
     waterfrontStatus: WATERFRONT_STATUS.LAKE_ACCESS,

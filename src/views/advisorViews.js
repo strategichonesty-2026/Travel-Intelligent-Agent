@@ -623,7 +623,7 @@ function sourcesPanel(report) {
   <li>${statusBadge('UNAVAILABLE')} ${esc(PRICE_HELP.UNAVAILABLE)}</li></ul></section>
   <section class="panel-block"><h3>How the ranking works</h3><p>${esc(report.rankingPolicy)}</p><ul class="weights">${Object.entries(report.weights).map(([k, w]) => `<li>${esc(report.factorLabels[k])}: ${esc(w)}%</li>`).join('')}</ul></section>
   <section class="panel-block"><h3>Data sources used</h3><ul class="small">${Object.entries(report.providers).map(([k, v]) => `<li><b>${esc(k)}:</b> ${esc(v)}</li>`).join('')}</ul>
-  ${report.options.some((o) => (o.providerChecks || []).length) ? `<h4>Provider checks for this trip</h4><ul class="small">${report.options.flatMap((o) => (o.providerChecks || []).map((c) => `<li>${esc(o.shortName)} · ${esc(c.product)}: ${esc(c.provider)} — ${esc(c.status.replace(/_/g, ' ').toLowerCase())}${c.note ? ` <span class="muted">(${esc(c.note)})</span>` : ''}</li>`)).join('')}</ul>` : ''}
+  ${report.options.some((o) => (o.providerChecks || []).length) ? `<h4>Travel company checks for this trip</h4><ul class="small">${report.options.flatMap((o) => (o.providerChecks || []).map((c) => `<li>${esc(o.shortName)} · ${esc(c.product)}: ${esc(c.provider)} — ${esc(c.status.replace(/_/g, ' ').toLowerCase())}${c.note ? ` <span class="muted">(${esc(c.note)})</span>` : ''}</li>`)).join('')}</ul>` : ''}
   <ul class="sources">${report.sources.map((s) => safeHref(s.url) ? `<li><span class="pill soft">${esc(s.kind)}</span> <a href="${safeHref(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a></li>` : '').join('')}</ul></section>`;
 }
 
@@ -1083,10 +1083,10 @@ function accountPage({ user, plan, usage, trips, history, plans, beta = null, da
 function adminPage({ month, ai, errors, counts, feedback, observations, options, flash, users, backups = [], adminAccess = [], recovery = null }) {
   const body = `<main class="narrow wide"><h1>Advisor admin</h1>${flash ? `<p class="flash">${esc(flash)}</p>` : ''}
   <section class="stat-row"><div><span>Trip plans this month</span><strong>${esc(month.plansBuilt)}</strong></div><div><span>AI spend this month</span><strong>$${esc(ai.spentUsd.toFixed(4))}</strong><small>cap $${esc(ai.capUsd.toFixed(2))} · ${ai.configured ? esc(ai.model) : 'AI off'}</small></div><div><span>AI calls / refused by cap</span><strong>${esc(month.aiCalls)} / ${esc(month.aiRefused)}</strong></div><div><span>Accounts</span><strong>${esc(counts.users)}</strong></div><div><span>Trips stored</span><strong>${esc(counts.trips)}</strong></div></section>
-  <section class="panel-block"><h3>Provider calls this month</h3><ul>${Object.entries(month.providerCalls).map(([k, v]) => `<li>${esc(k)}: ${esc(v)}</li>`).join('') || '<li class="muted">none</li>'}</ul></section>
+  <section class="panel-block"><h3>Source calls this month</h3><ul>${Object.entries(month.providerCalls).map(([k, v]) => `<li>${esc(k)}: ${esc(v)}</li>`).join('') || '<li class="muted">none</li>'}</ul></section>
   <section class="panel-block"><h3>Recent provider errors</h3>${errors.length ? `<ul class="small">${errors.map((e) => `<li>${esc(e.at)} · <b>${esc(e.provider)}</b> · ${esc(e.message)}</li>`).join('')}</ul>` : '<p class="muted">None.</p>'}</section>
   <section class="panel-block"><h3>Record a price you checked (manual verification)</h3>
-  <p class="small muted">Use this after checking a provider's site yourself. It is stored with your source link and date and shown as ADVERTISED (or ESTIMATED) — never as verified live.</p>
+  <p class="small muted">Use this after checking the travel company's site yourself. It is stored with your source link and date and shown as ADVERTISED (or ESTIMATED) — never as verified live.</p>
   <form method="post" action="/advisor/admin/prices" class="stack">
     <label>Option<select name="optionId">${options.map((o) => `<option value="${esc(o.id)}">${esc(o.shortName)}</option>`).join('')}</select></label>
     <label>What it prices (e.g. accommodation:balcony or fee:service_charge)<input name="target" required pattern="(accommodation|fee):[a-z_]+" maxlength="60"></label>
@@ -1095,7 +1095,7 @@ function adminPage({ month, ai, errors, counts, feedback, observations, options,
     <label>Basis<select name="basis"><option>per_person</option><option>per_room_per_night</option><option>per_person_per_night</option><option>per_room</option><option>total</option></select></label>
     <label>Status<select name="status"><option>ADVERTISED</option><option>ESTIMATED</option><option>UNAVAILABLE</option></select></label>
     <label>Source URL (https)<input name="sourceUrl" type="url" required maxlength="500"></label>
-    <label>Provider name<input name="provider" required maxlength="80"></label>
+    <label>Source name<input name="provider" required maxlength="80"></label>
     <label>Note (dates, cabin, what's included)<input name="note" maxlength="300"></label>
     <label>Reviewer<input name="reviewer" required maxlength="80"></label>
     <button class="btn-primary" type="submit">Save observation</button>
