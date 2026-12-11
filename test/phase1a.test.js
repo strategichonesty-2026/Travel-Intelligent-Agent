@@ -99,7 +99,7 @@ test('1A: the Discover page HTML shows no VERIFIED flight price for test-mode da
   await withDuffelOffer(buildMspLasRoundTripOffer({ live_mode: false }), () => withServer(async (base) => {
     const html = await (await fetch(`${base}/?tab=discover&filter=warm&startDate=${JANUARY_THURSDAY}`)).text();
     assert.doesNotMatch(html, /flight only &middot; VERIFIED/);
-    assert.match(html, /test mode/);
+    assert.match(html, /No flight price yet/);
   }));
 });
 

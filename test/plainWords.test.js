@@ -42,3 +42,27 @@ test('camping page shows no codes, debug lines or research notes', async () => {
     server.close();
   }
 });
+
+test('chat replies: contractions, plain phrases, no codes', () => {
+  assert.equal(w.plainChat('I could not answer that one from verified data.'), "I couldn't check that one.");
+  assert.equal(w.plainChat('Same recommendation as before; costs were recalculated.'), 'Same pick as before. I updated the costs.');
+  assert.match(w.plainChat('This option is DIRECT_WATERFRONT and you are over budget.'), /On the water and you're over budget/);
+});
+
+test('the AI helper gets the writing rule with the facts and its answer is cleaned', async () => {
+  const aiClient = require('../src/advisor/aiClient');
+  createApp(); // installs the wrapper
+  let seen = null;
+  aiClient.setClientForTests({ beta: { messages: { create: async (req) => { seen = req; return { stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 10 }, content: [{ type: 'text', text: 'You are fine. It is not verified.' }] }; } } } });
+  const prev = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'test-key';
+  try {
+    const out = await aiClient.answerFromFacts('Is it warm?', { weather: 'warm' });
+    assert.ok(seen, 'the AI was called');
+    assert.match(seen.messages[0].content, /Write at grade 7\. Short sentences\. No jargon\. Never show codes or internal notes\./);
+    assert.equal(out.text, "You're fine. It isn't verified.");
+  } finally {
+    if (prev === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = prev;
+    aiClient.setClientForTests(null);
+  }
+});

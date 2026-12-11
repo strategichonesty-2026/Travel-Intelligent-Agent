@@ -3,6 +3,7 @@ const path = require('path');
 const { Buffer } = require('buffer');
 const express = require('express');
 const { plainHtml } = require('./views/plainWords');
+require('./advisor/plainAi').install();
 const helmet = require('helmet');
 const recommendationsRouter = require('./routes/recommendations');
 const campgroundsRouter = require('./routes/campgrounds');

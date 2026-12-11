@@ -5,7 +5,7 @@
  * Every dynamic value goes through esc().
  */
 
-const { PRICE_LABEL: STATUS_LABEL, PRICE_HELP, CATEGORY_BLURB, priceLabel: plainPriceLabel, labelFor } = require('./plainWords');
+const { PRICE_LABEL: STATUS_LABEL, PRICE_HELP, CATEGORY_BLURB, plainChat, priceLabel: plainPriceLabel, labelFor } = require('./plainWords');
 
 const DASHBOARD_TABS = [
   { id: 'overview', label: 'Overview' },
@@ -893,7 +893,7 @@ function chatPanel(trip, { readOnly }) {
   return `<aside class="chat" id="chat" aria-label="Ask your advisor">
   <button class="chat-toggle" type="button" aria-expanded="false" aria-controls="chat-body">Ask your advisor</button>
   <div class="chat-body" id="chat-body">
-    <div class="chat-log" aria-live="polite">${history.length ? history.map((h) => `<p class="me">${esc(h.message)}</p><p class="bot">${esc(h.reply)}</p>`).join('') : '<p class="bot">Ask me to change the budget or dates, show balcony cabins, find a cheaper option, compare two trips, or ask about food and beaches.</p>'}</div>
+    <div class="chat-log" aria-live="polite">${history.length ? history.map((h) => `<p class="me">${esc(h.message)}</p><p class="bot">${esc(plainChat(h.reply))}</p>`).join('') : '<p class="bot">Ask me to change the budget or dates, show balcony cabins, find a cheaper option, compare two trips, or ask about food and beaches.</p>'}</div>
     <form class="chat-form" method="post" action="/advisor/trips/${esc(trip.id)}/messages">
       <label for="chat-input" class="sr-only">Your question</label>
       <input id="chat-input" name="message" maxlength="500" autocomplete="off" placeholder="What if our budget increases to $2,300?">
