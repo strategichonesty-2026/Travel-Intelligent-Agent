@@ -24,7 +24,7 @@ const { recordActual, recordCase, blocked } = require('./helpers/testCenter');
 const ADMIN = { username: 'admin', password: 'test-only-admin-password' };
 const adminAuth = { Authorization: `Basic ${Buffer.from(`${ADMIN.username}:${ADMIN.password}`).toString('base64')}` };
 const CUSTOMER = [['Discover', '/'], ['My Trips', '/advisor/trips'], ['My Tasks', '/my-tasks'], ['Travel Companion', '/companion']];
-const DESK = [['Overview', '/planning-desk'], ['Customer Insights', '/planning-desk/insights'], ['Research & Evidence', '/planning-desk/evidence'], ['Provider Monitoring', '/planning-desk/providers'], ['Test Center', '/test-center'], ['Improvement Backlog', '/planning-desk/backlog']];
+const DESK = [['Overview', '/planning-desk'], ['Customer Insights', '/planning-desk/insights'], ['Research & Evidence', '/planning-desk/evidence'], ['Source Monitoring', '/planning-desk/providers'], ['Test Center', '/test-center'], ['Improvement Backlog', '/planning-desk/backlog']];
 
 let server;
 let base;
@@ -126,7 +126,7 @@ test('[REQ-21][TC-REQ21-011] Planning Desk is restricted to the site owner', asy
     const w = await visitor.req('GET', url, { headers: wrong });
     const c = await customer.req('GET', url);
     const o = await owner.req('GET', url);
-    got[url] = { visitor: v.status, wrongPassword: w.status, customer: c.status, owner: o.status, visitorSeesDeskMenu: /Customer Insights|Provider Monitoring/.test(v.text) };
+    got[url] = { visitor: v.status, wrongPassword: w.status, customer: c.status, owner: o.status, visitorSeesDeskMenu: /Customer Insights|Source Monitoring/.test(v.text) };
   }
   const unknown = await owner.req('GET', '/planning-desk/not-a-section');
   const saved = process.env.ADMIN_PASSWORD;

@@ -313,7 +313,7 @@ test('[REQ-16][TC-REQ16-008] the report says which providers were checked for ea
     recordActual(t, { providers: report.providers, checks: report.options.map((o) => ({ id: o.id, checks: o.providerChecks.map((c) => `${c.provider}:${c.status}`) })) });
     assert.match(report.providers.activities, /Viator/);
     assert.match(report.providers.flights, /Aviasales/);
-    assert.match(html, /Provider checks for this trip/);
+    assert.match(html, /Travel company checks for this trip/);
     assert.deepEqual(again.options.map((o) => o.id).sort(), report.options.map((o) => o.id).sort(), 're-assembling stored research needs no provider calls');
     // The catalog itself is never changed by provider results.
     assert.ok(!catalog.OPTIONS.some((o) => o.extraFlightObservations || o.excursionObservations));

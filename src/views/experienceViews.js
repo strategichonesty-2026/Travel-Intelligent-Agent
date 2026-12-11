@@ -84,7 +84,7 @@ function tasksPage({ groups = [], flash = null }) {
     body: `${pageHead({ eyebrow: 'Your preparation', title: 'My Tasks', sub: 'A simple checklist that grows with your trip. Tick things off as you go.' })}
 ${flash ? `<p class="lgs-flash" role="status">${esc(flash)}</p>` : ''}
 ${body}
-<p class="lgs-notice">Tasks are planning reminders, not bookings. We never book or take payments; you book with the provider.</p>`,
+<p class="lgs-notice">Tasks are planning reminders, not bookings. We never book or take payments; you book with the travel company.</p>`,
   });
 }
 
@@ -115,7 +115,7 @@ ${switcher}
 </section>
 <div class="lgs-cgrid">
 ${card('calendar', 'Trip plan', days.length ? `<ol class="lgs-days">${days.map((d) => `<li><details><summary><b>${esc(d.dateLabel || d.date)}</b> · ${esc(d.title)}</summary><div class="ui-small">${(d.travel || []).map((x) => `<p>${esc(x)}</p>`).join('')}${(d.activities || []).map((x) => `<p>${esc(x)}</p>`).join('')}${d.stay ? `<p class="ui-muted">Stay: ${esc(d.stay)}</p>` : ''}</div></details></li>`).join('')}</ol>` : '<p class="ui-muted ui-small">No day-by-day plan for this trip yet.</p>', days.length ? `${days.length} days` : '')}
-${card('clipboard', 'Booking information', `<p class="ui-small ui-muted">No confirmed bookings yet. When you book with the provider, keep your confirmation numbers in the provider's email or app. We never take bookings or payments.</p>${booking.length ? `<ul class="lgs-links">${booking.map((l) => `<li><a href="${esc(safeHttps(l.url))}" target="_blank" rel="noopener">${esc(l.label || 'Provider website')} ↗</a>${l.official ? ' <span class="ui-muted ui-small">official site</span>' : ''}</li>`).join('')}</ul>` : ''}`, 'Not booked')}
+${card('clipboard', 'Booking information', `<p class="ui-small ui-muted">No confirmed bookings yet. When you book with the travel company, keep your confirmation numbers in the provider's email or app. We never take bookings or payments.</p>${booking.length ? `<ul class="lgs-links">${booking.map((l) => `<li><a href="${esc(safeHttps(l.url))}" target="_blank" rel="noopener">${esc(l.label || 'Provider website')} ↗</a>${l.official ? ' <span class="ui-muted ui-small">official site</span>' : ''}</li>`).join('')}</ul>` : ''}`, 'Not booked')}
 ${card('shield', 'Travel documents', option?.documents?.text ? `<p class="ui-small">${esc(option.documents.text)}</p>${safeHttps(option.documents.url) ? `<p class="ui-small"><a href="${esc(safeHttps(option.documents.url))}" target="_blank" rel="noopener">Official rules ↗</a></p>` : ''}` : '<p class="ui-small ui-muted">Check what ID you need with the provider before you book.</p>')}
 ${card('alert', 'Important notes', `${reminders.length ? `<ul class="ui-small">${reminders.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}${(option?.limitations || []).length ? `<p class="ui-small"><b>Things to know:</b> ${esc(option.limitations.slice(0, 4).join('; '))}.</p>` : ''}${!reminders.length && !(option?.limitations || []).length ? '<p class="ui-small ui-muted">No notes yet.</p>' : ''}`)}
 ${card('globe', 'Destination information', `${option?.climate?.available && option.climate.summary ? `<p class="ui-small">${esc(option.climate.summary)}</p>` : '<p class="ui-small ui-muted">Weather for your dates is not available right now.</p>'}${(option?.portsOfCall || []).length ? `<p class="ui-small"><b>Stops:</b> ${esc(option.portsOfCall.map((p) => (typeof p === 'string' ? p : String(p.label || p.name || '').split(' (')[0])).filter(Boolean).join(', '))}</p>` : ''}${advisories.length ? `<ul class="lgs-links">${advisories.map((a) => `<li><a href="${esc(safeHttps(a.url))}" target="_blank" rel="noopener">Travel advisory: ${esc(a.country || 'destination')} ↗</a>${a.level ? ` <span class="ui-muted ui-small">Level ${esc(a.level)}</span>` : ''}</li>`).join('')}</ul>` : ''}`)}
@@ -140,7 +140,7 @@ const DESK_PAGES = {
   overview: { eyebrow: 'Travel planning desk', title: 'Planning Desk overview', sub: 'Site health, customer activity, research and alerts in one place.', iconName: 'list' },
   insights: { eyebrow: 'Customer insights', title: 'Understand the customer journey', sub: 'Where people start, get stuck and leave. Anonymous, privacy-first.', iconName: 'users' },
   evidence: { eyebrow: 'Research & evidence', title: 'Know what our research shows', sub: 'Sources, freshness and the evidence behind each price.', iconName: 'search' },
-  providers: { eyebrow: 'Provider monitoring', title: 'Know when a source needs attention', sub: 'Which sources are on, how often they are used and their recent errors.', iconName: 'bolt' },
+  providers: { eyebrow: 'Source monitoring', title: 'Know when a source needs attention', sub: 'Which sources are on, how often they are used and their recent errors.', iconName: 'bolt' },
   testers: { eyebrow: 'Private beta', title: 'Beta testers', sub: 'Invite testers, see how they are getting on, and manage their access.', iconName: 'users' },
   backlog: { eyebrow: 'Continuous improvement', title: 'Improvement Backlog', sub: 'A prioritized list built from real test results and customer feedback.', iconName: 'sparkle' },
 };
@@ -176,7 +176,7 @@ function deskOverview(d) {
 ${tile('Trips in the system', d.counts.trips, `${d.customer.trips} from customers`)}
 ${tile('Accounts', d.counts.accounts)}
 ${tile('AI spend this month', d.ai ? `$${d.ai.spentUsd.toFixed(2)} of $${d.ai.capUsd.toFixed(2)}` : 'unknown', d.ai && !d.ai.configured ? 'AI is not configured' : 'Hard monthly cap')}
-${tile('Provider errors (7 days)', d.providers.errors7d, `${d.providers.total} sources listed`)}
+${tile('Source errors (7 days)', d.providers.errors7d, `${d.providers.total} sources listed`)}
 ${tile('Photo load failures (7 days)', d.photos.failures7d, d.photos.lastFailure ? `last ${when(d.photos.lastFailure)}` : 'none reported')}
 ${tile('Improvement backlog', d.backlogCount, 'real findings only')}
 </div>

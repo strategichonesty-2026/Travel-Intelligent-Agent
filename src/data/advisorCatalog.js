@@ -328,7 +328,7 @@ const OPTIONS = [
       { id: 'balcony', label: 'Room with balcony', tags: ['balcony'], price: { amount: null, currency: 'USD', basis: 'per_room_per_night', status: 'UNVERIFIED', provider: 'RIU', sourceUrl: 'https://www.riu.com/en/hotel/mexico/cancun/', observedAt: RESEARCHED_AT, note: 'Balcony rooms not verified for this property.' } },
     ],
     feeObservations: [
-      { key: 'tourist_fee', label: 'Quintana Roo visitor fee (Visitax)', amount: null, currency: 'USD', basis: 'per_person', status: 'UNVERIFIED', provider: 'Government of Quintana Roo', sourceUrl: 'https://www.visitax.gob.mx/', observedAt: RESEARCHED_AT, mandatory: true, note: 'Visitors to Quintana Roo are asked to pay the Visitax; amount not verified by the app.' },
+      { key: 'tourist_fee', label: 'Quintana Roo visitor fee (Visitax)', amount: null, currency: 'USD', basis: 'per_person', status: 'UNVERIFIED', provider: 'Government of Quintana Roo', sourceUrl: 'https://www.visitax.gob.mx/', observedAt: RESEARCHED_AT, mandatory: true, note: 'Visitors to Quintana Roo pay the Visitax. We haven\'t checked the amount.' },
     ],
     bookingLinks: [{ label: 'RIU Cancún hotels (official)', url: 'https://www.riu.com/en/hotel/mexico/cancun/', official: true }],
     images: [

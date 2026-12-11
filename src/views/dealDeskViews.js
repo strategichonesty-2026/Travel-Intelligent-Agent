@@ -49,7 +49,7 @@ const VERDICT = {
 
 const BOOKING = {
   BOOKING_READY: { cls: 'ok', title: 'A checked booking link is available.' },
-  CHECK_AVAILABILITY: { cls: 'info', title: 'A real provider page exists; check dates and availability there. Never shown as booked.' },
+  CHECK_AVAILABILITY: { cls: 'info', title: 'A real travel company page exists; check dates and availability there. Never shown as booked.' },
   RESEARCH_ONLY: { cls: 'neutral', title: 'Research only: no live availability from this source. Use the link to search yourself.' },
   MONITOR: { cls: 'warn', title: 'Worth watching; not bookable yet.' },
 };
@@ -74,7 +74,7 @@ const PRICE_TITLE = {
   VERIFIED: 'Checked with the travel company just now. Still confirmed only when you book.', VERIFIED_LIVE: 'Checked with the travel company just now. Still confirmed only when you book.',
   ADVERTISED: 'The price the company shows. It may have changed. Taxes and fees may be extra.',
   ESTIMATED: 'Our best guess. The real price comes at booking.', UNVERIFIED: "We couldn't check this one.",
-  UNAVAILABLE: 'The provider says it is not available.',
+  UNAVAILABLE: 'The travel company says it is not available.',
 };
 
 function bookingLbl(status) {
@@ -634,7 +634,7 @@ function destinationPage({ tabId, label, items, startDate, selectedPrefs, adviso
   return `
   ${hero(tabId, { eyebrow: 'Destination', title: label, lede: `${esc(INTRO[tabId] || '')}`, size: 'compact', actions: `<a class="ui-btn ui-btn-primary" href="#ideas">See the ideas</a><a class="ui-btn ui-btn-light" href="/?q=${encodeURIComponent(`Plan a ${label} trip for two adults`)}">Plan with the Advisor</a>` })}
   <div class="ui-page" id="dest-sections">
-    <div class="ui-notice">${icon('calendar')}<p class="sub">Best time to go is worked out for ${esc(startDate)} &mdash; change the date on the <a href="${esc(discoverHref)}">Discover tab</a> to see how it shifts.${selectedPrefs.length ? ` Your preferences: ${esc(selectedPrefs.join(', '))}.` : ''}</p></div>
+    <div class="ui-notice">${icon('calendar')}<p class="sub">Best time to go is worked out for ${esc(startDate)}. Change the date on the <a href="${esc(discoverHref)}">Discover tab</a> to compare.${selectedPrefs.length ? ` Your preferences: ${esc(selectedPrefs.join(', '))}.` : ''}</p></div>
     ${shell.sectionsBar('#dest-sections', sections.length)}
     ${sections.join('\n')}
     ${planCta(label)}

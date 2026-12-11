@@ -64,6 +64,8 @@ function priceNote(text) {
 }
 
 const SWAPS = [
+  [/(\d+) properties found near destination \u00b7 top: /g, '$1 places nearby. Top pick: '],
+  [/Planning allowance for meals per person per day \(not a quote\)\./g, 'Our planning figure for meals. Not a quote.'],
   [/(?:Not checked yet|Unverified)[:\s\u2014-]*flight provider is in test mode, so no real flight or price is available/g, 'No flight price yet. Flight prices are not live here yet'],
   [/flight lookup skipped for this page \(see top candidates only\)/g, 'flights are checked for the top picks only'],
   [/\(cached this week\)/g, '(saved this week)'],
@@ -77,6 +79,7 @@ const SWAPS = [
   [/Who we search and what they offer \(research only, no live availability\)/g, 'Who we search and what they offer (for planning only)'],
   [/No live availability: search link only \(affiliate feed exists, not connected\)/g, 'Search link only. No live availability.'],
   [/No live availability: search link only/g, 'Search link only. No live availability.'],
+  [/Provider checks/g, 'Travel company checks'],
   [/Provider directory/g, 'Travel company directory'],
   [/Services and providers used/g, 'Where this came from'],
   [/Daily gratuities \(MSC calls this a hotel service charge\)/g, 'Tips (daily crew tips)'],

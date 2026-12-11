@@ -12,7 +12,7 @@ const FEATURES = [
   { key: 'tasks', label: 'My Tasks checklist' },
   { key: 'companion', label: 'Travel Companion' },
   { key: 'help', label: 'Help chat' },
-  { key: 'booking', label: 'Booking links to providers' },
+  { key: 'booking', label: 'Booking links to travel companies' },
 ];
 const FEATURE_KEYS = new Set(FEATURES.map((f) => f.key));
 const BOXES = 3;
