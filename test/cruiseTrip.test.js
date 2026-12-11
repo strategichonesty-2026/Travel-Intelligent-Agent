@@ -153,7 +153,7 @@ test('owner query: budget table per sailing, labels, help and "fits your budget 
   assert.match(first, /google\.com\/travel\/flights/);
   assert.match(first, /class="bt-help-row"/);
   assert.match(t, /Fits your \$4,000 budget if taxes and port fees stay under \$\d/);
-  assert.match(t, /Advertised fare · checked/);
+  assert.match(t, /Listed price · checked/);
   assert.match(t, /Fare source/);
 });
 
@@ -243,7 +243,7 @@ test('no match: says so plainly and shows official search links, never other mon
   const five = text((await cruisePage('Two adults from Minneapolis, Caribbean cruise in March 2027, 5 nights, total budget $3,000')).html);
   assert.match(five, /none are 5 nights/);
   const alaska = text((await cruisePage('Two adults from Minneapolis, Alaska cruise in June 2027, 7 nights')).html);
-  assert.match(alaska, /We have not checked any Alaska sailings yet/);
+  assert.match(alaska, /We have not checked any Alaska departure dates yet/);
 });
 
 test('the logic needs no change for a later year: new data rows just work', async () => {

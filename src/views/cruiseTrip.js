@@ -268,7 +268,7 @@ function sailingBudget(s, run, { cabin = 'inside', today = new Date() } = {}) {
 
 function budgetTableHtml(s, b, esc) {
   const id = s.id.replace(/[^a-z0-9-]/g, '');
-  const LABEL = { advertised: 'Advertised', estimate: 'Estimate', missing: 'Missing' };
+  const LABEL = { advertised: 'Listed price', estimate: 'Our estimate', missing: 'No price yet' };
   const link = (l, cls = '') => (l && /^https:\/\//.test(l.url) ? `<a class="bt-link${cls}" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.text)} ↗</a>` : '');
   const tag = (st, label, helpId) => `<button type="button" class="bt-tag bt-${esc(st)} bt-info" aria-expanded="false" aria-controls="${esc(helpId)}" title="What does this mean?">${esc(label)} <span class="bt-i" aria-hidden="true">?</span></button>`;
   const help = (helpId, h) => `<tr class="bt-help-row" id="${esc(helpId)}" hidden><td colspan="3"><p class="small">${esc(h.text)}${h.link ? ` ${link(h.link)}` : ''}${h.source && /^https:\/\//.test(h.source.url) ? ` <a class="small" href="${esc(h.source.url)}" target="_blank" rel="noopener">Source: ${esc(h.source.name)} ↗</a>` : ''}</p></td></tr>`;
@@ -342,7 +342,7 @@ function sailingCard(s, i, run, w, today, esc) {
   const flyIn = addDays(dep, -1);
   const finalPay = addDays(dep, -90);
   const label = b.fresh
-    ? `<span class="lbl lbl-advertised" title="A published fare we read on the linked page, not a live price">Advertised fare · checked ${esc(fmtShort(parseDay(s.checked)))}</span>`
+    ? `<span class="lbl lbl-advertised" title="The price the company shows. It may have changed. Taxes and fees may be extra.">Listed price · checked ${esc(fmtShort(parseDay(s.checked)))}</span>`
     : `<span class="lbl cr-lbl-stale" title="The fare we saw is too old to show as a price">Fare may have changed · checked ${esc(fmtShort(parseDay(s.checked)))}</span>`;
   const fare = s.fares[cabin];
   return `<article class="card cr-sailing" data-sailing="${esc(s.id)}" data-fresh="${b.fresh ? 'yes' : 'no'}">
@@ -367,10 +367,10 @@ function tipsHtml(w, people, nights, esc) {
   const items = [
     `<b>Drink packages are the biggest budget trap.</b> They cost about ${money(pk.low)} to ${money(pk.high)} per person a day, so about ${money(pk.low * n)} to ${money(pk.high * n)} each for ${n} nights. Most lines make both adults in a cabin buy one. Water, tea, basic coffee and the main restaurants are included. <a href="${esc(pk.source)}" target="_blank" rel="noopener">Package prices ↗</a>`,
     `<b>Wi-Fi is extra:</b> plan about ${money(data.EXTRAS.wifiPerPersonPerDay)} per person per day (about ${money(data.EXTRAS.wifiPerPersonPerDay * n * people)} for ${people} for ${n} nights) if you both want to be online. Not in the total above.`,
-    '<b>Gratuities are added to your onboard bill every day</b> unless you prepay them. They are in the table above.',
+    '<b>Tips are added to your onboard bill every day</b> unless you prepay them. They are in the table above.',
     '<b>Fly in the day before.</b> If a flight is late on sailing day, the ship will not wait. One hotel night is cheaper than a missed cruise.',
     '<b>Bring a passport.</b> You may not need one on a cruise that starts and ends at the same US port, but you will if you ever have to fly home from another country. <a href="https://www.cbp.gov/travel/us-citizens/western-hemisphere-travel-initiative" target="_blank" rel="noopener">US rules ↗</a>',
-    '<b>Travel insurance</b> covers missed sailings and medical care at sea, which your health plan may not.',
+    '<b>Travel insurance</b> covers missed departures and medical care at sea, which your health plan may not.',
   ];
   return `<div class="cr-tips"><h3 class="req-h3">Traps and timing tips</h3>
     ${monthBusy.length ? `<div class="co-dates">${monthBusy.map((p) => `<p class="co-warn"><b>Busy dates in ${esc(w.month)}:</b> ${esc(busyText(p))}</p>`).join('')}</div>` : ''}
@@ -442,10 +442,10 @@ function cruiseTripHtml(run, { cabin = '', port = '', today = new Date() } = {},
   const what = `${w.nights ? `${w.nights}-night ` : ''}${w.region.label} cruises${w.month ? ` in ${w.month}${w.year ? ` ${w.year}` : ''}` : ''}`;
   if (!matches.length) {
     const why = !w.region.inData
-      ? `We have not checked any ${w.region.label} sailings yet.`
+      ? `We have not checked any ${w.region.label} departure dates yet.`
       : sameMonthOtherLength
-        ? `We have checked sailings that month, but none are ${w.nights || 'that many'} nights, so they are not shown.`
-        : 'Our checked list has no sailings for these dates.';
+        ? `We have checked departure dates that month, but none are ${w.nights || 'that many'} nights, so they are not shown.`
+        : 'Our checked list has no departure dates for these dates.';
     return `<section class="cr-trip" id="cr-trip" aria-labelledby="cr-h">
       <h3 class="req-h3" id="cr-h">${esc(what)}</h3>
       <p><b>I found no ${esc(what.replace(/ cruises/, ' sailings'))} in my checked list.</b> ${esc(why)} I won't show other months or other lengths instead. Search the cruise lines directly:</p>
@@ -467,7 +467,7 @@ function cruiseTripHtml(run, { cabin = '', port = '', today = new Date() } = {},
     ${more.length ? `<details class="simple-more cr-more"><summary>Show ${more.length} more cruise${more.length === 1 ? '' : 's'}</summary><div class="grid cr-grid">${more.map((s, i) => sailingCard(s, i + top.length, run, w, today, esc)).join('')}</div></details>` : ''}
     <p class="small">Not seeing the right one? ${searchLinksHtml(w, esc)}</p>
     ${tipsHtml(w, people, w.nights, esc)}
-    <details class="simple-more"><summary>What do Advertised, Estimate and Missing mean?</summary><p class="small">Advertised: a published fare we read on the linked page on the date shown, not a live price. Estimate: our planning figure, not a price you can book. Missing: no price yet. A fare older than ${data.FARE_MAX_AGE_DAYS} days is not shown as a price. Tap a label in a table to see why, and where to check the live price for free.</p></details>
+    <details class="simple-more"><summary>What do Listed price, Our estimate and No price yet mean?</summary><p class="small">Listed price: the price the company shows, as of the date shown. It may have changed. Our estimate: our best guess. The real price comes at booking. No price yet: we couldn't check this one. A fare older than ${data.FARE_MAX_AGE_DAYS} days is not shown as a price. Tap a label in a table to see why, and where to check the live price for free.</p></details>
   </section>`;
 }
 

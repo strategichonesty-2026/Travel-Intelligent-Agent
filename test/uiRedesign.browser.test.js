@@ -136,7 +136,7 @@ test('[REQ-15][TC-REQ15-003] every control, field name and address of the old pa
     profilePostsTo: (profile.text.match(/<form class="profile-form[^"]*" method="post" action="([^"]+)"/) || [])[1] || null,
     missingProfileFields: profileFields.filter((f) => !profile.text.includes(`name="${f}"`)),
     profileHasCancel: profile.text.includes('href="/?tab=profile"') && /Cancel/.test(profile.text),
-    cruiseLabels: ['Advertised price', 'Live price', 'Price not confirmed'].filter((l) => cruise.text.includes(`>${l}<`)),
+    cruiseLabels: ['Listed price', 'Live price', 'No price yet'].filter((l) => cruise.text.includes(`>${l}<`)),
   };
   recordActual(t, got);
   assert.deepEqual(got.discoverFormFields, ['filter', 'preferences', 'startDate', 'tab']);
@@ -153,7 +153,7 @@ test('[REQ-15][TC-REQ15-003] every control, field name and address of the old pa
   assert.equal(got.profilePostsTo, '/profile');
   assert.deepEqual(got.missingProfileFields, []);
   assert.ok(got.profileHasCancel);
-  assert.deepEqual(got.cruiseLabels, ['Advertised price', 'Live price', 'Price not confirmed']);
+  assert.deepEqual(got.cruiseLabels, ['Listed price', 'Live price', 'No price yet']);
 });
 
 const LAYOUT_PAGES = [

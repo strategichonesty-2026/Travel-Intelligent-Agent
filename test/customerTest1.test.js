@@ -166,7 +166,7 @@ test('[REQ-18][TC-REQ18-005] a customer cruise quote is parsed and compared', as
   assert.equal(p.amount, 1950);
   assert.equal(p.provider, 'Linda (travel agent)');
   const page = await (await c.req('GET', `${url}?tab=quotes`)).text();
-  assert.match(page, /Customer-provided · unverified/);
+  assert.match(page, /Customer-provided · not checked yet/);
   assert.match(page, /Linda \(travel agent\)/);
   assert.match(page, /Read from the pasted quote/);
   // The quote survives a later change to the trip.

@@ -277,7 +277,7 @@ test('[REQ-21][TC-REQ21-006] Travel Companion shows the trip details, or an hone
   recordActual(t, got);
   assert.ok(got.empty, 'empty state');
   assert.ok(got.chosenShown, 'the chosen option is shown');
-  for (const h of ['Itinerary', 'Booking information', 'Travel documents', 'Important notes', 'Destination information', 'Useful links', 'Packing ideas']) assert.ok(headings.includes(h), `section ${h}`);
+  for (const h of ['Trip plan', 'Booking information', 'Travel documents', 'Important notes', 'Destination information', 'Useful links', 'Packing ideas']) assert.ok(headings.includes(h), `section ${h}`);
   assert.ok(got.notBooked, 'never claims a booking');
   assert.ok(got.allHttps, 'external links are https only');
   assert.equal(got.objectLeak, false, 'no broken values');
