@@ -1199,7 +1199,7 @@ function privacyPage({ user, analyticsOn, gpc, flash = null, searchDays, guestDa
   <section class="beta-privacy" id="beta-signup" aria-labelledby="bs-title">
   <h2 id="bs-title">Joining the beta with your email</h2>
   <ul>
-    <li><strong>What we keep</strong>: the email you type and the date. If there is a place, it becomes your tester account (see "Private beta" above). If the beta is full, it goes on a waiting list. Nothing else is asked for.</li>
+    <li><strong>What we keep</strong>: the first name, email, password (stored only as a secure one-way hash), home airport and home ZIP you type, and the date. If there is a place, it becomes your tester account (see "Private beta" above). If the beta is full, it goes on a waiting list. We also keep the date you agreed to the Terms and Privacy Policy and which version you agreed to.</li>
     <li><strong>What we use it for</strong>: your tester account, or to let you in when a place opens. We do not send emails today. No newsletters, no selling, and we never share it.</li>
     <li><strong>Your personal link</strong>: you get a private link that signs you in. Anyone with it can open your trips, so keep it to yourself. The site owner can make a new one, which stops the old one working. Your device remembers you for 90 days with a cookie that only does this.</li>
     <li><strong>How long</strong>: until the beta ends, or sooner if you delete your account or ask us to remove your email.</li>
@@ -1251,7 +1251,7 @@ function privacyPage({ user, analyticsOn, gpc, flash = null, searchDays, guestDa
     <button class="btn-outline" type="submit"${gpc ? ' disabled' : ''}>Save my choice</button>
   </form>
   <h2>Who can see your data</h2>
-  <p>Only you, and the site owner for running and fixing the service. Every backup download by the owner is logged. We do not sell your data.</p>
+  <p>Only you, the site owner for running and fixing the service, and the service providers listed under "Outside services" above, for the purposes described there. Every backup download by the owner is logged. We do not sell your data.</p>
 </main>`;
   return layout({ title: 'Privacy and your data', body, user });
 }
