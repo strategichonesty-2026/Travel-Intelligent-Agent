@@ -79,6 +79,8 @@ const SWAPS = [
   [/Who we search and what they offer \(research only, no live availability\)/g, 'Who we search and what they offer (for planning only)'],
   [/No live availability: search link only \(affiliate feed exists, not connected\)/g, 'Search link only. No live availability.'],
   [/No live availability: search link only/g, 'Search link only. No live availability.'],
+  [/\(no provider quote\)/g, '(no quote from a travel company)'],
+  [/Provider website/g, 'Travel company website'],
   [/Provider checks/g, 'Travel company checks'],
   [/Provider directory/g, 'Travel company directory'],
   [/Services and providers used/g, 'Where this came from'],
