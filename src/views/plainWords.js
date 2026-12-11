@@ -122,4 +122,17 @@ function prose(text) {
   return plain(t);
 }
 
-module.exports = { prose, requirementText, requirementsSentence, labelFor, PRICE_LABEL, PRICE_HELP, SO_FAR_HELP, priceLabel, WATERFRONT_LABEL, waterfrontLabel, CONFIDENCE_LABEL, confidenceLabel, STATUS_WORDS, plain };
+// Short blurbs for the trip-type cards. The engine's own blurbs stay as they are (frozen file).
+const CATEGORY_BLURB = {
+  camping: 'Lakeside campgrounds near home.',
+  getaways: 'Cabins, lake homes and farm stays you can drive to.',
+  colorado: 'Mountain drives and hikes.',
+  niagara: 'Falls, lakes and waterfronts.',
+  mexico: 'Beaches and all-inclusive resorts.',
+  socal: 'San Diego and beach towns.',
+  florida: 'Beaches and family trips.',
+  southwest: 'Desert, canyons and Las Vegas.',
+  cruise: 'Ships, fares and fees.',
+};
+
+module.exports = { CATEGORY_BLURB, prose, requirementText, requirementsSentence, labelFor, PRICE_LABEL, PRICE_HELP, SO_FAR_HELP, priceLabel, WATERFRONT_LABEL, waterfrontLabel, CONFIDENCE_LABEL, confidenceLabel, STATUS_WORDS, plain };

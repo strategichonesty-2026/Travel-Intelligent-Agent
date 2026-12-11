@@ -106,7 +106,7 @@ after(async () => {
 /* ---------------- Discover, conversation and My Trips ---------------- */
 
 test('[REQ-21][TC-REQ21-002] Discover starts a trip from plain English and asks at most one question', async (t) => {
-  recordCase(t, { input: `Discover form, request: "${JANUARY}"`, expected: 'The homepage has the "Plan My Trip" form; the request starts a trip; the trip page shows exactly one next step with one question and the profile chips', mode: 'MOCKED' });
+  recordCase(t, { input: `Discover form, request: "${JANUARY}"`, expected: 'The homepage has the "Plan my trip" form; the request starts a trip; the trip page shows exactly one next step with one question and the profile chips', mode: 'MOCKED' });
   const c = client();
   const home = await c.req('GET', '/');
   const { url, id } = await newTrip(c, JANUARY);
@@ -114,10 +114,10 @@ test('[REQ-21][TC-REQ21-002] Discover starts a trip from plain English and asks 
   const nextSteps = (page.match(/class="next-step/g) || []).length;
   const questionBlock = (page.match(/<section class="next-step lgs-ask"[\s\S]*?<\/section>/) || [''])[0];
   const got = {
-    homeHasComposer: /class="ask lgs-composer"/.test(home.text) && /Plan My Trip/.test(home.text),
+    homeHasComposer: /class="ask lgs-composer"/.test(home.text) && /Plan my trip/.test(home.text),
     starterCards: (home.text.match(/<article class="lgs-card">/g) || []).length,
-    sampleLink: /<div class="lgs-start-col"><button type="submit" class="lgs-start">Plan My Trip[\s\S]*?<a class="lgs-sample-link" href="#more-examples">[\s\S]*?Sample of questions/.test(home.text)
-      && /id="more-examples"[\s\S]*?Click any box\./.test(home.text),
+    sampleLink: /<div class="lgs-start-col"><button type="submit" class="lgs-start">Plan my trip[\s\S]*?<a class="lgs-sample-link" href="#more-examples">[\s\S]*?See examples/.test(home.text)
+      && /id="more-examples"[\s\S]*?Tap one to try it\./.test(home.text),
     tripId: Boolean(id),
     nextSteps,
     askBubble: /lgs-bubble/.test(questionBlock),
@@ -128,7 +128,7 @@ test('[REQ-21][TC-REQ21-002] Discover starts a trip from plain English and asks 
   recordActual(t, got);
   assert.ok(got.homeHasComposer, 'Discover has the request form');
   assert.equal(got.starterCards, 3, 'three starter ideas');
-  assert.ok(got.sampleLink, '"Sample of questions" link next to Plan My Trip jumps to More examples');
+  assert.ok(got.sampleLink, '"See examples" link next to Plan my trip jumps to More examples');
   assert.equal(got.nextSteps, 1, 'exactly one next step');
   assert.ok(got.askBubble, 'the question is shown as the assistant asking');
   assert.equal(got.questionMarks, 1, 'one question only');

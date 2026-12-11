@@ -150,7 +150,7 @@ test('[REQ-46][TC-USE-006] Phone width has no sideways scrolling', async (t) => 
 });
 
 test('[REQ-46][TC-USE-007] Buttons are big enough to tap', async (t) => {
-  recordCase(t, { input: 'Home page at 390 px', expected: '"Plan My Trip" button and the starter-idea buttons at least 40 px tall', mode: 'NONE' });
+  recordCase(t, { input: 'Home page at 390 px', expected: '"Plan my trip" button and the starter-idea buttons at least 40 px tall', mode: 'NONE' });
   const p = await page(t, 390);
   if (!p) return;
   try {

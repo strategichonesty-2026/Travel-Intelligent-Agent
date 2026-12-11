@@ -111,7 +111,7 @@ test('[REQ-13] homepage: request box, examples, all nine categories, My trips; n
   const { res, text } = await browser().req('GET', '/');
   assert.equal(res.status, 200);
   assert.match(text, /<textarea id="request" name="request"/);
-  assert.match(text, /Plan My Trip/);
+  assert.match(text, /Plan my trip/);
   assert.match(text, /data-example=/);
   for (const c of CATEGORIES) assert.match(text, new RegExp(`href="/\\?tab=${c.id}"`));
   assert.match(text, /href="\/advisor\/trips"/);

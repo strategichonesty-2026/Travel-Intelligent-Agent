@@ -93,6 +93,6 @@ test('[TC-SIGNOUT-ASK] a guest sees no profile chip, and sample questions use th
   const cookie = cookieOf(await fetch(`${base}/beta/register`, form({ ...SIGNUP, homeAirport: 'DFW', homeZip: '75201' })));
   const home = await (await fetch(`${base}/`, { headers: { cookie } })).text();
   close();
-  assert.ok(!/within 90 minutes of Minneapolis/.test(home), 'no Minneapolis in the samples for a Dallas customer');
-  assert.match(home, /within 90 minutes of Dallas/);
+  assert.ok(!/near Minneapolis/.test(home), 'no Minneapolis in the samples for a Dallas customer');
+  assert.match(home, /near Dallas/);
 });

@@ -5,7 +5,7 @@
  * Every dynamic value goes through esc().
  */
 
-const { PRICE_LABEL: STATUS_LABEL, PRICE_HELP, priceLabel: plainPriceLabel, labelFor } = require('./plainWords');
+const { PRICE_LABEL: STATUS_LABEL, PRICE_HELP, CATEGORY_BLURB, priceLabel: plainPriceLabel, labelFor } = require('./plainWords');
 
 const DASHBOARD_TABS = [
   { id: 'overview', label: 'Overview' },
@@ -28,12 +28,11 @@ const PRINTED_TABS = ['overview'];
 const APPENDIX_TABS = ['compare', 'budget'];
 
 const EXAMPLES = [
-  'Find a quiet waterfront cabin within 90 minutes of Minneapolis for two adults, under $200 per night, in July.',
-  'Compare Cancun, Florida and a Caribbean cruise for two adults in January, with a total budget of $2,000.',
-  'Plan a five-day Colorado road trip for two adults with scenic drives, mountain views and hiking.',
-  'We are two adults from Minneapolis. Find a warm beach vacation in January. Our total budget is $2,000. We enjoy spicy food, beautiful beaches and relaxation. We prefer ocean-view or balcony accommodation. We are open to cruises and all-inclusive resorts.',
-  'Family of four from Chicago, 5 nights in March, about $1,000 per person, beach hotel with a pool.',
-  'Couple from Minneapolis, first cruise, January 2027 weeks 2 or 3, around $1,500 total, Bahamas or Mexico.',
+  'Quiet lake cabin near Minneapolis, July, under $200 a night.',
+  'Warm beach in January, two adults, $2,000 total.',
+  'Five-day Colorado road trip with mountain views.',
+  'Family beach trip from Chicago, five nights in March.',
+  'First cruise for two, January, Bahamas or Mexico.',
 ];
 
 function esc(s) {
@@ -150,14 +149,9 @@ function gallery(option, { max = 6 } = {}) {
 /* "Not sure where to begin?" starters (owner's prototype). Each one starts a real plan with the
    shared engine; the photo is an already-cached, attributed page photo or a designed color panel. */
 const STARTERS = [
-  { page: 'mexico', theme: 'theme-beach', icon: 'sun', title: 'Find somewhere warm', blurb: 'Beaches, islands and sunshine.', cta: 'Explore warm places', request: 'Help me find a warm beach destination. I am flexible on where.' },
-  { page: 'cruise', theme: 'theme-ocean', icon: 'ship', title: 'Compare cruise options', blurb: 'Ships, routes, cabins and full costs.', cta: 'Explore cruises', request: 'Help me compare cruise options and their total costs.' },
-  { page: 'getaways', theme: 'theme-lake', icon: 'cabin', title: 'Take a quiet getaway', blurb: 'Cabins, lakes and peaceful stays.', cta: 'Explore getaways', request: 'Help me find a quiet cabin getaway by the water.' },
-];
-const CHIPS = [
-  ['sun', 'Warm beach getaway', 'Find a relaxing beach getaway for two in February.'],
-  ['ship', 'Cruise or resort?', 'Help us compare a Caribbean cruise with an all-inclusive resort.'],
-  ['cabin', 'Quiet cabin nearby', 'We want a quiet cabin by the water within 90 minutes of Minneapolis.'],
+  { page: 'mexico', theme: 'theme-beach', icon: 'sun', title: 'Find sunshine', blurb: 'Beaches and islands.', cta: 'See warm places', request: 'Help me find a warm beach destination. I am flexible on where.' },
+  { page: 'getaways', theme: 'theme-lake', icon: 'cabin', title: 'Slow down', blurb: 'Cabins and lakes.', cta: 'See getaways', request: 'Help me find a quiet cabin getaway by the water.' },
+  { page: 'cruise', theme: 'theme-ocean', icon: 'ship', title: 'Try a cruise', blurb: 'See the full price.', cta: 'See cruises', request: 'Help me compare cruise options and their total costs.' },
 ];
 
 /**
@@ -259,15 +253,13 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
   const body = `
 <main class="landing lgs-discover"${gate ? ' data-beta-gate' : ''}>
   <div class="ui-page lgs-page">
-  <p class="lgs-eyebrow">A more thoughtful way to travel</p>
   <section class="lgs-hero">
     ${heroPhoto}
     <div class="lgs-hero-copy">
-      <p class="lgs-hero-kicker">Your personal travel assistant</p>
       ${saved.length && user ? `<p class="lgs-resume"><a href="/advisor/trips/${esc(saved[0].id)}">${shell.icon('arrowRight')} Continue where you left off: <b>${esc(saved[0].title || 'your trip')}</b></a></p>` : ''}
-      <h1>Let's find a trip<br>that feels right.</h1>
-      <p class="lgs-hero-lede">You don't need to know where you want to go. Tell me what you have in mind, and I'll help you explore the possibilities.</p>
-      ${gate ? `<p class="lgs-beta-thanks" id="beta-thanks">${gate.nickname ? `<b>Hi ${esc(gate.nickname)}, thank you for joining us!</b>` : '<b>Thank you for stopping by, and for choosing to be one of our very first beta testers!</b>'} Sign up with your name, email, home airport and ZIP, explore how Let's Go Somewhere looks and feels, and tell us what you think. It is free, and your ideas will shape what we build next.</p>
+      <h1>Your next trip starts here.</h1>
+      <p class="lgs-hero-lede">Not sure where to go? Tell me what you like. I'll find trips for you.</p>
+      ${gate ? `<p class="lgs-beta-thanks" id="beta-thanks">${gate.nickname ? `<b>Hi ${esc(gate.nickname)}. Be one of our first testers. It's free.</b>` : "<b>Be one of our first testers. It's free.</b>"} Sign up, try the site and tell us what you think. Your ideas shape what we build next.</p>
       <form class="ask lgs-composer lgs-signup-composer" method="post" action="${esc(gate.joinAction || '/beta/register')}" id="beta-signup">
         <label for="beta-signup-email" class="sr-only">Your email</label>
         ${gate.joinAction
@@ -279,21 +271,21 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
         <span class="lgs-signup-names"><label for="beta-signup-airport" class="sr-only">Home airport</label><input id="beta-signup-airport" name="homeAirport" required minlength="3" maxlength="3" pattern="[A-Za-z]{3}" title="3 letters, for example MSP" autocomplete="off" placeholder="Home airport (like MSP)">
         <label for="beta-signup-zip" class="sr-only">Home ZIP code</label><input id="beta-signup-zip" name="homeZip" required minlength="5" maxlength="5" pattern="[0-9]{5}" title="5 digits, for example 55449" inputmode="numeric" autocomplete="postal-code" placeholder="Home ZIP (5 digits)"></span>
         <span class="lgs-hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></span>`}
-        <button type="submit" class="lgs-start">Sign me up ${shell.icon('arrowRight')}</button>
+        <button type="submit" class="lgs-start">Join free ${shell.icon('arrowRight')}</button>
       </form>
-      <p class="lgs-hero-note">Choose a password so you can sign in again. No email to check: you start right away. <a href="/beta/register">See what it does first</a> · <a href="/privacy#beta-signup">How we use your email</a>. Already a tester? <a href="/advisor/signin">Sign in</a> or open your personal link.</p>
-      <div class="lgs-gate-msg" data-gate-msg${error ? '' : ' hidden'} role="status"><p><b>Please sign up as a beta tester first</b> to plan a trip. Fill in the short form above, then you are in.</p><a class="ui-btn ui-btn-primary" href="#beta-signup" data-register>Sign me up ${shell.icon('arrowRight')}</a></div>` : `<form class="ask lgs-composer" method="post" action="${esc(action)}">
+      <p class="lgs-hero-note">Pick a password so you can sign in again. There is no email to check. You start right away. <a href="/beta/register">See what it does first</a> · <a href="/privacy#beta-signup">How we use your email</a>. Already a tester? <a href="/advisor/signin">Sign in</a> or use your personal link.</p>
+      <div class="lgs-gate-msg" data-gate-msg${error ? '' : ' hidden'} role="status"><p><b>Please sign up first</b> to plan a trip.</p><a class="ui-btn ui-btn-primary" href="#beta-signup" data-register>Join free ${shell.icon('arrowRight')}</a></div>` : `<form class="ask lgs-composer" method="post" action="${esc(action)}">
         <label for="request" class="sr-only">Describe your trip</label>
-        <textarea id="request" name="request" rows="3" maxlength="2000" required placeholder="Tell me about the vacation you're imagining. For example: two of us from ${esc(homeName || "Minnesota")}, somewhere warm in January, maybe a cruise or Mexico, around $1,500.">${esc(draft)}</textarea>
-        <div class="lgs-start-col"><button type="submit" class="lgs-start">Plan My Trip ${shell.icon('arrowRight')}</button>
-        <a class="lgs-sample-link" href="#more-examples">${shell.icon('sparkle')}Sample of questions</a></div>
+        <textarea id="request" name="request" rows="3" maxlength="2000" required placeholder="Tell me about your trip. For example: two of us from ${esc(homeName || "Minnesota")}, somewhere warm in January, around $1,500.">${esc(draft)}</textarea>
+        <div class="lgs-start-col"><button type="submit" class="lgs-start">Plan my trip ${shell.icon('arrowRight')}</button>
+        <a class="lgs-sample-link" href="#more-examples">${shell.icon('sparkle')}See examples</a></div>
       </form>`}
       ${notice && !gate ? `<p class="clarify" role="status">${esc(notice)} <a href="/beta/register">See what it does and join the beta</a>.</p>` : ''}
       ${error && !gate ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
-      ${gate ? '' : `<div class="lgs-chips">${CHIPS.map(([ic, label, text]) => `<button type="button" class="lgs-chip" data-example="${esc(mine(text))}">${shell.icon(ic)}${esc(label)}</button>`).join('')}</div>
+      ${gate ? '' : `<div class="lgs-chips"></div>
       ${user && dreams.length ? `<div class="lgs-chips lgs-dreams" aria-label="Your dream vacations"><span class="ui-small ui-muted">Your dream vacations:</span>${dreams.map((d) => `<button type="button" class="lgs-chip" data-example="${esc(`I dream of this: ${d}.`)}">${shell.icon('heart')}${esc(d)}</button>`).join('')} <a class="ui-small" href="/advisor/account#travel-profile">Edit</a></div>` : ''}
       ${user && !dreams.length ? '<p class="lgs-hero-note"><a href="/advisor/account#travel-profile">Add your dream vacations</a> (optional): up to 3, so we ask fewer questions.</p>' : ''}
-      <p class="lgs-hero-note">Please leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>`}
+      <p class="lgs-hero-note">Leave out names, phone numbers, booking numbers and health details. <a href="/privacy">How we use your request</a>.${usage ? ` <span>${esc(usage)}</span>` : ''}</p>`}
       ${questions.length && !intake && (!guide || guide.reason === 'unclear') ? `<div class="clarify" role="status"><strong>One more detail and I can start:</strong><ul>${questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ul>${guide ? '' : '<p>Add it to your request above and press the button again.</p>'}</div>` : ''}
       ${intake ? intakeStep(intake) : ''}
       ${guide && intake ? `<details class="lgs-guided-more"><summary>Prefer to fill in everything at once?</summary>${guidedForm(guide)}</details>` : guide ? guidedForm(guide) : ''}
@@ -304,30 +296,31 @@ function landingPage({ user, heroImage, recent = [], saved = [], questions = [],
   ${saved.length ? `<section class="lgs-section trips-row"><div class="lgs-section-head"><h2>Pick up where you left off</h2><a class="lgs-textbtn" href="/advisor/trips">All my trips ${shell.icon('arrowRight')}</a></div><div class="trip-tiles">${saved.map(tripTile).join('')}</div></section>` : ''}
 
   <section class="lgs-section">
-    <div class="lgs-section-head"><div><h2>Not sure where to begin?</h2><p class="ui-muted">Start with what matters to you. We'll work out the details together.</p></div></div>
+    <div class="lgs-section-head"><div><h2>Not sure where to start?</h2><p class="ui-muted">Pick what sounds good.</p></div></div>
     <div class="lgs-grid">${starters}</div>
   </section>
 
-  ${categories ? `<section class="lgs-section categories" aria-labelledby="cat-h">
-    <div class="lgs-section-head"><div><h2 id="cat-h">Or browse a kind of trip</h2><p class="ui-muted">Every trip page from before is still here.</p></div></div>
-    <div class="cat-grid">${categories.map((c) => `<a class="cat-card" href="/?tab=${esc(c.id)}"><strong>${esc(c.label)}</strong><span>${esc(c.blurb)}</span></a>`).join('')}</div>
-    <p class="ui-muted ui-small">Looking for the deal table? It is on the <a href="/?tab=discover">Deal board</a>.</p>
-  </section>` : ''}
+
 
   <section class="lgs-section how lgs-how">
-    <div><h3>1 · Tell me in your own words</h3><p>No long forms. I pick out where you leave from, dates, travelers, budget and what you love, and ask one question at a time.</p></div>
-    <div><h3>2 · I do the research</h3><p>Cruises, all-inclusive resorts and beach hotels, with weather, travel documents and sources.</p></div>
-    <div><h3>3 · See the full cost</h3><p>Flights, fares, tips, transfers and extras for your whole group. Every price says if it is live, listed or our estimate.</p></div>
+    <div><h3>1 · Tell me what you want</h3><p>No long forms. I pick out where you leave from, dates, travelers and budget. I ask one question at a time.</p></div>
+    <div><h3>2 · I find options</h3><p>Cruises, resorts and beach hotels, with weather, travel documents and sources.</p></div>
+    <div><h3>3 · You see the full price</h3><p>Flights, fares, tips, transfers and extras for your whole group. Every price says if it is live, listed or our estimate.</p></div>
   </section>
 
   <section class="lgs-section examples" id="more-examples">
     <h2>More examples</h2>
-    <p class="ui-muted lgs-examples-hint">Click any box.</p>
+    <p class="ui-muted lgs-examples-hint">Tap one to try it.</p>
     <div class="example-list">${EXAMPLES.map((e) => `<button type="button" class="example" data-example="${esc(mine(e))}">${esc(mine(e))}</button>`).join('')}</div>
   </section>
+  ${categories ? `<section class="lgs-section categories" aria-labelledby="cat-h">
+    <div class="lgs-section-head"><div><h2 id="cat-h">Browse by kind of trip</h2></div></div>
+    <div class="cat-grid">${categories.map((c) => `<a class="cat-card" href="/?tab=${esc(c.id)}"><strong>${esc(c.label)}</strong><span>${esc(CATEGORY_BLURB[c.id] || c.blurb)}</span></a>`).join('')}</div>
+    <p class="ui-muted ui-small">Want the deal table? Open the <a href="/?tab=discover">Deal board</a>.</p>
+  </section>` : ''}
   ${recent.length ? `<section class="lgs-section recent"><h2>Recent searches</h2><ul>${recent.map((r) => `<li><a href="/advisor/trips/${esc(r.tripId)}">${esc(r.text)}</a> <span class="muted small">${esc(r.at.slice(0, 10))}</span></li>`).join('')}</ul></section>` : ''}
-  ${!user ? '<p class="center muted">Create a free account to save trips, share them and see your search history. <a href="/advisor/signup">Create an account</a></p>' : ''}
-  <p class="lgs-tagline">A little inspiration, a lot of clarity · No pressure to book · Your choices come first</p>
+  ${!user ? '<p class="center muted">Create a free account to save and share trips. <a href="/advisor/signup">Create an account</a></p>' : ''}
+  <p class="lgs-tagline">You decide. We never take payments.</p>
   </div>
 </main>`;
   return layout({ title: 'Plan your vacation', body, user, bodyClass: 'page-landing', active: 'home' });
