@@ -131,7 +131,7 @@ test('when to book: the box is on the page with the dates, a verify note and wee
   const { html } = await gopuPage();
   const t = text(html);
   assert.ok(html.includes('id="cs-book"'));
-  assert.match(t, /120 days before your arrival day, at 8:00 a\.m\. Central time/);
+  assert.match(t, /120 days before you arrive, at 8:00 a\.m\. Central/);
   assert.match(t, /Arrive Thu, Jul 1 : booking opens Wed, Mar 3, 2027 at 8:00 a\.m\. Central/);
   assert.match(t, /Verify the exact day on the DNR site/);
   assert.match(t, /Weekdays are easier/);
@@ -140,7 +140,7 @@ test('when to book: the box is on the page with the dates, a verify note and wee
 
 /* ---------------- 3. trip cost table ---------------- */
 
-test('trip cost: campsite, reservation fee and permit are Verified; gas and food Estimate; firewood Missing', async () => {
+test('trip cost: campsite, reservation fee and permit are Listed price; gas and food Our estimate; firewood No price yet', async () => {
   const out = await run(GOPU_QUERY);
   const r = camping.adjustResult(out);
   const cost = camping.tripCost(r.items[0], out);
@@ -161,12 +161,12 @@ test('trip cost: the table is on the page with labels, help rows and links', asy
   const { html } = await gopuPage();
   const box = html.slice(html.indexOf('id="cs-cost"'), html.indexOf('id="cs-tips"'));
   assert.match(text(box), /Trip cost at Gooseberry Falls State Park/);
-  for (const label of ['Verified', 'Estimate', 'Missing']) assert.ok(box.includes(`>${label} <span class="bt-i"`), label);
+  for (const label of ['Listed price', 'Our estimate', 'No price yet']) assert.ok(box.includes(`>${label} <span class="bt-i"`), label);
   assert.ok(box.includes('class="bt-help-row"'));
   assert.ok(box.includes('href="https://www.dnr.state.mn.us/state-parks/permit.html"'));
   assert.ok(box.includes('href="https://dnr.state.mn.us/firewood/index.html"'));
   assert.match(text(box), /Firewood not included/);
-  assert.match(text(box), /about \$300 to \$450 .*\(not checked\)/);
+  assert.match(text(box), /about \$300 to \$450 .*We have not checked that/);
 });
 
 /* ---------------- 4. tent: no RV style, no leftovers ---------------- */
@@ -177,7 +177,7 @@ test('tent trip: cards and summary do not judge against the saved RV camping sty
   const t = text(panel);
   assert.ok(!/0 of the matches and alternatives also meet your saved camping style/.test(t));
   assert.ok(!/Your saved camping style \(Profile\):/.test(t), 'no saved-style line on the cards');
-  assert.match(t, /is for RV trips, so it is not used to judge this tent trip/);
+  assert.match(t, /is for RV trips\. We do not use it to judge this tent trip/);
   assert.match(text(html), /Optional: check against my saved camping style/);
 });
 

@@ -328,7 +328,7 @@ function helpWidget({ signedIn = false } = {}) {
     <a class="help-choice" href="/advisor/trips/latest" data-open-advisor>${icon('compass')}<span>Talk to my Travel Advisor<small>Ask about your trip, change budget or dates</small></span></a>
   </div>
   <div class="help-body" data-help-log aria-live="polite" id="help-site">
-    <p class="help-intro">I can help you find your way around, explain a price label, or take you to the right place.</p>
+    <p class="help-intro">I can show you around, explain a price label, or take you to the right page.</p>
     <div class="help-suggestions">${SUGGESTIONS.map((q) => `<button type="button" data-help-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
     <p class="help-msg bot">Hi! What are you trying to do today?</p>
   </div>

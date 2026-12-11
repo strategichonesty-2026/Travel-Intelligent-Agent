@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const path = require('path');
 const { Buffer } = require('buffer');
 const express = require('express');
+const { plainHtml } = require('./views/plainWords');
 const helmet = require('helmet');
 const recommendationsRouter = require('./routes/recommendations');
 const campgroundsRouter = require('./routes/campgrounds');
@@ -64,6 +65,13 @@ function createApp(options = {}) {
   // request made available to the shared header. Presentation only.
   app.use('/ui', express.static(path.join(__dirname, 'public', 'ui'), { maxAge: '1h' }));
   app.use(requestContext.middleware);
+  // Plain words: one swap list for every traveler page (owner pages are left as they are).
+  app.use((req, res, next) => {
+    if (/^\/(admin|test-center|testcenter|desk|planning)/.test(req.path)) return next();
+    const send = res.send.bind(res);
+    res.send = (body) => (typeof body === 'string' && /html|^$/.test(String(res.get('Content-Type') || '')) ? send(plainHtml(body)) : send(body));
+    return next();
+  });
 
   app.get('/health', (req, res) => {
     res.json({ status: 'ok' });

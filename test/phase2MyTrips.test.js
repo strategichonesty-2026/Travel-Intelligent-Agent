@@ -203,7 +203,7 @@ test('[REQ-17][TC-REQ17-005] side-by-side comparison shows every cost part and c
   const ids = saved(id).report.options.map((o) => o.id);
   const all = await (await c.req('GET', `${url}?tab=compare`)).text();
   const table = all.match(/<table class="compare">[\s\S]*?<\/table>/)?.[0] || '';
-  const rows = ['Flights', 'Hotel or cabin', 'Taxes, port fees, gratuities', 'Transfers', 'Activities', 'Included', 'Missing costs', 'Price reliability (share of total)'];
+  const rows = ['Flights', 'Hotel or cabin', 'Taxes, port fees, tips', 'Transfers', 'Activities', 'Included', 'Missing costs', 'Price reliability (share of total)'];
   const picked = await (await c.req('GET', `${url}?tab=compare&pick=${ids[0]}&pick=${ids[2]}`)).text();
   const pickedTable = picked.match(/<table class="compare">[\s\S]*?<\/table>/)?.[0] || '';
   const cols = (pickedTable.match(/<th scope="col">/g) || []).length;
