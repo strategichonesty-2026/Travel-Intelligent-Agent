@@ -130,7 +130,7 @@ test('[REQ-22][TC-REQ22-001] owner invites a tester; the link works once and onl
   const againPost = await client().req('POST', inv.path, { form: { password: PASSWORD } });
   const got = {
     linkShown: Boolean(inv.path), tokenInStore: raw.includes(token), hashStored: stored.tokenHash === beta.hashToken(token),
-    discover: discover.status, discoverHello: /Hi Ana, thank you for joining us!/.test(discover.text) && discover.text.includes(`action="${inv.path}"`) && /value="ana@example.test" readonly/.test(discover.text) && />Sign me up/.test(discover.text) && /lgs-discover/.test(discover.text),
+    discover: discover.status, discoverHello: /Hi Ana\. Be one of our first testers/.test(discover.text) && discover.text.includes(`action="${inv.path}"`) && /value="ana@example.test" readonly/.test(discover.text) && />Join free/.test(discover.text) && /lgs-discover/.test(discover.text),
     joinPage: page.status, emailFixed: /value="ana@example.test" readonly/.test(page.text), noPasswordBox: !/type="password"/.test(page.text), join: join.status, joinTo: join.location,
     noPassword: store.read((d) => Object.values(d.users).find((u) => u.email === 'ana@example.test')?.noPassword === true),
     accountShowsBeta: /Private beta/.test(account.text) && /Welcome, Ana/.test(account.text),
@@ -222,7 +222,7 @@ test('[REQ-22][TC-REQ22-004] visitors see the homepage but only invited testers 
   const legacyPlan = await plan(legacy);
   const after = store.read((d) => Object.keys(d.trips).length);
   const ownerPlan = await plan(owner());
-  const got = { homeNotice: /Thank you for stopping by/.test(home.text) && /action="\/beta\/register"/.test(home.text) && !/sign in with the account you made from your invitation/.test(home.text), home: home.status, discover: discover.status, discoverMsg: /Please sign up as a beta tester first/.test(discover.text) && !/data-gate-msg hidden/.test(discover.text), adv: adv.status, apiPlan: apiPlan.status, intel: intel.status, cat: cat.status, legacySignedIn: Boolean(legacy.jar.tia_session || Object.keys(legacy.jar).some((k) => /session/.test(k))), legacyPlan: legacyPlan.status, tripsCreated: after - before, ownerPlan: ownerPlan.status };
+  const got = { homeNotice: /Be one of our first testers/.test(home.text) && /action="\/beta\/register"/.test(home.text) && !/sign in with the account you made from your invitation/.test(home.text), home: home.status, discover: discover.status, discoverMsg: /Please sign up first/.test(discover.text) && !/data-gate-msg hidden/.test(discover.text), adv: adv.status, apiPlan: apiPlan.status, intel: intel.status, cat: cat.status, legacySignedIn: Boolean(legacy.jar.tia_session || Object.keys(legacy.jar).some((k) => /session/.test(k))), legacyPlan: legacyPlan.status, tripsCreated: after - before, ownerPlan: ownerPlan.status };
   recordActual(t, got);
   assert.equal(got.home, 200);
   assert.ok(got.homeNotice, 'visitors are told about the private beta');
@@ -699,7 +699,7 @@ test('[REQ-22][TC-REQ22-021] public beta page: screenshots, helper wording, emai
   const imgs = [...pageRes.text.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]);
   const imgStatus = await Promise.all(imgs.map(async (src) => (await fetch(`${base}${src}`)).status));
   const got = {
-    status: pageRes.status, helper: /never sell trips, take bookings or take payments/.test(pageRes.text), emailOnly: (() => { const f = (pageRes.text.match(/<form method="post" action="\/beta\/register"[\s\S]*?<\/form>/) || [''])[0]; return [...f.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).join(',') === 'firstName,lastName,email,password,homeAirport,homeZip,agree,website'; })(),
+    status: pageRes.status, helper: /never sell trips or take payments/.test(pageRes.text), emailOnly: (() => { const f = (pageRes.text.match(/<form method="post" action="\/beta\/register"[\s\S]*?<\/form>/) || [''])[0]; return [...f.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).join(',') === 'firstName,lastName,email,password,homeAirport,homeZip,agree,website'; })(),
     imgs: imgs.length, imgStatus, noOwnerPages: !/planning-desk|privacy\.jpg|account\.jpg|admin/.test(imgs.join(' ')),
     one: one.location, two: two.location, bad: bad.status, botStored: list.some((w) => w.email === 'bot@example.test'),
     stored: list.map((w) => w.email).sort(), keys: Object.keys(list[0]).sort(), accounts: store.read((d) => Object.values(d.users).filter((u) => /pat@|quin@/.test(u.email)).length),
@@ -727,7 +727,7 @@ test('[REQ-22][TC-REQ22-021] public beta page: screenshots, helper wording, emai
 /* ---------------- Public sign-up with just an email (owner decision 2026-12-05) ---------------- */
 
 test('[REQ-22][TC-REQ22-022] the shared /beta link opens Discover; planning asks visitors to register first', async (t) => {
-  recordCase(t, { input: 'A visitor opens /beta (the link for Facebook), then presses Plan my trip without JavaScript; a signed-in tester opens /beta and /beta/register', expected: '/beta shows Discover with a thank-you message, an email box with "Sign me up" instead of the trip box, and the hidden "Please sign up as a beta tester first" message; planning without registering shows that message (403) and creates no trip; a tester sees Discover with no prompt and /beta/register sends them to Discover', mode: 'MOCKED' });
+  recordCase(t, { input: 'A visitor opens /beta (the link for Facebook), then presses Plan my trip without JavaScript; a signed-in tester opens /beta and /beta/register', expected: '/beta shows Discover with a thank-you message, an email box with "Join free" instead of the trip box, and the hidden "Please sign up first" message; planning without registering shows that message (403) and creates no trip; a tester sees Discover with no prompt and /beta/register sends them to Discover', mode: 'MOCKED' });
   resetBeta();
   const v = client();
   const page = await v.req('GET', '/beta');
@@ -737,16 +737,16 @@ test('[REQ-22][TC-REQ22-022] the shared /beta link opens Discover; planning asks
   const tedBeta = await ted.c.req('GET', '/beta');
   const tedRegister = await ted.c.req('GET', '/beta/register');
   const got = {
-    status: page.status, discover: /lgs-discover/.test(page.text) && /data-beta-gate/.test(page.text), banner: /Thank you for stopping by/.test(page.text),
-    emailBox: (() => { const f = (page.text.match(/<form class="ask lgs-composer lgs-signup-composer" method="post" action="\/beta\/register"[\s\S]*?<\/form>/) || [''])[0]; return [...f.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).join(',') === 'firstName,lastName,email,password,homeAirport,homeZip,website' && />Sign me up/.test(f) && /placeholder="Your email address"/.test(f); })(),
-    noTripBox: !/id="request"/.test(page.text), hiddenMsg: /data-gate-msg hidden/.test(page.text) && /Please sign up as a beta tester first/.test(page.text),
-    plan: tryPlan.status, planMsg: /Please sign up as a beta tester first/.test(tryPlan.text) && !/data-gate-msg hidden/.test(tryPlan.text), trips: store.read((d) => Object.keys(d.trips).length) - before,
+    status: page.status, discover: /lgs-discover/.test(page.text) && /data-beta-gate/.test(page.text), banner: /Be one of our first testers/.test(page.text),
+    emailBox: (() => { const f = (page.text.match(/<form class="ask lgs-composer lgs-signup-composer" method="post" action="\/beta\/register"[\s\S]*?<\/form>/) || [''])[0]; return [...f.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).join(',') === 'firstName,lastName,email,password,homeAirport,homeZip,website' && />Join free/.test(f) && /placeholder="Your email address"/.test(f); })(),
+    noTripBox: !/id="request"/.test(page.text), hiddenMsg: /data-gate-msg hidden/.test(page.text) && /Please sign up first/.test(page.text),
+    plan: tryPlan.status, planMsg: /Please sign up first/.test(tryPlan.text) && !/data-gate-msg hidden/.test(tryPlan.text), trips: store.read((d) => Object.keys(d.trips).length) - before,
     tester: tedBeta.status, testerGate: /data-beta-gate/.test(tedBeta.text), testerRegister: tedRegister.location,
   };
   recordActual(t, got);
   assert.equal(got.status, 200);
   assert.ok(got.discover && got.banner && got.hiddenMsg);
-  assert.ok(got.emailBox, 'the trip box is replaced by an email box with "Sign me up"');
+  assert.ok(got.emailBox, 'the trip box is replaced by an email box with "Join free"');
   assert.ok(got.noTripBox);
   assert.equal(got.plan, 403);
   assert.ok(got.planMsg);
@@ -904,8 +904,8 @@ test('[REQ-22][TC-REQ22-026] sign-up asks for a name, shows it top right, and gr
   const ownerPage = await client().req('GET', ownerTry.location || '/');
   const got = {
     join: join.location, topRight: /sh-who-name">Ria Patel</.test(home.text), noGate: !/data-beta-gate/.test(home.text),
-    noName: noName.status, noNameMsg: /Please tell us your first name/.test(noName.text), noNameAccount: store.read((d) => Object.values(d.users).some((u) => u.email === 'noname@example.test')),
-    again: again.location, welcomeBack: /Welcome back! You are already a beta tester/.test(againPage.text) && /href="\/advisor\/signin">Sign in</.test(againPage.text), strangerGuest: !/sh-who-name">(?!Guest)/.test(strangerHome.text),
+    noName: noName.status, noNameMsg: /Please add your first name/.test(noName.text), noNameAccount: store.read((d) => Object.values(d.users).some((u) => u.email === 'noname@example.test')),
+    again: again.location, welcomeBack: /Welcome back\. You already have an account/.test(againPage.text) && /href="\/advisor\/signin">Sign in</.test(againPage.text), strangerGuest: !/sh-who-name">(?!Guest)/.test(strangerHome.text),
     owner: ownerTry.location, ownerMsg: /This is the site owner/.test(ownerPage.text),
   };
   recordActual(t, got);
@@ -1246,7 +1246,7 @@ test('[TC-BETA-HOME] sign-up requires a home airport and ZIP, keeps them on the 
   const ok = await client().req('POST', '/beta/register', { form: { ...base, homeAirport: 'msp', homeZip: '55449' } });
   const prof = store.read((d) => Object.values(d.users).find((u) => u.email === base.email)?.travelProfile);
   const page = await client().req('GET', '/beta/register');
-  const got = { none: none.status, noneText: /home airport/i.test(none.text), badAirport: badAirport.status, badZip: badZip.status, keptName: /value="Hana"/.test(none.text), ok: ok.status, airport: prof?.homeAirport, zip: prof?.homeZip, ai: /AI-assisted helper/.test(page.text) && /commission/.test(page.text) };
+  const got = { none: none.status, noneText: /home airport/i.test(none.text), badAirport: badAirport.status, badZip: badZip.status, keptName: /value="Hana"/.test(none.text), ok: ok.status, airport: prof?.homeAirport, zip: prof?.homeZip, ai: /AI-assisted/.test(page.text) && /commission/.test(page.text) };
   recordActual(t, got);
   assert.equal(got.none, 400);
   assert.ok(got.noneText);

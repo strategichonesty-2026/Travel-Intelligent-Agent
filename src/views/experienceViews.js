@@ -387,9 +387,9 @@ ${dataNote('Counted from stored records only. Activity is limited to sign-up, tr
 const JOURNEY_LINKS = { 'Feedback submitted': '#feedback', Registered: '#testers-list' };
 
 const BETA_SHOTS = [
-  { src: '/ui/beta/discover.jpg', title: 'Tell it about your trip in your own words', text: 'No long forms. Say who is going, from where, roughly when and your budget.' },
-  { src: '/ui/beta/trip.jpg', title: 'See a few honest options', text: 'Cruises, resorts and beach hotels compared with the full cost for your group, including the extras.' },
-  { src: '/ui/beta/tasks.jpg', title: 'A simple checklist', text: 'What to do before you book, before you pay and before you go.' },
+  { src: '/ui/beta/discover.jpg', title: 'Tell it about your trip', text: 'No long forms. Say who is going, from where, when and your budget.' },
+  { src: '/ui/beta/trip.jpg', title: 'See your options', text: 'Cruises, resorts and beach hotels, with the full cost for your group.' },
+  { src: '/ui/beta/tasks.jpg', title: 'A simple checklist', text: 'What to do before you book and before you go.' },
   { src: '/ui/beta/companion.jpg', title: 'Your trip in one place', text: 'Trip plan, documents, notes and useful links. Works on your phone.' },
 ];
 
@@ -399,29 +399,29 @@ const BETA_SHOTS = [
  */
 function betaPublicPage({ state = null, email = '', firstName = '', lastName = '', homeAirport = '', homeZip = '', homeError = '', signedInEmail = null } = {}) {
   const msg = {
-    full: ['flash', 'Thank you! The beta is full right now, so you are on the waiting list. We will let you in as soon as a place opens.'],
-    daily: ['flash', 'Thank you! Lots of people joined today, so you are on the waiting list. We will let you in very soon.'],
-    closed: ['flash', 'Thank you! Sign-up is paused right now, so you are on the waiting list. We will let you in as soon as it opens.'],
+    full: ['flash', "The beta is full right now. You're on the waiting list. We'll let you in when a place opens."],
+    daily: ['flash', "Lots of people joined today. You're on the waiting list. We'll let you in soon."],
+    closed: ['flash', "Sign-up is paused right now. You're on the waiting list. We'll let you in when it opens."],
     bad: ['error', 'Please enter a valid email address.'],
-    noname: ['error', 'Please tell us your first name, so we know what to call you.'],
-    nopass: ['error', 'Please choose a password of at least 10 characters. You will use it with your email to sign in again.'],
-    nohome: ['error', 'Please add your home airport (3 letters, like MSP) and your home ZIP code (5 digits, like 55449). Every search starts from them.'],
+    noname: ['error', 'Please add your first name.'],
+    nopass: ['error', 'Please choose a password with at least 10 characters. You use it to sign in again.'],
+    nohome: ['error', 'Please add your home airport (3 letters, like MSP) and ZIP code (5 digits, like 55449). Every search starts there.'],
     badhome: ['error', homeError || 'Please check your home airport and ZIP code.'],
-    noagree: ['error', 'Please tick the box to agree to the Terms and confirm you have read the Privacy Policy, so we can set up your account.'],
-    1: ['flash', 'Thank you! You are on the list.'],
-    again: ['flash', 'You are already on the list.'],
+    noagree: ['error', 'Please tick the box to agree to the Terms and confirm you read the Privacy Policy.'],
+    1: ['flash', "You're on the list."],
+    again: ['flash', "You're already on the list."],
   }[state];
   // An email that already has an account: a friendly "welcome back", never a sign-in (privacy).
   const back = state === 'exists' || state === 'owner' ? `<section class="lgs-panel lgs-welcome-back" role="status">
-  <h2 class="lgs-panel-h">${state === 'owner' ? 'This is the site owner\'s email' : 'Welcome back! You are already a beta tester'}</h2>
-  <p>${state === 'owner' ? 'Please sign in with your password to use the site as the owner. To try the site as a tester, sign up with a different email (for example yourname+beta1@gmail.com).' : 'Good news: your tester account is already set up with this email. To keep your trips private, we never open an account from an email alone. Please open your personal link. It is the link you saved when you joined, so look for an email to yourself called &quot;My Let&#39;s Go Somewhere link&quot;, or a note or message where you saved it. You can also sign in with your password if you added one. Can&#39;t find your link? Tell the person who shared the beta with you and they will send you a new one.'}</p>
+  <h2 class="lgs-panel-h">${state === 'owner' ? 'This is the site owner\'s email' : 'Welcome back. You already have an account'}</h2>
+  <p>${state === 'owner' ? 'Please sign in with your password to use the site as the owner. To try the site as a tester, sign up with a different email (for example yourname+beta1@gmail.com).' : 'This email already has an account. To keep your trips private, we never open an account from an email alone. Open your personal link instead. Look for an email to yourself called &quot;My Let&#39;s Go Somewhere link&quot;. You can also sign in with your password. Can&#39;t find your link? Ask the person who shared the beta and they&#39;ll send a new one.'}</p>
   <p><a class="ui-btn ui-btn-primary" href="/advisor/signin">Sign in</a> <a class="ui-btn ui-btn-ghost" href="#signup">Use a different email</a></p>
 </section>` : '';
-  const body = `${pageHead({ eyebrow: 'Free early access', title: 'A friendly helper for planning your vacation', sub: 'Free while we test it. Join in a minute and start planning right away.' })}
+  const body = `${pageHead({ eyebrow: 'Free early access', title: 'Plan your trip with a friendly helper', sub: 'Free while we test it. Join in a minute and start planning.' })}
 ${back}
 <section class="lgs-panel lgs-beta-signup" id="signup" aria-labelledby="signup-title">
   <h2 id="signup-title" class="lgs-panel-h">Join free</h2>
-  <p>Name, email, a password, and your home airport and ZIP. No email to check, no newsletters, no selling. Delete your account any time.</p>
+  <p>We ask for your name, email, a password, and your home airport and ZIP. No email to check. No newsletters. We never sell your data. Delete your account any time.</p>
   ${msg ? `<p class="${msg[0]}" role="${msg[0] === 'error' ? 'alert' : 'status'}">${esc(msg[1])}</p>` : ''}
   <form method="post" action="/beta/register" class="lgs-addtask lgs-signup-fields">
     ${signedInEmail ? `<p class="ui-small">You are signed in as <b>${esc(signedInEmail)}</b>. Join with this account.</p><input type="hidden" name="email" value="${esc(signedInEmail)}">` : `<label for="beta-first" class="sr-only">First name</label>
@@ -445,10 +445,10 @@ ${back}
 </section>
 <section class="lgs-panel lgs-beta-promise">
   <ul class="lgs-beta-points">
-    <li><b>A helper, not a shop.</b> We never sell trips, take bookings or take payments. When you are ready, you book with the provider yourself.</li>
-    <li><b>Honest numbers.</b> Every price says if it is confirmed, advertised or an estimate, and where it came from.</li>
-    <li><b>Free while in beta.</b> No subscription and no card needed.</li>
-    <li><b>An AI-assisted helper, still being tested.</b> It can get things wrong, so check every price with the provider before you book. Some partner links may earn us a small commission at no cost to you. It never changes what we recommend.</li>
+    <li><b>A helper, not a shop.</b> We never sell trips or take payments. When you're ready, you book with the travel company.</li>
+    <li><b>Honest numbers.</b> Every price says if it is live, listed or our estimate, and where it came from.</li>
+    <li><b>Free in beta.</b> No subscription. No card.</li>
+    <li><b>AI-assisted, still being tested.</b> It can be wrong. Check every price with the travel company before you book. Some partner links may earn us a small commission at no cost to you. That never changes what we recommend.</li>
   </ul>
 </section>
 <section aria-label="What it looks like" class="lgs-beta-shots">

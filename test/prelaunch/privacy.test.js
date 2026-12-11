@@ -51,7 +51,7 @@ test('[REQ-47][TC-PRI-002] The request box asks customers to leave out personal 
   recordCase(t, { input: 'GET / and /advisor', expected: 'A note under the request box says not to include names, phone numbers, booking numbers or health details', mode: MOCKED });
   const v = visitor(srv.base);
   const out = {};
-  for (const u of ['/', '/advisor']) out[u] = /leave out names, phone numbers, booking numbers and health details/.test((await v.req('GET', u)).text);
+  for (const u of ['/', '/advisor']) out[u] = /leave out names, phone numbers, booking numbers and health details/i.test((await v.req('GET', u)).text);
   recordActual(t, out);
   assert.deepEqual(out, { '/': true, '/advisor': true });
 });

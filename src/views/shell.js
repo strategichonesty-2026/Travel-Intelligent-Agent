@@ -272,7 +272,7 @@ function siteHeader(opts = {}) {
       ${admin ? link('profile', 'Profile', hrefFor('profile'), 'user') : ''}
       ${link('privacy', 'Privacy and your data', '/privacy', 'shield')}
       ${admin ? link('test-center', 'Quality & Test Center', '/test-center', 'clipboard', ' sh-admin', '<span class="sh-long">Quality &amp; </span>Test Center') : ''}
-      <div class="sh-side-note"><strong>Your plans stay yours.</strong> Explore at your pace. No pressure to book.</div>`;
+      <div class="sh-side-note"><strong>Your plans stay yours.</strong> No pressure to book.</div>`;
   const deskMenu = `<p class="sh-side-label">Planning Desk</p>
       ${DESK_NAV.map(navItem).join('\n      ')}
       <p class="sh-side-label">Owner tools</p>
@@ -358,10 +358,10 @@ function sectionsBar(scopeSel, count) {
 function siteFooter() {
   return `<footer class="site-footer">
   <div class="site-footer-inner">
-    <p>Let's Go Somewhere is an independent travel advisor. We do not take bookings or payments: booking links go to the provider. Rankings come only from your preferences and the evidence shown; no commissions or paid placement affect them.</p>
-    <p id="affiliate-disclosure">Affiliate disclosure: some links to Aviasales (through Travelpayouts) and Viator are partner links. If you book through them, we may earn a small commission at no extra cost to you. Commissions never change which trips we recommend, how they are ranked, or which prices we show.</p>
-    <p><a href="/privacy">Privacy and your data</a> · what we store, how long we keep it, and how to download or delete it.</p>
-    <p>Photos: Wikimedia Commons contributors and other credited photographers, under the licenses shown on each photo. Destination photos show the area, not a specific hotel, resort or campsite. Map data © OpenStreetMap contributors. ZIP code places: GeoNames (CC BY 4.0). Airports: OurAirports (public domain). Weather data by <a href="https://open-meteo.com/" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>).</p>
+    <p>Let's Go Somewhere is an independent, AI-assisted travel helper. It can be wrong, so check details before you book. We never take bookings or payments. Booking links go to the travel company. Only your preferences and the facts shown set the rankings. Commissions and paid placement don't.</p>
+    <p id="affiliate-disclosure">Affiliate disclosure: some links to Aviasales (through Travelpayouts) and Viator are partner links. If you book through them, we may earn a small commission at no extra cost to you. Commissions never change which trips we recommend, how we rank them, or the prices we show.</p>
+    <p><a href="/privacy">Privacy and your data</a>: what we store, how long, and how to download or delete it.</p>
+    <p>Photos: Wikimedia Commons contributors and other credited photographers, under the license shown on each photo. They show the area, not a specific hotel, resort or campsite. Map data © OpenStreetMap contributors. ZIP places: GeoNames (CC BY 4.0). Airports: OurAirports (public domain). Weather: <a href="https://open-meteo.com/" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>).</p>
   </div>
 </footer>`;
 }
