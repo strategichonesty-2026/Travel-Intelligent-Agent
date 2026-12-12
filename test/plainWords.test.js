@@ -73,3 +73,8 @@ test('long dashes between words become colons, except on legal pages', () => {
   assert.equal(w.plainHtml('<p>A — B</p>', { dashes: false }), '<p>A — B</p>');
   assert.equal(w.plainHtml('<a title="A — B">x</a>'), '<a title="A — B">x</a>');
 });
+
+test('long trip names keep two places and count the rest', () => {
+  assert.equal(w.plainHtml('<a>Warm getaway: cruise or Cancún or Mexico or Minnesota · January 2027 from MSP</a>'), '<a>Warm getaway: Cruise or Cancún +2 more · January 2027 from MSP</a>');
+  assert.equal(w.plainHtml('<a>Trip: Cancún or Florida · January 2027 from MSP</a>'), '<a>Trip: Cancún or Florida · January 2027 from MSP</a>');
+});
