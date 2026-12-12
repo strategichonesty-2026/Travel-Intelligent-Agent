@@ -50,7 +50,7 @@ const DESTINATION_SUBJECTS = {
   'mx-puerto-vallarta': { name: 'Puerto Vallarta', specs: [commons('Puerto Vallarta', 'Puerto Vallarta'), commons('Malecón (Puerto Vallarta)', 'Malecón, Puerto Vallarta')] },
   'ca-san-diego': { name: 'San Diego', specs: [commons('La Jolla Cove', 'La Jolla Cove, San Diego'), commons('Beaches of San Diego', 'San Diego beaches')] },
   'ca-palm-springs': { name: 'Palm Springs', specs: [commons('Palm Springs, California', 'Palm Springs, California'), commons('Palm Springs Aerial Tramway', 'Palm Springs Aerial Tramway')] },
-  'fl-orlando': { name: 'Orlando', specs: [commons('Lake Eola Park', 'Lake Eola Park, Orlando'), commons('Orlando, Florida', 'Orlando, Florida')] },
+  'fl-orlando': { name: 'Orlando', specs: [commons('Lake Eola Park', 'Lake Eola Park, Orlando'), commons('Lake Eola', 'Lake Eola, Orlando')] },
   'fl-gulf-coast': { name: 'Florida Gulf Coast', specs: [commons('Clearwater Beach', 'Clearwater Beach, Florida'), commons('Siesta Key', 'Siesta Key, Florida')] },
   'az-phoenix-scottsdale': { name: 'Phoenix and Scottsdale', specs: [commons('Camelback Mountain', 'Camelback Mountain, Phoenix'), commons('Sonoran Desert', 'Sonoran Desert, Arizona')] },
   'nv-las-vegas': { name: 'Las Vegas', specs: [commons('Las Vegas Strip', 'Las Vegas Strip'), commons('Red Rock Canyon National Conservation Area', 'Red Rock Canyon, near Las Vegas')] },

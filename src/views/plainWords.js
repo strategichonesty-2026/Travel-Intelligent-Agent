@@ -63,7 +63,15 @@ function priceNote(text) {
   return String(text || '').replace(/Price verified at (\d{4}-\d{2}-\d{2})[^ ]*\. Final price is confirmed by the booking provider at checkout\./, 'Price checked $1. The final price comes when you book.');
 }
 
+// Long trip names ("Trip: cruise or Cancun or Mexico or Minnesota") keep two places and say how many more.
+function shortPlaces(list) {
+  const parts = String(list).split(' or ').map((x) => x.trim()).filter(Boolean);
+  if (parts.length <= 2) return parts.join(' or ');
+  const first = parts.slice(0, 2).map((x, i) => (i === 0 ? x.charAt(0).toUpperCase() + x.slice(1) : x));
+  return `${first.join(' or ')} +${parts.length - 2} more`;
+}
 const SWAPS = [
+  [/\b(Warm getaway|Trip): ([^\u00b7<\n]*? or [^\u00b7<\n]*? or [^\u00b7<\n]*?)(?= \u00b7 | from [A-Z]{3}\b|<|$)/gm, (m, base, list) => `${base}: ${shortPlaces(list)}`],
   [/(\d+) properties found near destination \u00b7 top: /g, '$1 places nearby. Top pick: '],
   [/Planning allowance for meals per person per day \(not a quote\)\./g, 'Our planning figure for meals. Not a quote.'],
   [/(?:Not checked yet|Unverified)[:\s\u2014-]*flight provider is in test mode, so no real flight or price is available/g, 'No flight price yet. Flight prices are not live here yet'],

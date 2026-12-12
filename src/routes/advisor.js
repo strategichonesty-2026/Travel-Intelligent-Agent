@@ -124,7 +124,8 @@ function landingHero() {
 function titleFor(profile) {
   const NAMES = { cancun: 'Cancún', riviera_maya: 'Riviera Maya', punta_cana: 'Punta Cana', puerto_rico: 'Puerto Rico', puerto_vallarta: 'Puerto Vallarta' };
   const dests = profile.preferences.destinations.map((d) => NAMES[d] || d.charAt(0).toUpperCase() + d.slice(1));
-  const types = profile.preferences.vacationTypes.includes('cruise') && dests.length ? ['cruise', ...dests] : dests;
+  const all = profile.preferences.vacationTypes.includes('cruise') && dests.length ? ['Cruise', ...dests] : dests;
+  const types = all.length > 2 ? [all[0], `${all[1]} +${all.length - 2} more`] : all;
   const base = profile.preferences.weather === 'warm' ? 'Warm getaway' : 'Trip';
   const when = profile.dates.month ? ` · ${profile.dates.month} ${profile.dates.year}` : '';
   return `${base}${types.length ? `: ${types.join(' or ')}` : ''}${when}${profile.origin ? ` from ${profile.origin.airport}` : ''}`;
